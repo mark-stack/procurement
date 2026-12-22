@@ -25,6 +25,14 @@ class UploadImport extends Model
 
     public const FINISHED = 'finished';
 
+    public const STAGE_READING = 'reading';
+
+    public const STAGE_LEARNING = 'learning';
+
+    public const STAGE_IMPORTING = 'importing';
+
+    public const STAGE_FINISHING = 'finishing';
+
     private const DISK = 'local';
 
     protected $guarded = [];
@@ -107,6 +115,19 @@ class UploadImport extends Model
     public function markRunning(): void
     {
         $this->update(['status' => self::RUNNING, 'started_at' => now()]);
+    }
+
+    /**
+     * Say where the import has got to. Best effort: a progress note must never be the reason an
+     * import fails, so a write that does not go through is dropped.
+     */
+    public function reportStage(string $stage, ?string $detail = null): void
+    {
+        try {
+            $this->update(['stage' => $stage, 'detail' => $detail !== null ? mb_substr($detail, 0, 250) : null]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function finish(bool $succeeded, ?string $message): void

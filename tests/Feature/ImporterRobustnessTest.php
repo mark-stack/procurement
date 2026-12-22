@@ -358,7 +358,7 @@ it('imports when the worker runs, tells the page, and tidies up after itself', f
     $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => $upload()]);
     $import = App\Models\UploadImport::query()->sole();
 
-    $this->getJson(route('uploads.show', $import->id))->assertOk()->assertExactJson(['status' => 'queued']);
+    $this->getJson(route('uploads.show', $import->id))->assertOk()->assertExactJson(['status' => 'queued', 'stage' => null, 'detail' => null]);
 
     (new App\Jobs\ProcessUploadImport($import->id))->handle(app(App\Services\UploadImporter::class));
 

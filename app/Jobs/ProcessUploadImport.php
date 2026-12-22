@@ -50,10 +50,12 @@ class ProcessUploadImport implements ShouldQueue
             return;
         }
 
+        $progress = fn (string $stage, ?string $detail = null) => $upload->reportStage($stage, $detail);
+
         try {
             $outcome = $upload->kind === UploadImport::KIND_NEW_PROJECT
-                ? $importer->intoNewProject($project, $files, $user, $this->retires($upload))
-                : $importer->ontoProject($project, $files[0], $user);
+                ? $importer->intoNewProject($project, $files, $user, $this->retires($upload), $progress)
+                : $importer->ontoProject($project, $files[0], $user, $progress);
         } catch (Throwable $e) {
             //An admin is told the real reason, in the log where they will look for it; a customer is not
             report($e);

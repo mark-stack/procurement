@@ -11,9 +11,10 @@
  * for longer than the ceiling is reported as a failure with a sentence rather than waited on forever.
  *
  * @param {number} uploadId what the upload route flashed
+ * @param {{onProgress?: function({stage: string|null, detail: string|null}): void}} [options] onProgress hears each poll's stage
  * @returns {Promise<{succeeded: boolean, message: string|null, project: {id: number, name: string}|null}>}
  */
-export default function waitForUploadImport(uploadId, {intervalMs = 1500, timeoutMs = 20 * 60 * 1000} = {}) {
+export default function waitForUploadImport(uploadId, {intervalMs = 1500, timeoutMs = 20 * 60 * 1000, onProgress = null} = {}) {
     const gaveUpAt = Date.now() + timeoutMs;
 
     return new Promise(resolve => {
@@ -30,6 +31,8 @@ export default function waitForUploadImport(uploadId, {intervalMs = 1500, timeou
 
                     return;
                 }
+
+                onProgress?.({stage: data.stage ?? null, detail: data.detail ?? null});
             } catch (error) {
                 //A 403 or 404 is an answer, and not one a retry will change. Anything else may be a blip
                 const status = error?.response?.status;

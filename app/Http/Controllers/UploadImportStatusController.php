@@ -18,7 +18,11 @@ class UploadImportStatusController extends Controller
         abort_unless($uploadImport->user_id === auth()->id(), 403);
 
         if (! $uploadImport->isFinished()) {
-            return response()->json(['status' => $uploadImport->status]);
+            return response()->json([
+                'status' => $uploadImport->status,
+                'stage' => $uploadImport->stage,
+                'detail' => $uploadImport->detail,
+            ]);
         }
 
         return response()->json([
