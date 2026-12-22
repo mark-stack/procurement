@@ -226,6 +226,18 @@ class TemplateLearningService
         $test = $this->tests->run($file, $business, $attributes);
 
         if (! ($test['passed'] ?? false)) {
+            /*
+             * Not a failed template: a sheet this business has nothing to buy from. Every row was read
+             * and every row is off its plan, so there is nothing for an admin to fix and nothing to
+             * hold for them - say so to the customer and keep no attempt.
+             */
+            $checked = (int) ($test['summary']['checked'] ?? 0);
+            $offPlan = (int) (collect($test['summary']['counts'] ?? [])->firstWhere('status', 'other_plan')['count'] ?? 0);
+
+            if ($checked > 0 && $offPlan === $checked) {
+                return TemplateLearningResult::refused(TemplateLearningEnums::NOT_SOLD, null);
+            }
+
             return $this->giveUp(TemplateLearningEnums::REFUSED, $file, $project, [
                 'headline' => $this->whyItFailed($test),
                 'proposal' => $attributes,

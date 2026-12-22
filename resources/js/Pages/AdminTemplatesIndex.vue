@@ -164,6 +164,10 @@
     //Which fields the parser filled in, and from where. Cleared when the form is.
     const provenance = ref({});
     const advancedOpen = ref(false);
+    //The failed upload whose proposal is loaded in the form, so the form can say what it is showing
+    const openedAttempt = ref(null);
+    //The form lives in a side panel; it is open for a new template, an edit, or a loaded proposal
+    const formOpen = ref(false);
     //Whether the row being edited has a thumbnail, so "leave blank to keep" has something to show
     const editHasScreenshot = ref(false);
     /*
@@ -541,6 +545,7 @@
      */
     function openAttempt(attempt){
         resetForm();
+        openedAttempt.value = attempt;
 
         if(attempt.proposal){
             applyPrefill(attempt.proposal);
@@ -564,7 +569,7 @@
             );
         }
 
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        formOpen.value = true;
     }
     /*
      * Close an attempt without a template. The customer's spreadsheet is deleted with it, which is
@@ -714,7 +719,11 @@
             || (template.compound_description_cells ?? []).length,
         );
 
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        formOpen.value = true;
+    }
+    function startNew(){
+        resetForm();
+        formOpen.value = true;
     }
     function resetForm(){
         //defaults() first, so reset() does not restore a previously edited template
@@ -725,6 +734,8 @@
         editName.value = null;
         //The badges describe values that are no longer in the form
         provenance.value = {};
+        openedAttempt.value = null;
+        formOpen.value = false;
         advancedOpen.value = false;
         editHasScreenshot.value = false;
         testedSnapshot.value = null;
@@ -741,6 +752,23 @@
     <AuthenticatedLayout>
         <div class="py-12">
             <div class="mx-auto max-w-5xl sm:px-6 lg:px-8">
+                <header class="flex flex-wrap items-end justify-between gap-4 mb-6">
+                    <div>
+                        <h1 class="text-2xl font-semibold text-gray-800 dark:text-gray-100">Templates</h1>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            How spreadsheets from <strong>{{business.domain}}</strong> are recognised and read.
+                            Every active template is matched against their uploads.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        class="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-md hover:bg-blue-600 focus:outline-none"
+                        @click="startNew()"
+                    >
+                        New template
+                    </button>
+                </header>
+
                 <!--
                     Uploads we could not read, and could not teach ourselves to read.
 
@@ -756,8 +784,8 @@
                         </div>
                         <p class="mt-1 text-sm text-amber-800 dark:text-amber-200">
                             These customers uploaded a spreadsheet that matched no template, and writing one
-                            automatically did not get through its test. Open one to fill this form in with what
-                            was proposed for it, download the same file, and test against it.
+                            automatically did not get through its test. Load one into the template form to see
+                            what was proposed for it, then download the same file and test against it.
                         </p>
                     </div>
 
@@ -805,7 +833,7 @@
                                         @click="openAttempt(attempt)"
                                         class="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded hover:bg-blue-500"
                                     >
-                                        Open in the form
+                                        Load proposal into the form
                                     </button>
 
                                     <!--
@@ -841,8 +869,15 @@
                                         <template v-if="attempt.answered">A template now reads this file - it is ready to release.</template>
                                         <template v-else>Save a template that reads this file, then release it.</template>
                                     </p>
-                                    <div class="flex flex-wrap items-center mt-2 gap-x-3 gap-y-2">
+                                    <label :for="`release-name-${attempt.id}`" class="block mt-2 text-xs font-medium text-blue-900 dark:text-blue-100">
+                                        Project name to create for the customer
+                                    </label>
+                                    <p class="text-xs text-blue-800 dark:text-blue-200">
+                                        Optional. Leave blank to use "{{attempt.project_name}}", the name they typed. Fill it in only if that name is now taken in their account.
+                                    </p>
+                                    <div class="flex flex-wrap items-center mt-1 gap-x-3 gap-y-2">
                                         <input
+                                            :id="`release-name-${attempt.id}`"
                                             v-model="releaseNames[attempt.id]"
                                             type="text"
                                             :placeholder="attempt.project_name"
@@ -863,7 +898,28 @@
                     </ul>
                 </section>
 
-                <section class="bg-white dark:bg-gray-900">
+                <div v-if="formOpen" class="fixed inset-0 z-30 bg-gray-900/50" @click="resetForm()"></div>
+
+                <section
+                    v-show="formOpen"
+                    class="fixed inset-y-0 right-0 z-40 w-full max-w-4xl overflow-y-auto bg-white shadow-2xl dark:bg-gray-900"
+                >
+                    <!--
+                        The form is a panel over the list rather than a section above it. It is several
+                        screens long, and above the list it pushed the list - the thing an admin comes
+                        here to look at - off the bottom of the page and made every Edit a scroll.
+                        The bar below stays on screen for the length of the form, which is also why
+                        Save is on it.
+                    -->
+                    <div
+                        v-if="!editId"
+                        class="sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200 dark:bg-gray-900 dark:border-gray-700"
+                    >
+                        <p class="font-medium text-gray-800 dark:text-gray-100">New template for {{business.domain}}</p>
+                        <button type="button" class="px-3 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-800" @click="resetForm()">
+                            Close
+                        </button>
+                    </div>
                     <!--
                         Edit mode used to be a wash of yellow over the whole section and a heading
                         that changed one word. Both scrolled away, and neither said which of the
@@ -889,7 +945,7 @@
                                 class="px-3 py-1.5 text-sm font-medium transition-colors duration-200 border rounded-md border-amber-400 text-amber-900 hover:bg-amber-100 focus:outline-none dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40"
                                 @click="resetForm()"
                             >
-                                Cancel
+                                Close
                             </button>
                             <!-- The same submit as the one at the foot of the form, within reach of the top of it -->
                             <button
@@ -904,11 +960,8 @@
                     </div>
 
                     <div class="max-w-3xl px-6 py-10 mx-auto">
-                        <h1 class="text-2xl font-semibold text-center text-gray-800 dark:text-gray-100 sm:text-3xl">
-                            {{editId ? 'Edit' : 'Record'}} Template for {{business.domain}}
-                        </h1>
-                        <p v-if="!editId" class="max-w-md mx-auto mt-3 text-center text-gray-500 dark:text-gray-400">
-                            Describe an Excel template so uploads of it import.
+                        <p v-if="!editId" class="text-gray-500 dark:text-gray-400">
+                            Describe an Excel template so uploads of it import. Start by choosing a sample spreadsheet.
                         </p>
 
                         <!--
@@ -918,12 +971,10 @@
                             one: saving this is a live change to what real uploads do.
                         -->
                         <p class="px-4 py-3 mt-6 text-sm border rounded-md text-emerald-800 bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800">
-                            <strong>This is live.</strong>
-                            Uploads are matched against every active template below &mdash; this
-                            business. A template you create here is active from the moment it is
-                            saved, because it cannot be saved until its test has passed; untick
-                            &ldquo;Active&rdquo; to record one without switching it on. No code
-                            change is needed either way.
+                            <strong>Saving is live.</strong>
+                            A new template is active from the moment it is saved, because it cannot be
+                            saved until its test has passed. Untick &ldquo;Active&rdquo; to record one
+                            without switching it on.
                         </p>
 
                         <!--
@@ -1057,6 +1108,15 @@
                         </div>
 
                         <div class="mt-4">
+                            <div
+                                v-if="openedAttempt"
+                                class="p-3 mb-3 text-sm text-blue-900 bg-blue-50 border border-blue-300 rounded-md dark:bg-blue-950 dark:text-blue-100 dark:border-blue-800"
+                            >
+                                Loaded the proposal for <strong class="break-all">{{openedAttempt.file_name}}</strong>.
+                                It failed its test, so treat every field as a guess. Download the file, choose it in
+                                the Test box below, and adjust until it passes.
+                                <a :href="attemptSampleUrl(openedAttempt)" class="ml-1 underline">Download the file</a>
+                            </div>
                             <form @submit.prevent="submit()">
                                 <div class="grid grid-cols-3 gap-3 mt-4">
                                     <!-- name -->
@@ -1729,7 +1789,7 @@
                 </section>
 
 
-                <section class="container mx-auto mt-5">
+                <section class="mt-5">
                     <div class="flex items-center gap-x-3">
                         <h2 class="text-lg font-medium text-gray-800 dark:text-white">Templates</h2>
 
@@ -1757,12 +1817,10 @@
                                                     Name
                                                 </th>
 
-                                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left rtl:text-right text-gray-500 dark:text-gray-400">
-                                                    Detects
-                                                </th>
+                                                
 
                                                 <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left rtl:text-right text-gray-500 dark:text-gray-400">
-                                                    Live
+                                                    Status
                                                 </th>
 
 
@@ -1817,19 +1875,8 @@
                                                                 >
                                                                     Written by an upload &middot; not reviewed
                                                                 </small>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td class="px-4 py-4 text-sm">
-                                                        <!-- The labels an upload has to carry to be read by this template -->
-                                                        <div v-if="template.expected_heading_labels?.length" class="max-w-md text-gray-700 whitespace-normal dark:text-gray-300">
-                                                            <code class="text-xs">{{template.expected_heading_labels.join(' · ')}}</code>
-                                                            <small class="block text-gray-500 dark:text-gray-400">
-                                                                from {{template.heading_cell}}
-                                                            </small>
-                                                        </div>
-
-                                                        <!--
+                                                                <!-- Why this row cannot detect, or reads oddly: kept from the old Detects column -->
+                                                                <!--
                                                             Recorded before templates drove detection, so it describes a
                                                             spreadsheet without being able to find one. Worth keeping and
                                                             worth saying, or an admin wonders why the file never imports.
@@ -1837,7 +1884,7 @@
                                                         <small
                                                             v-for="(reason,index) in template.detection.blocked_by"
                                                             :key="'blocked-'+index"
-                                                            class="block max-w-md text-red-700 whitespace-normal dark:text-red-400"
+                                                            class="block max-w-xs text-red-700 whitespace-normal dark:text-red-400"
                                                         >
                                                             &#10007; {{reason}}
                                                         </small>
@@ -1850,11 +1897,14 @@
                                                         <small
                                                             v-for="(warning,index) in template.detection.warnings"
                                                             :key="'warning-'+index"
-                                                            class="block max-w-md text-amber-700 whitespace-normal dark:text-amber-300"
+                                                            class="block max-w-xs text-amber-700 whitespace-normal dark:text-amber-300"
                                                         >
                                                             &#9888; {{warning}}
                                                         </small>
+                                                            </div>
+                                                        </div>
                                                     </td>
+                                                    
                                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                                         <div
                                                             :class="template.detection.detects ? 'bg-emerald-100/60' : 'bg-yellow-100/60'"
@@ -1869,7 +1919,7 @@
                                                                 :class="template.detection.detects ? 'text-emerald-500' : 'text-yellow-500'"
                                                                 class="text-sm font-normal "
                                                             >
-                                                                {{template.detection.detects ? 'Yes' : (template.active ? 'Cannot' : 'No')}}
+                                                                {{template.detection.detects ? 'Live' : (template.active ? 'Cannot detect' : 'Switched off')}}
                                                             </h2>
                                                         </div>
                                                     </td>
@@ -1892,24 +1942,12 @@
                                                             <button
                                                                 type="button"
                                                                 @click="submitDelete(template)"
-                                                                class="text-gray-500 transition-colors duration-200 dark:hover:text-red-500 dark:text-gray-300 hover:text-red-500 focus:outline-none"
-                                                            >
-                                                                <span class="sr-only">Delete template</span>
-                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
-                                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                                                                </svg>
-                                                            </button>
+ class="text-sm font-medium text-red-600 hover:text-red-500 dark:text-red-400 focus:outline-none">Delete</button>
 
                                                             <button
                                                                 type="button"
                                                                 @click="initiateUpdate(template)"
-                                                                class="text-gray-500 transition-colors duration-200 dark:hover:text-yellow-500 dark:text-gray-300 hover:text-yellow-500 focus:outline-none"
-                                                            >
-                                                                <span class="sr-only">Edit template</span>
-                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
-                                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-                                                                </svg>
-                                                            </button>
+ class="text-sm font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 focus:outline-none">Edit</button>
                                                         </div>
                                                     </td>
                                                 </tr>

@@ -70,6 +70,8 @@ class TemplateAttemptReleaser
             throw new RuntimeException('No template of this business reads this file yet. Open it in the form, fix the template and save it, then release it.');
         }
 
+        $this->requireWorkingTemplates($read['tables'][0], $owner, $file);
+
         $existing = $attempt->project_id !== null ? Project::query()->find($attempt->project_id) : null;
 
         //A project that survived the upload - added to, or a sibling file of the same upload released first
@@ -106,6 +108,37 @@ class TemplateAttemptReleaser
         $owner->notify(new UploadReleasedEmail($project, [$attempt->file_name], $createdNow));
 
         return $project;
+    }
+
+    /**
+     * Refuses to release through a template that does not pass its own test against this file.
+     *
+     * Finding a table is not the same as reading it: a template with a wrong column, or one that
+     * would drop every row, still matches the file, and releasing through it would send the customer
+     * an email saying their project is ready over a broken or empty import. Every template that read
+     * a table of this file is put through the same checklist a template has to pass to be saved.
+     *
+     * @param  array<int, array<string, mixed>>  $tables
+     *
+     * @throws RuntimeException
+     */
+    private function requireWorkingTemplates(array $tables, User $owner, UploadedFile $file): void
+    {
+        $ids = collect($tables)->pluck('template_id')->filter()->unique();
+
+        foreach ($owner->business->templates()->whereIn('id', $ids)->get() as $template) {
+            $test = (new TemplateTestService)->run($file, $owner->business, $template->attributesToArray(), $template->id);
+
+            if (! ($test['passed'] ?? false)) {
+                $failed = collect($test['checks'] ?? [])->firstWhere('status', TemplateTestChecklist::FAIL);
+
+                throw new RuntimeException(sprintf(
+                    'The template "%s" reads this file but does not pass its test, so nothing was released. %s Fix the template and save it, then release it.',
+                    $template->name,
+                    $failed !== null ? $failed['label'].': '.$failed['detail'] : 'Run it from the templates form to see which check fails.',
+                ));
+            }
+        }
     }
 
     /**
