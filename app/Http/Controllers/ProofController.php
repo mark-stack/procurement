@@ -10,7 +10,7 @@ use Inertia\Response;
 class ProofController extends Controller
 {
     /**
-     * Three nesting lifecycles, run end to end, with the workings shown.
+     * Five nesting lifecycles, run end to end, with the workings shown.
      *
      * The companion to the nesting algorithm page: that one explains what the cost model charges for, this
      * one runs the algorithm over several jobs in a row and shows the plan it produces at every step -

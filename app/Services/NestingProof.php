@@ -7,7 +7,7 @@ use App\Formatters\UniqueLetterIDGenerator;
 use App\Models\Business;
 
 /**
- * Three worked lifecycles, run through the real nesting algorithm, with everything a reader needs to
+ * Five worked lifecycles, run through the real nesting algorithm, with everything a reader needs to
  * check the answer by hand.
  *
  * The admin "Nesting Algorithm" page explains what the cost model charges for. This one does the other
@@ -79,7 +79,7 @@ class NestingProof
      * Every piece of steel the scenario being run has put on the rack, keyed by its mark.
      *
      * Held here rather than threaded through a dozen signatures by reference. It is scenario-scoped state:
-     * run() clears it before each one, so the three never see each other's marks.
+     * run() clears it before each one, so the scenarios never see each other's marks.
      *
      * @var array<string, array<string, mixed>>
      */
@@ -143,7 +143,7 @@ class NestingProof
     }
 
     /**
-     * The three scenarios, as inputs only.
+     * The scenarios, as inputs only.
      *
      * Each is a section, an opening rack, and a run of jobs that arrive one after another - which is what
      * a fabricator's week actually looks like, and the only way an offcut-of-offcut can be shown at all.
@@ -305,6 +305,88 @@ class NestingProof
                     ],
                 ],
             ],
+
+            /*
+             * Volume: many identical bars, a bar that closes with almost nothing left, and a bar that
+             * closes with nothing at all.
+             *
+             * The first three scenarios never buy two identical bars in a job, so the expansion of a
+             * consolidated "2 off" row back into its physical bars - each with its own drop and its own
+             * mark - is never exercised. A job that buys several the same is the ordinary case on a
+             * purchase order, and this is where a mark shared by two bars, or a drop counted once for
+             * three, would show up as steel appearing from nowhere.
+             */
+            [
+                'key' => 'volume',
+                'title' => 'A bulk order, then the leftovers',
+                'claim' => 'A job big enough to need several identical bars. Each bar is cut for real and each leaves its own remnant under its own mark - nothing is shared, and nothing is counted once for the lot. Later jobs then draw those remnants, one of which is cut a second time.',
+                'watch' => 'Step 1 orders several bars of the same length. The order is one row but two bars, and the drop of each bar gets its own mark (AAA and AAB) - not one mark for the pair.',
+                'section' => ['label' => '100x100x6 SHS', 'kgPerM' => 16.4],
+                'projects' => [
+                    1 => ['letter' => 'A', 'name' => 'Racking uprights'],
+                    2 => ['letter' => 'B', 'name' => 'Bracing struts'],
+                    3 => ['letter' => 'C', 'name' => 'Plate sleeves'],
+                ],
+                'openingRack' => [],
+                'jobs' => [
+                    [
+                        'name' => 'The bulk order',
+                        'note' => 'Six 3,500mm uprights nested from new steel only. Two 12,000mm bars take three each, identical to the millimetre, so the order is placed as "2 off" - but each is a separate bar on the saw and leaves its own 1,491mm.',
+                        'lines' => [['project' => 1, 'length' => 3500, 'qty' => 6]],
+                    ],
+                    [
+                        'name' => 'Struts from the rack',
+                        'note' => 'Four 400mm struts. Both remnants are on the rack and are drawn before anything is bought. One takes three struts and is left at 282mm, which is binned; the other takes one and keeps 1,088mm, which is marked again.',
+                        'lines' => [['project' => 2, 'length' => 400, 'qty' => 4]],
+                    ],
+                    [
+                        'name' => 'Short sleeves',
+                        'note' => 'Two 1,000mm sleeves. The second-generation remnant takes one and is left at 85mm; the other needs a new 6,000mm bar, whose long drop goes on the rack.',
+                        'lines' => [['project' => 3, 'length' => 1000, 'qty' => 2]],
+                    ],
+                ],
+            ],
+
+            /*
+             * The threshold itself: a remnant of exactly 1,000mm, and one of 999mm.
+             *
+             * Every other scenario lands comfortably on one side of the line, so a ">" where a ">=" belongs
+             * - or the reverse, on either side of the nest/page boundary - could pass all of them. The
+             * rule is "at or over", so the 1,000mm piece is marked and racked and the 999mm piece is
+             * binned. This scenario does not claim a chain: a 1,000mm remnant has nothing to give a
+             * second generation to, and saying so is the point.
+             */
+            [
+                'key' => 'threshold',
+                'title' => 'On the line: 1,000mm kept, 999mm binned',
+                'chain' => false,
+                'claim' => 'Two bars, one cut so that exactly 1,000mm is left and one so that 999mm is. The first is marked and racked, the second goes in the bin - the rule is "at or over the threshold", and this is the only place it is tested to the millimetre.',
+                'watch' => 'The two drops differ by one millimetre and are treated differently. The last job draws the 1,000mm piece in full.',
+                'section' => ['label' => '75x75x6 EA', 'kgPerM' => 6.85],
+                'projects' => [
+                    1 => ['letter' => 'A', 'name' => 'Frame legs'],
+                    2 => ['letter' => 'B', 'name' => 'Frame rails'],
+                    3 => ['letter' => 'C', 'name' => 'Spacer'],
+                ],
+                'openingRack' => [],
+                'jobs' => [
+                    [
+                        'name' => 'Leaves exactly 1,000mm',
+                        'note' => 'Two 2,497mm legs on a 6,000mm bar: 4,994mm of parts and 6mm of kerf leave exactly 1,000mm.',
+                        'lines' => [['project' => 1, 'length' => 2497, 'qty' => 2]],
+                    ],
+                    [
+                        'name' => 'Leaves 999mm',
+                        'note' => 'A 2,497mm rail and a 2,498mm one: one millimetre more of parts than the first bar, so one millimetre less is left, and the offcut is now under the threshold.',
+                        'lines' => [['project' => 2, 'length' => 2497, 'qty' => 1], ['project' => 2, 'length' => 2498, 'qty' => 1]],
+                    ],
+                    [
+                        'name' => 'Using the 1,000mm piece',
+                        'note' => 'A 997mm spacer fits the racked piece exactly once the saw has taken its 3mm, so nothing is left to mark or bin at all.',
+                        'lines' => [['project' => 3, 'length' => 997, 'qty' => 1]],
+                    ],
+                ],
+            ],
         ];
     }
 
@@ -390,6 +472,7 @@ class NestingProof
         return [
             'key' => $definition['key'],
             'title' => $definition['title'],
+            'chain' => $definition['chain'] ?? true,
             'claim' => $definition['claim'],
             'watch' => $definition['watch'],
             'section' => $definition['section'],
@@ -758,13 +841,13 @@ class NestingProof
                     .number_format($nestScrapMm).'mm as destroyed; the yard racked '.number_format($bankedMm)
                     .'mm and binned '.number_format($scrapMm).'mm.',
             ],
-            [
+            ...($definition['chain'] ?? true) ? [[
                 'label' => 'An offcut cut from an offcut was itself cut again',
                 'passed' => $deepest >= 2,
                 'detail' => $deepest >= 2
                     ? 'The chain reached generation '.$deepest.': '.$this->deepestChain($deepest).'.'
                     : 'No offcut-of-offcut was produced.',
-            ],
+            ]] : [],
         ];
     }
 

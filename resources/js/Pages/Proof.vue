@@ -9,7 +9,7 @@
 
     //Props
     const props = defineProps({
-        /** Three lifecycles, already run. See Services\NestingProof. */
+        /** Five lifecycles, already run. See Services\NestingProof. */
         scenarios: Array,
         /** The settings every scenario was nested under, pinned so the page is the same everywhere. */
         settings: Object,
@@ -41,6 +41,10 @@
 
     const allChecksPass = computed(() =>
         props.scenarios.every(one => one.checks.every(check => check.passed))
+    );
+
+    const totalChecks = computed(() =>
+        props.scenarios.reduce((total, one) => total + one.checks.length, 0)
     );
 
     const failedCount = computed(() =>
@@ -100,7 +104,7 @@
                     Proof the nesting works
                 </h1>
                 <p class="mt-2 max-w-3xl text-sm leading-relaxed text-gray-600">
-                    Three fabrication yards, three sections, and a run of jobs arriving one after another in each.
+                    Five fabrication yards and a run of jobs arriving one after another in each.
                     Every plan below was produced by the live nesting algorithm when this page loaded &mdash; the
                     same call the quoting screens make &mdash; and every step is drawn to scale so the arithmetic
                     can be checked rather than taken on trust.
@@ -128,7 +132,7 @@
                 <div>
                     <p class="font-semibold">
                         <template v-if="allChecksPass">
-                            All {{ scenarios.length * scenarios[0].checks.length }} checks passed on this run.
+                            All {{ totalChecks }} checks passed on this run.
                         </template>
                         <template v-else>
                             {{ failedCount }} {{ failedCount === 1 ? 'check' : 'checks' }} failed on this run.
@@ -138,7 +142,7 @@
                         <template v-if="allChecksPass">
                             Every cut asked for was made, every bar and offcut balances to the millimetre, no steel
                             appeared or vanished across any run, the scrap threshold was applied to every remnant,
-                            and in all three yards an offcut cut from an offcut came back and was cut again.
+                            and wherever a chain was claimed, an offcut cut from an offcut came back and was cut again.
                         </template>
                         <template v-else>
                             The scenarios are fixed, so a failure here is a change in the algorithm rather than a
