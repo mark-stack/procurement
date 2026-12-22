@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Formatters\NestingFormatter;
 use App\Models\Business;
 use App\Models\Project;
+use App\Support\WorkingCalendar;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Sandbox\Sandbox;
 use App\Services\NotificationImplementations\NotificationBatchReadyToQuoteImplementation;
@@ -180,7 +181,7 @@ class FabricationDeadlineQuoting
 
         $projectsReadyForBatching = $business->projectsReadyForBatching($piecesReadyForBatching);
 
-        $trigger = $this->triggerProject($projectsReadyForBatching);
+        $trigger = $this->triggerProject($projectsReadyForBatching, $business);
 
         if (! $trigger) {
             return collect();
@@ -229,7 +230,7 @@ class FabricationDeadlineQuoting
      *
      * @param  Collection<int, Project>  $projects
      */
-    public function triggerProject(Collection $projects): ?Project
+    public function triggerProject(Collection $projects, ?Business $business = null): ?Project
     {
         /*
          * Working days, like every other deadline in the application.
@@ -241,7 +242,9 @@ class FabricationDeadlineQuoting
          * steps over it, and the constant keeps the meaning it is named for - five days of work before
          * the first cut.
          */
-        $deadline = Carbon::now()->addWeekdays(self::DAYS_BEFORE_FABRICATION)->endOfDay();
+        $deadline = WorkingCalendar::for($business)
+            ->addDays(Carbon::now(), self::DAYS_BEFORE_FABRICATION)
+            ->endOfDay();
 
         return $projects
             ->filter(fn (Project $project) => $project->date_fabrication_begins !== null

@@ -37,7 +37,7 @@ class BusinessPreferencesController extends Controller
          * The business the signed-in user belongs to, and no id from the request anywhere - so there
          * is no other business's settings this route can be pointed at.
          */
-        $business->update($request->validated());
+        $business->update($request->validated() + ['country' => null, 'region' => null]);
 
         return Redirect::route('profile.edit');
     }

@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToSandbox;
 use App\Models\Concerns\RecordsChanges;
 use App\Observers\ProjectObserver;
 use App\Services\ProductService;
+use App\Support\WorkingCalendar;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -437,7 +438,15 @@ class Project extends Model
             return Carbon::parse($this->date_materials_required);
         }
 
-        return self::materialsRequiredDate($this->date_fabrication_begins);
+        return self::materialsRequiredDate($this->date_fabrication_begins, $this->leadTimeBusiness());
+    }
+
+    /**
+     * This project's working days: weekends, and its business's public holidays. See WorkingCalendar.
+     */
+    private function calendar(): WorkingCalendar
+    {
+        return WorkingCalendar::for($this->leadTimeBusiness());
     }
 
     /**
@@ -464,7 +473,9 @@ class Project extends Model
         $longestDeliveryDays = $this->longestDeliveryDays();
         $totalDays = $materialQuotingDays + $longestDeliveryDays;
 
-        return $this->materialsRequiredOn()?->subWeekdays($totalDays);
+        $requiredOn = $this->materialsRequiredOn();
+
+        return $requiredOn === null ? null : $this->calendar()->subDays($requiredOn, $totalDays);
     }
 
     public function orderingDeadline(): ?Carbon
@@ -472,7 +483,9 @@ class Project extends Model
         $longestDeliveryDays = $this->longestDeliveryDays();
         $totalDays = $longestDeliveryDays;
 
-        return $this->materialsRequiredOn()?->subWeekdays($totalDays);
+        $requiredOn = $this->materialsRequiredOn();
+
+        return $requiredOn === null ? null : $this->calendar()->subDays($requiredOn, $totalDays);
     }
 
     public function deliveryDeadline(): ?Carbon
@@ -508,10 +521,10 @@ class Project extends Model
      * add_date_fabrication_begins migration). Those have no deadline to print and nothing will chase
      * them.
      */
-    public static function materialsRequiredDate(?string $dateFabricationBegins): ?Carbon
+    public static function materialsRequiredDate(?string $dateFabricationBegins, ?Business $business = null): ?Carbon
     {
         return $dateFabricationBegins
-            ? Carbon::parse($dateFabricationBegins)->subWeekdays(1)
+            ? WorkingCalendar::for($business)->subDays(Carbon::parse($dateFabricationBegins), 1)
             : null;
     }
 
@@ -531,7 +544,7 @@ class Project extends Model
      *
      * @param  Collection<int, Project>  $projects
      */
-    public static function earliestMaterialsRequiredDate(Collection $projects): ?Carbon
+    public static function earliestMaterialsRequiredDate(Collection $projects, ?Business $business = null): ?Carbon
     {
         $earliest = $projects
             ->pluck('date_fabrication_begins')
@@ -539,7 +552,7 @@ class Project extends Model
             ->map(fn ($date) => Carbon::parse($date))
             ->min();
 
-        return self::materialsRequiredDate($earliest?->toDateString());
+        return self::materialsRequiredDate($earliest?->toDateString(), $business);
     }
 
     /**
@@ -569,8 +582,8 @@ class Project extends Model
             return false;
         }
 
-        $startRange = Carbon::now()->addWeekdays($this->criticalPathDays())->startOfDay();
-        $endRange = Carbon::now()->addWeekdays($this->criticalPathDays() + 1)->endOfDay();
+        $startRange = $this->calendar()->addDays(Carbon::now(), $this->criticalPathDays())->startOfDay();
+        $endRange = $this->calendar()->addDays(Carbon::now(), $this->criticalPathDays() + 1)->endOfDay();
 
         return $requiredOn->betweenIncluded($startRange, $endRange);
     }
@@ -597,7 +610,7 @@ class Project extends Model
         }
 
         return $requiredOn->lessThan(
-            Carbon::now()->addWeekdays($this->criticalPathDays())->startOfDay(),
+            $this->calendar()->addDays(Carbon::now(), $this->criticalPathDays())->startOfDay(),
         );
     }
 

@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Support\WorkingCalendar;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Spatie\Holidays\CountryRegistry;
 
 /**
  * The two lead times a business runs on, submitted from /profile.
@@ -31,6 +34,19 @@ class UpdateBusinessPreferencesRequest extends FormRequest
         return [
             'quoting_days' => ['required', 'integer', 'min:0', 'max:365'],
             'delivery_days' => ['required', 'integer', 'min:0', 'max:365'],
+            //Where the business is, so public holidays are stepped over - see WorkingCalendar
+            'country' => ['nullable', 'string', 'max:8', Rule::in(array_keys(CountryRegistry::all()))],
+            'region' => [
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    $regions = WorkingCalendar::countries()[$this->input('country')]['regions'] ?? [];
+
+                    if (! in_array($value, $regions, true)) {
+                        $fail('That region is not one we have holidays for in this country.');
+                    }
+                },
+            ],
         ];
     }
 
@@ -44,6 +60,7 @@ class UpdateBusinessPreferencesRequest extends FormRequest
         return [
             'quoting_days' => 'quoting time',
             'delivery_days' => 'delivery time',
+            'country' => 'country',
         ];
     }
 }

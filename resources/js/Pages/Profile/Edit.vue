@@ -24,6 +24,9 @@
         canEditBusinessPreferences: {
             type: Boolean,
         },
+        holidayCountries: {
+            type: Object,
+        },
     });
 
     //Shared data
@@ -78,6 +81,7 @@
                     <UpdateBusinessPreferencesForm
                         :business-preferences="businessPreferences"
                         :can-edit-business-preferences="canEditBusinessPreferences"
+                        :holiday-countries="holidayCountries"
                         class="max-w-xl"
                     />
                 </div>

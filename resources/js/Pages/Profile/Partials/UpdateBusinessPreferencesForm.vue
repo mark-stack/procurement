@@ -28,6 +28,8 @@
         businessPreferences: Object,
         //False for an account with no business behind it, which has nothing to save against
         canEditBusinessPreferences: Boolean,
+        //code => {name, regions}, for the holiday pickers - see WorkingCalendar::countries
+        holidayCountries: {type: Object, default: () => ({})},
     });
 
     /*
@@ -38,7 +40,16 @@
     const form = useForm({
         quoting_days: String(props.businessPreferences.quoting_days),
         delivery_days: String(props.businessPreferences.delivery_days),
+        country: props.businessPreferences.country ?? '',
+        region: props.businessPreferences.region ?? '',
     });
+
+    //Regions only exist for some countries, and a region from the last country means nothing in the next
+    const regions = computed(() => props.holidayCountries[form.country]?.regions ?? []);
+
+    const changeCountry = () => {
+        form.region = '';
+    };
 
     /*
      * What the two come to, redrawn as they are typed - the number that actually decides when a
@@ -82,7 +93,7 @@
                 in is thinking about how their merchant actually behaves.
             -->
             <p class="mt-1 text-sm text-gray-600">
-                Weekends are not counted: a merchant who takes two days to price a Friday request is
+                Weekends and public holidays are not counted: a merchant who takes two days to price a Friday request is
                 giving you the numbers on the Tuesday.
             </p>
 
@@ -150,6 +161,43 @@
                 </p>
 
                 <InputError class="mt-2" :message="form.errors.delivery_days" />
+            </div>
+
+            <div>
+                <InputLabel for="country" value="Where you are" />
+
+                <select
+                    id="country"
+                    v-model="form.country"
+                    @change="changeCountry"
+                    :disabled="! canEditBusinessPreferences"
+                    class="block mt-1 border-gray-300 rounded-md shadow-sm"
+                >
+                    <option value="">Weekends only</option>
+                    <option v-for="(country, code) in holidayCountries" :key="code" :value="code">
+                        {{ country.name }}
+                    </option>
+                </select>
+
+                <select
+                    v-if="regions.length"
+                    id="region"
+                    v-model="form.region"
+                    :disabled="! canEditBusinessPreferences"
+                    class="block mt-2 border-gray-300 rounded-md shadow-sm"
+                >
+                    <option value="">National holidays only</option>
+                    <option v-for="region in regions" :key="region" :value="region">
+                        {{ region.toUpperCase() }}
+                    </option>
+                </select>
+
+                <p class="mt-1 text-sm text-gray-500">
+                    Public holidays here are not counted as working days, so a deadline counted back
+                    across Christmas or Easter is not a day or two too optimistic.
+                </p>
+
+                <InputError class="mt-2" :message="form.errors.country || form.errors.region" />
             </div>
 
             <!--

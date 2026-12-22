@@ -9,6 +9,7 @@ use App\Models\Business;
 use App\Models\Offcut;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\WorkingCalendar;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\BatchService;
 use App\Services\BatchStages;
@@ -38,7 +39,7 @@ class KanbanFormatter
      *
      * @param  Collection<int, Project>  $projects
      */
-    public function orderingTriggerDate(Collection $projects): ?string
+    public function orderingTriggerDate(Collection $projects, ?Business $business = null): ?string
     {
         $earliest = $projects
             ->pluck('date_fabrication_begins')
@@ -52,8 +53,13 @@ class KanbanFormatter
          * date two days later than the day the chasing actually starts, and could land the promise
          * on a Sunday.
          */
-        return $earliest
-            ?->subWeekdays(FabricationDeadlineQuoting::DAYS_BEFORE_FABRICATION)
+        if ($earliest === null) {
+            return null;
+        }
+
+        //Weekends and the business's public holidays - see WorkingCalendar
+        return WorkingCalendar::for($business)
+            ->subDays($earliest, FabricationDeadlineQuoting::DAYS_BEFORE_FABRICATION)
             ->toDateString();
     }
 

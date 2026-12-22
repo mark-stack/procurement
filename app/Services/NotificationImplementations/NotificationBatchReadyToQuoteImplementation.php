@@ -225,7 +225,9 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
          * would have left yesterday's warnings printing "received by soon".
          */
         $materialsRequiredDate = Project::materialsRequiredDate(
-            $notification->data['date_fabrication_begins'] ?? null
+            $notification->data['date_fabrication_begins'] ?? null,
+            //The bell belongs to one person, and so to their business's holidays
+            $notification->notifiable?->business,
         );
 
         return [
@@ -286,7 +288,7 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
      */
     private function materialsRequiredDate(Project $project): string
     {
-        return Project::materialsRequiredDate($project->date_fabrication_begins)
+        return Project::materialsRequiredDate($project->date_fabrication_begins, $project->user?->business)
             ?->format('j M')
             ?? 'soon';
     }
