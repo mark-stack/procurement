@@ -327,3 +327,45 @@ it('says which users have not verified their email', function () {
             ->where('users.data.1.isVerified', true)
         );
 });
+
+it('lets an admin mark a business as paid and cancel it again', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+    $other = createBusiness('Business B');
+
+    $this->actingAs($admin)
+        ->post(route('admin.businesses.paid.store', $other), ['plan' => 'annual', 'until' => now()->addYear()->toDateString()])
+        ->assertRedirect();
+
+    $other->refresh();
+    expect($other->manual_plan)->toBe('annual');
+    expect($other->manual_access_until->isFuture())->toBeTrue();
+    expect(app(\App\Billing\Billing::class)->state($other)->source)->toBe(\App\Billing\SubscriptionState::SOURCE_MANUAL);
+
+    $this->actingAs($admin)->delete(route('admin.businesses.paid.destroy', $other))->assertRedirect();
+
+    $other->refresh();
+    expect($other->manual_plan)->toBeNull();
+    expect($other->manual_access_until)->toBeNull();
+});
+
+it('refuses an unknown plan or a past end date when marking paid', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $this->actingAs($admin)->post(route('admin.businesses.paid.store', $business), ['plan' => 'nonsense'])
+        ->assertSessionHasErrors('plan');
+    $this->actingAs($admin)->post(route('admin.businesses.paid.store', $business), ['plan' => 'annual', 'until' => now()->subDay()->toDateString()])
+        ->assertSessionHasErrors('until');
+
+    expect($business->refresh()->manual_plan)->toBeNull();
+});
+
+it('keeps marking a business paid to admins', function () {
+    $business = createBusiness('Business A');
+    $user = createUser(2, $business, false, true);
+
+    $this->actingAs($user)->post(route('admin.businesses.paid.store', $business), ['plan' => 'annual']);
+
+    expect($business->refresh()->manual_plan)->toBeNull();
+});

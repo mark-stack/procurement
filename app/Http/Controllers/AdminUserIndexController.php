@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Billing\Plans;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,7 +35,7 @@ class AdminUserIndexController extends Controller
         $users = User::query()
             //Relation, not Builder: an eager load closure is handed the relation itself
             ->with(['business' => fn (Relation $query) => $query
-                ->select(['id', 'domain'])
+                ->select(['id', 'domain', 'manual_plan', 'manual_access_until'])
                 /*
                  * The templates column answers "can these people import anything yet", which is
                  * the reason an admin opens this page after a signup. So it counts the templates
@@ -78,6 +79,8 @@ class AdminUserIndexController extends Controller
 
         return Inertia::render('AdminUsersIndex', [
             'users' => UserResource::collection($users),
+            //For the Mark paid form
+            'plans' => collect(app(Plans::class)->all())->map(fn ($plan) => ['key' => $plan->key, 'name' => $plan->name])->values()->all(),
         ]);
     }
 }

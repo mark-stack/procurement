@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\AdminBusinessPaidDestroyController;
+use App\Http\Controllers\AdminBusinessPaidStoreController;
 use App\Http\Controllers\AdminCatalogueProposalController;
 use App\Http\Controllers\AdminCatalogueReviewController;
 use App\Http\Controllers\AdminCatalogueReviewQueueController;
@@ -155,6 +157,10 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
 
     //POST: this sends mail, so it must not be reachable by a link, a prefetch or the back
     //button. Per user rather than per business - see the controller
+    //Mark a business as paid (an invoice settled by hand), or cancel that. Per business: access is.
+    Route::post('businesses/{business}/paid', AdminBusinessPaidStoreController::class)->name('businesses.paid.store');
+    Route::delete('businesses/{business}/paid', AdminBusinessPaidDestroyController::class)->name('businesses.paid.destroy');
+
     Route::post('resend-welcome/{user}', ResendWelcomeEmailController::class)->name('resend.welcome');
 
     /*
