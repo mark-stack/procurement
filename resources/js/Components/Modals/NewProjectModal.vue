@@ -8,6 +8,8 @@
     import useConfirm from "@/Shared/useConfirm.js";
     import shared from "@/Shared/shared.js";
     import waitForUploadImport from "@/Shared/waitForUploadImport.js";
+    import useImportProgress from "@/Shared/useImportProgress.js";
+    import ImportProgress from "@/Components/ImportProgress.vue";
     import {computed, ref, toRefs, watch} from "vue";
 
     //Props
@@ -104,38 +106,8 @@
     const importWarning = ref(null);
     const importing = ref(false);
 
-    //Where the worker has got to, and which stages it has been through (learning only shows if it happened)
-    const importStage = ref(null);
-    const importDetail = ref(null);
-    const stagesSeen = ref([]);
-
-    const IMPORT_STAGES = [
-        {key: "reading", label: "Reading your spreadsheet"},
-        {key: "learning", label: "Learning this new layout"},
-        {key: "importing", label: "Importing materials"},
-        {key: "finishing", label: "Finishing up"},
-    ];
-
-    const visibleImportStages = computed(() =>
-        IMPORT_STAGES.filter(stage => stage.key !== "learning" || stagesSeen.value.includes("learning"))
-    );
-
-    function stageState(key){
-        const order = IMPORT_STAGES.map(stage => stage.key);
-        const current = order.indexOf(importStage.value ?? "reading");
-        const index = order.indexOf(key);
-
-        return index < current ? "done" : (index === current ? "active" : "pending");
-    }
-
-    function onImportProgress({stage, detail}){
-        importStage.value = stage;
-        importDetail.value = detail;
-
-        if(stage && !stagesSeen.value.includes(stage)){
-            stagesSeen.value.push(stage);
-        }
-    }
+    //Where the worker has got to
+    const {progress: importProgress, reset: resetImportProgress, onProgress: onImportProgress} = useImportProgress();
 
     const warning = computed(() => (warningDismissed.value ? null : (importWarning.value ?? flashedWarning.value)));
 
@@ -447,9 +419,7 @@
      */
     async function followImport(uploadId){
         importing.value = true;
-        importStage.value = null;
-        importDetail.value = null;
-        stagesSeen.value = [];
+        resetImportProgress();
 
         const result = await waitForUploadImport(uploadId, {onProgress: onImportProgress});
 
@@ -697,27 +667,7 @@
                 >
                     <div class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
                     <span>{{ importing ? "Reading your material list..." : "Processing..." }}</span>
-                    <ul v-if="importing" class="text-left text-base space-y-1.5" aria-label="Import progress">
-                        <li
-                            v-for="stage in visibleImportStages"
-                            :key="stage.key"
-                            class="flex items-center gap-2"
-                            :class="stageState(stage.key) === 'pending' ? 'text-gray-400' : (stageState(stage.key) === 'active' ? 'text-gray-900 dark:text-gray-100 font-medium' : 'text-gray-500')"
-                        >
-                            <span class="inline-flex w-5 justify-center" aria-hidden="true">
-                                <span v-if="stageState(stage.key) === 'done'" class="text-green-600">&#10003;</span>
-                                <span v-else-if="stageState(stage.key) === 'active'" class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></span>
-                                <span v-else class="w-2 h-2 rounded-full bg-gray-300"></span>
-                            </span>
-                            <span>
-                                {{ stage.label }}<span v-if="stageState(stage.key) === 'active' && importDetail" class="text-sm text-gray-500"> &middot; {{ importDetail }}</span>
-                            </span>
-                        </li>
-                    </ul>
-                    <span v-if="importing" class="text-sm text-gray-500">
-                        {{ stagesSeen.includes("learning") ? "Learning a new layout can take a minute or two." : "Most lists take a few seconds." }}
-                        You can leave this open.
-                    </span>
+                    <ImportProgress v-if="importing" :progress="importProgress" />
                 </div>
 
                 <!-- Edit project -->
