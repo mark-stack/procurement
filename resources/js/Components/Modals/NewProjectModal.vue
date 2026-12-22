@@ -375,6 +375,16 @@
         }));
     }
 
+    /**
+     * The first item still asking, so the modal opens on a choice rather than on the first item's
+     * remove button, which is what focus lands on by default - the one control here that discards work.
+     */
+    function firstOpenClarificationIndex(){
+        return Object.keys(formClarifications)
+            .filter((key) => isNumeric(key))
+            .find((key) => !isDeletedClarification(formClarifications[key].data.id));
+    }
+
     function isDeletedClarification(id){
         let isDeleted = false;
 
@@ -1506,6 +1516,7 @@
                                                     type="radio"
                                                     :name="'clarification-'+index"
                                                     :value="option_index"
+                                                    :data-modal-autofocus="option_index === 0 && index === firstOpenClarificationIndex() ? '' : null"
                                                     required
                                                 >
                                                 <template v-for="(part,part_index) in optionLabelParts(item.options, option)" :key="part_index">
