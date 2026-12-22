@@ -755,6 +755,12 @@ class Project extends Model
         });
     }
 
+    /** @return BelongsTo<Client, $this> */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
     public function scopeUnBatchedPieces(Builder $query): void
     {
         $query->whereRelation('pieces', 'batch_id', '=', null);

@@ -315,6 +315,11 @@ class Business extends Model
         return $this->hasManyThrough(Quote::class, User::class);
     }
 
+    public function clients(): HasMany
+    {
+        return $this->hasMany(Client::class);
+    }
+
     public function projects(): HasManyThrough
     {
         return $this->hasManyThrough(Project::class, User::class);

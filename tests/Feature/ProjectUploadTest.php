@@ -847,3 +847,78 @@ it('says so when most of a table has no quantity', function () {
 
     expect($project->fresh()->unimportedItems()['extended'][0])->toContain('no quantity');
 });
+
+/*
+ * More steel for a job whose earlier steel has already gone out for quoting or ordering.
+ *
+ * uploadMaterials() still refuses it - that gate also protects the rows already on the batch - but
+ * adding a file only ever adds rows, and unbatched rows are swept into the next batch by themselves.
+ */
+it('lets materials be added to a project whose earlier steel is already on a batch', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+    $batch = Batch::factory()->forUser($user->id)->create(['done' => false]);
+    pieceOnBatch($project, $batch);
+
+    $conditions = new PrerequisiteConditions();
+
+    expect($conditions->uploadMaterials($user, $project->fresh()))->toBeFalse()
+        ->and($conditions->addMaterials($user, $project->fresh()))->toBeTrue();
+});
+
+it('still refuses adding materials to a finished project or a colleague’s', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, false, true);
+    $colleague = createUser(2, $business, false, true);
+
+    $done = createProject($user);
+    $done->update(['done' => true]);
+    $theirs = createProject($colleague);
+
+    $conditions = new PrerequisiteConditions();
+
+    expect($conditions->addMaterials($user, $done->fresh()))->toBeFalse()
+        ->and($conditions->addMaterials($user, $theirs))->toBeFalse();
+});
+
+it('offers the nesting page\'s modal the live projects it can add to, and whether each is already on a batch', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, false, true);
+    $colleague = createUser(2, $business, false, true);
+
+    $waiting = createProject($user);
+    $waiting->update(['name' => 'Waiting job']);
+    $batched = createProject($user);
+    $batched->update(['name' => 'Batched job']);
+    pieceOnBatch($batched, Batch::factory()->forUser($user->id)->create(['done' => false]));
+    $finished = createProject($user);
+    $finished->update(['name' => 'Finished job', 'done' => true]);
+    $theirs = createProject($colleague);
+    $theirs->update(['name' => 'Their job']);
+
+    //Optional: the page itself does not carry it, so its query count is untouched
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->missing('addableProjects'));
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->reloadOnly('addableProjects', fn ($reloaded) => $reloaded
+            ->where('addableProjects', [
+                ['id' => $batched->id, 'name' => 'Batched job', 'manager' => $user->name, 'client' => null, 'onBatch' => true],
+                ['id' => $waiting->id, 'name' => 'Waiting job', 'manager' => $user->name, 'client' => null, 'onBatch' => false],
+            ])));
+});
+
+it('keeps one client per business, matched ignoring case, whichever manager typed it', function () {
+    $business = createBusiness('gmail');
+    $other = createBusiness('othersteel');
+
+    $first = App\Models\Client::findOrCreateFor($business, '  Acme Steel ');
+    $again = App\Models\Client::findOrCreateFor($business, 'acme steel');
+    $elsewhere = App\Models\Client::findOrCreateFor($other, 'Acme Steel');
+
+    expect($again->id)->toBe($first->id)
+        ->and($first->name)->toBe('Acme Steel')
+        ->and($elsewhere->id)->not->toBe($first->id)
+        ->and(App\Models\Client::findOrCreateFor($business, '   '))->toBeNull();
+});
