@@ -967,6 +967,9 @@
      * as the board's own downloadProjectBomData was.
      */
     async function downloadNewProjectBom(project) {
+        //Adding materials to an existing job comes through here from its edit step, which has to give way to the clarifications
+        editProject.value = null;
+
         /*
          * The cards behind the modal. A worker does the import now, so the request that carried the
          * file returned before the project existed and the props it brought back were the page as it

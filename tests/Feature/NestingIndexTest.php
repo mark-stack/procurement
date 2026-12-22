@@ -88,7 +88,7 @@ function categoriesOf(Project $project): int
  * the pencil exactly as it does now and open a form with the project's dates blank, offering to clear
  * them.
  */
-function projectCard(Project $project, User $user): array
+function projectCard(Project $project, User $user, bool $waiting = false): array
 {
     return [
         'id' => $project->id,
@@ -105,6 +105,8 @@ function projectCard(Project $project, User $user): array
             ? substr((string) $project->date_fabrication_begins, 0, 10)
             : null,
         'tentative' => $project->tentative,
+        //Only a job still waiting on the open batch can take more material - see projectCards()
+        'can_add_materials' => $waiting && ! $project->done && $project->isManagedBy($user),
     ];
 }
 
@@ -393,7 +395,7 @@ it('cards the batch that does not exist yet, ahead of the ones that do', functio
         ->assertInertia(fn (Assert $page) => $page
             ->has('batches', 2)
             //No fabrication date on the project, so there is no trigger - nothing will auto-quote it
-            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [projectCard($waiting, $user)], 'cutCount' => cutsOf($waiting), 'categoryCount' => categoriesOf($waiting), 'mine' => true, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [projectCard($waiting, $user, true)], 'cutCount' => cutsOf($waiting), 'categoryCount' => categoriesOf($waiting), 'mine' => true, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
             ->where('batches.1', ['id' => $existing->id, 'stage' => 'QUOTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
         );
 });
@@ -1042,8 +1044,8 @@ it('says whose each job on a card is, so the heading can name a colleague\'s', f
                  * nestingPageProject() sets none; the reference and the tentative flag come off
                  * createProject().
                  */
-                ['id' => $theirs->id, 'name' => 'Mezzanine', 'manager' => $colleague->name, 'mine' => false, 'uploaded' => false, 'reference' => $theirs->reference, 'date_materials_required' => null, 'date_fabrication_begins' => null, 'tentative' => $theirs->tentative],
-                ['id' => $mine->id, 'name' => 'Warehouse frame', 'manager' => $user->name, 'mine' => true, 'uploaded' => false, 'reference' => $mine->reference, 'date_materials_required' => null, 'date_fabrication_begins' => null, 'tentative' => $mine->tentative],
+                ['id' => $theirs->id, 'name' => 'Mezzanine', 'manager' => $colleague->name, 'mine' => false, 'uploaded' => false, 'reference' => $theirs->reference, 'date_materials_required' => null, 'date_fabrication_begins' => null, 'tentative' => $theirs->tentative, 'can_add_materials' => false],
+                ['id' => $mine->id, 'name' => 'Warehouse frame', 'manager' => $user->name, 'mine' => true, 'uploaded' => false, 'reference' => $mine->reference, 'date_materials_required' => null, 'date_fabrication_begins' => null, 'tentative' => $mine->tentative, 'can_add_materials' => false],
             ])
             //A colleague nested it, and it is still mine: my job is on it
             ->where('batches.1.mine', true)

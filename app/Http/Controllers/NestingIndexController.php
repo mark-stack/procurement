@@ -174,7 +174,7 @@ class NestingIndexController extends Controller
                 ? WorkingCalendar::for($business)->diffInDays(now(), Carbon::parse($orderingTriggerDate))
                 : null,
             //What "Start quoting" would sweep in, which is what this card stands for
-            'projects' => $this->projectCards($pendingProjects, $user->id, $staffNames),
+            'projects' => $this->projectCards($pendingProjects, $user, $staffNames, true),
             'cutCount' => $this->pendingCutCount($pendingProjects->pluck('id')->all()),
             'categoryCount' => $this->pendingCategoryCount($pendingProjects->pluck('id')->all(), $supplierGroups),
             //Whether any of what is waiting is this user's own work - see mineOf()
@@ -457,7 +457,7 @@ class NestingIndexController extends Controller
              */
             $batchProjects = $projects->whereIn('id', $projectIdsByBatch->get($batch['id'], []));
 
-            $batches[$index]['projects'] = $this->projectCards($batchProjects, $user->id, $staffNames);
+            $batches[$index]['projects'] = $this->projectCards($batchProjects, $user, $staffNames, false);
             $batches[$index]['materialsRequiredDate'] = $this->materialsRequiredDate($batchProjects, $business);
             /*
              * Read off the card's own pill rather than off the column it came out of, because the
@@ -697,10 +697,12 @@ class NestingIndexController extends Controller
      *
      * @param  Collection<int, Project>  $projects
      * @param  Collection<int, string>  $staffNames
-     * @return array<int, array{id: int, name: string, manager: string|null, mine: bool, uploaded: bool, reference: string|null, date_materials_required: string|null, date_fabrication_begins: string|null, tentative: bool|null}>
+     * @return array<int, array{id: int, name: string, manager: string|null, mine: bool, uploaded: bool, reference: string|null, date_materials_required: string|null, date_fabrication_begins: string|null, tentative: bool|null, can_add_materials: bool}>
      */
-    private function projectCards(Collection $projects, int $userId, Collection $staffNames): array
+    private function projectCards(Collection $projects, User $user, Collection $staffNames, bool $waiting = false): array
     {
+        $userId = $user->id;
+
         return $projects
             ->map(fn (Project $project) => [
                 'id' => $project->id,
@@ -726,6 +728,14 @@ class NestingIndexController extends Controller
                     ? substr((string) $project->date_fabrication_begins, 0, 10)
                     : null,
                 'tentative' => $project->tentative,
+                /*
+                 * Whether more material can be put on this job, which is what the edit modal's upload
+                 * step is drawn from. Only a job still waiting on the open batch: the server refuses an
+                 * upload once any of its steel is on a batch (PrerequisiteConditions::uploadMaterials),
+                 * and answering that here from which card it is on costs no query, where asking the
+                 * condition per project would load every project's pieces on a page held flat at 29.
+                 */
+                'can_add_materials' => $waiting && ! $project->done && $project->isManagedBy($user),
             ])
             ->values()
             ->all();
