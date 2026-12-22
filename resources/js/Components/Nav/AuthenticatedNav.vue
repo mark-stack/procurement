@@ -57,7 +57,7 @@
     const showMobileNav = ref(false);
 
     //The bar is dark, so items on it are light and the open panels are the only white surfaces
-    const barLink = 'px-3 py-2 text-sm font-medium tracking-wide rounded-md transition-colors duration-200';
+    const barLink = 'px-3 py-2 text-sm font-medium tracking-wide transition-colors duration-200';
     const panelLink = 'flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-200';
 
     //Shared Methods
@@ -131,7 +131,7 @@
         A fixed 68px rather than a bar that grows with whatever is dropped into it: the boards that
         size themselves against the screen subtract exactly that much.
     -->
-    <header class="relative z-30 border-b bg-gray-900 border-white/10">
+    <header class="relative z-30 bg-[#f3f8f3] border-b-2 border-[#0e3b4a]">
         <div class="flex items-center justify-between h-[68px] gap-4 px-4 md:px-8">
             <!-- Brand and primary links -->
             <div class="flex items-center min-w-0 gap-6 lg:gap-8">
@@ -139,9 +139,9 @@
                     href="/"
                     aria-label="SteelNesting.com.au"
                     title="SteelNesting.com.au"
-                    class="text-lg font-bold tracking-wide text-gray-100 truncate transition-colors duration-200 hover:text-teal-accent-400 sm:text-xl"
+                    class="inline-flex items-center gap-2 text-lg font-display font-bold tracking-tight text-[#0e3b4a] truncate transition-colors duration-200 hover:text-[#e8541e] sm:text-xl"
                 >
-                    SteelNesting.com.au
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2V18H18" fill="none" stroke="#0e3b4a" stroke-width="2"/><path d="M2 17C8 17 13 12 18 3" fill="none" stroke="#e8541e" stroke-width="2"/></svg>SteelNesting.com.au
                 </Link>
 
                 <nav class="items-center hidden gap-1 lg:flex">
@@ -155,7 +155,7 @@
                     <Link
                         :href="route('dashboard')"
                         title="Every live batch, and its nesting"
-                        :class="[barLink, isActive(route('dashboard')) ? 'bg-white/10 text-white' : 'text-gray-300 hover:bg-white/5 hover:text-white']"
+                        :class="[barLink, isActive(route('dashboard')) ? 'bg-[#0e3b4a] text-white' : 'text-[#0e3b4a] hover:text-[#e8541e]']"
                     >
                         Current batches
                     </Link>
@@ -163,7 +163,7 @@
                         v-if="hasPastBatches"
                         :href="route('past.batches.index')"
                         title="Past Batches"
-                        :class="[barLink, isActive(route('past.batches.index')) ? 'bg-white/10 text-white' : 'text-gray-300 hover:bg-white/5 hover:text-white']"
+                        :class="[barLink, isActive(route('past.batches.index')) ? 'bg-[#0e3b4a] text-white' : 'text-[#0e3b4a] hover:text-[#e8541e]']"
                     >
                         Past Batches
                     </Link>
@@ -180,10 +180,10 @@
                         :aria-expanded="showNotifications"
                         :aria-label="unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'"
                         :title="unreadCount > 0 ? `${unreadCount} notification${unreadCount === 1 ? '' : 's'}` : 'Notifications'"
-                        class="relative p-2 text-gray-300 transition-colors duration-200 rounded-md hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-accent-400"
+                        class="relative p-2 text-[#0e3b4a] transition-colors duration-200 hover:text-[#e8541e] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                     >
                         <svg
-                            :class="unreadCount > 0 ? 'animate-wiggle text-orange-300' : 'text-gray-400'"
+                            :class="unreadCount > 0 ? 'animate-wiggle text-[#e8541e]' : 'text-[#0e3b4a]'"
                             class="w-5 h-5"
                             viewBox="0 0 24 24"
                             fill="none"
@@ -195,7 +195,7 @@
                         <!-- The count, not just a dot: "quote overdue on three projects" is a different morning -->
                         <span
                             v-if="unreadCount > 0"
-                            class="absolute -top-0.5 -right-0.5 min-w-[1.05rem] px-1 text-[0.625rem] font-bold leading-[1.05rem] text-white bg-orange-500 rounded-full ring-2 ring-gray-900"
+                            class="absolute -top-0.5 -right-0.5 min-w-[1.05rem] px-1 text-[0.625rem] font-bold leading-[1.05rem] text-white bg-orange-500 rounded-full ring-2 ring-[#f3f8f3]"
                         >
                             {{ unreadCount > 9 ? '9+' : unreadCount }}
                         </span>
@@ -230,22 +230,22 @@
                         @click="toggleMenu"
                         aria-haspopup="true"
                         :aria-expanded="showMenu"
-                        class="flex items-center gap-2 py-1.5 pl-1.5 pr-2 rounded-full ring-1 transition-colors duration-200 bg-white/5 ring-white/10 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-accent-400"
+                        class="flex items-center gap-2 py-1.5 pl-1.5 pr-2 rounded-full border-2 border-[#0e3b4a] transition-colors duration-200 bg-white hover:border-[#e8541e] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                     >
-                        <span class="relative flex items-center justify-center w-8 h-8 text-xs font-bold text-white rounded-full bg-deep-purple-accent-400">
+                        <span class="relative flex items-center justify-center w-8 h-8 text-xs font-bold text-white rounded-full bg-[#0e3b4a]">
                             {{ initials }}
                             <span
                                 v-if="hasAlert"
                                 title="The product catalogue is empty"
-                                class="absolute w-2.5 h-2.5 bg-red-500 rounded-full ring-2 ring-gray-900 -top-0.5 -right-0.5"
+                                class="absolute w-2.5 h-2.5 bg-red-500 rounded-full ring-2 ring-[#f3f8f3] -top-0.5 -right-0.5"
                             ></span>
                         </span>
-                        <span class="hidden max-w-[10rem] text-sm font-medium text-gray-100 truncate sm:block">
+                        <span class="hidden max-w-[10rem] text-sm font-medium text-[#0e3b4a] truncate sm:block">
                             {{ user.name }}
                         </span>
                         <svg
                             :class="showMenu ? 'rotate-180' : ''"
-                            class="w-5 h-5 text-gray-400 transition-transform duration-200"
+                            class="w-5 h-5 text-[#0e3b4a] transition-transform duration-200"
                             viewBox="0 0 24 24"
                             fill="none"
                             xmlns="http://www.w3.org/2000/svg"
@@ -421,7 +421,7 @@
                         aria-label="Open Menu"
                         title="Open Menu"
                         :aria-expanded="showMobileNav"
-                        class="p-2 text-gray-300 transition-colors duration-200 rounded-md hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-accent-400"
+                        class="p-2 text-[#0e3b4a] transition-colors duration-200 hover:text-[#e8541e] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                     >
                         <svg class="w-5 h-5" viewBox="0 0 24 24">
                             <path fill="currentColor" d="M23,13H1c-0.6,0-1-0.4-1-1s0.4-1,1-1h22c0.6,0,1,0.4,1,1S23.6,13,23,13z"></path>
