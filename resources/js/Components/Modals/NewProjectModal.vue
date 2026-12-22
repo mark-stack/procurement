@@ -1,6 +1,6 @@
 <script setup>
     //General Imports
-    import {useForm, usePage} from "@inertiajs/vue3";
+    import {router, useForm, usePage} from "@inertiajs/vue3";
 
     //Component Imports
     import Modal from "@/Layouts/Modal.vue";
@@ -10,6 +10,7 @@
     import waitForUploadImport from "@/Shared/waitForUploadImport.js";
     import useImportProgress from "@/Shared/useImportProgress.js";
     import ImportProgress from "@/Components/ImportProgress.vue";
+    import ImportAnimation from "@/Components/ImportAnimation.vue";
     import {computed, ref, toRefs, watch} from "vue";
 
     //Props
@@ -49,6 +50,8 @@
     //Forms
     const formProjectCreate = useForm({
         name: "",
+        //Who the job is for. Free text, matched to the business's clients on the server
+        client: "",
         reference: null,
         date_materials_required: null,
         /*
@@ -107,6 +110,68 @@
     const importing = ref(false);
     //Why the last extra material list was refused before it left the browser, or came back refused
     const addMaterialsError = ref(null);
+
+    /**
+     * Whether the upload makes a new project or adds to one that exists.
+     *
+     * The existing jobs are not sent with the page - they are asked for when the modal opens, see
+     * loadAddableProjects - so a page that never opens this modal never pays for the list.
+     */
+    const mode = ref("new");
+    const existingProjectId = ref(null);
+    const addableProjects = computed(() => usePage().props.addableProjects ?? []);
+    const loadingProjects = ref(false);
+    const projectListOpen = ref(false);
+
+    //The business's clients, every project manager's, offered as the user types
+    const clientNames = computed(() => usePage().props.clientNames ?? []);
+    const clientListOpen = ref(false);
+    const clientMatches = computed(() => {
+        const typed = (formProjectCreate.client ?? "").trim().toLowerCase();
+
+        return clientNames.value
+            .filter(name => typed === "" || name.toLowerCase().includes(typed))
+            //Typed in full already: offering it back is noise
+            .filter(name => name.toLowerCase() !== typed)
+            .slice(0, 8);
+    });
+
+    function pickClient(name){
+        formProjectCreate.client = name;
+        clientListOpen.value = false;
+    }
+
+    function onClientFocusOut(event){
+        if(!event.currentTarget.contains(event.relatedTarget)){
+            clientListOpen.value = false;
+        }
+    }
+
+    //Close the list when focus leaves the whole control, not just the button
+    function onProjectListFocusOut(event){
+        if(!event.currentTarget.contains(event.relatedTarget)){
+            projectListOpen.value = false;
+        }
+    }
+    const chosenExistingProject = computed(
+        () => addableProjects.value.find(project => project.id === existingProjectId.value) ?? null
+    );
+    const addingToExisting = computed(() => mode.value === "existing");
+    //Nothing to add to: the tab is disabled rather than opening onto an empty list
+    const noProjectsYet = computed(() => !loadingProjects.value && addableProjects.value.length === 0);
+
+    function loadAddableProjects(){
+        loadingProjects.value = true;
+
+        router.reload({
+            only: ["addableProjects", "clientNames"],
+            preserveScroll: true,
+            preserveState: true,
+            onFinish: () => {
+                loadingProjects.value = false;
+            },
+        });
+    }
 
     //Where the worker has got to
     const {progress: importProgress, reset: resetImportProgress, onProgress: onImportProgress} = useImportProgress();
@@ -198,6 +263,9 @@
         if(isEdit()){
             return "Edit project";
         }
+        if(addingToExisting.value && !isClarify() && !isCustomProducts()){
+            return "Add materials to a project";
+        }
         if(isClarify()){
             return "Clarify project materials";
         }
@@ -216,8 +284,9 @@
         formProjectCreate.processing
         || freezeView.value
         || formProjectCreate.excel.length === 0
-        || projectName.value === ""
-        || !formProjectCreate.date_fabrication_begins
+        || (addingToExisting.value
+            ? chosenExistingProject.value === null
+            : (projectName.value === "" || !formProjectCreate.date_fabrication_begins))
         || tooManyFiles.value
         || oversizedFiles.value.length > 0
         //Re-posting a file the server has already said it cannot read only fails again
@@ -231,10 +300,13 @@
         if(formProjectCreate.processing || freezeView.value){
             return null;
         }
-        if(projectName.value === ""){
+        if(addingToExisting.value && chosenExistingProject.value === null){
+            return "Choose the project to add to.";
+        }
+        if(!addingToExisting.value && projectName.value === ""){
             return "Enter a project name to continue.";
         }
-        if(!formProjectCreate.date_fabrication_begins){
+        if(!addingToExisting.value && !formProjectCreate.date_fabrication_begins){
             return "Tell us when fabrication begins to continue.";
         }
         if(formProjectCreate.excel.length === 0){
@@ -309,6 +381,12 @@
          * could be saved under a name that is blank everywhere it is displayed.
          */
         formProjectCreate.name = projectName.value;
+
+        //Adding to a project that exists: its own route, one file at a time
+        if(!props.editProject && addingToExisting.value){
+            submitToExisting();
+            return;
+        }
 
         //Edit mode
         if(props.editProject){
@@ -425,6 +503,67 @@
     }
 
     /**
+     * Put the attached material lists on the project that was chosen, one post per file.
+     *
+     * ProductController::store takes a single file, so they are sent in turn, each waiting for the
+     * worker before the next goes - the same order they were attached in. The first one that is
+     * refused stops the rest and says why, rather than half-importing a set and burying the reason.
+     */
+    async function submitToExisting(){
+        const project = chosenExistingProject.value;
+        const files = [...formProjectCreate.excel];
+
+        if(!project || files.length === 0){
+            return;
+        }
+
+        freezeView.value = true;
+        addMaterialsError.value = null;
+
+        for(const file of files){
+            const outcome = await postOneToExisting(project, file);
+
+            if(!outcome.ok){
+                importWarning.value = outcome.message;
+                warningDismissed.value = false;
+                freezeView.value = false;
+                return;
+            }
+
+            //A file that went through is no longer waiting to be sent, whatever the next one does
+            removeFile(file.name);
+        }
+
+        reloadAndDownloadModal({id: project.id, name: project.name});
+    }
+
+    function postOneToExisting(project, file){
+        return new Promise(resolve => {
+            useForm({excel: file}).post(route("projects.products.store", project.id), {
+                preserveScroll: true,
+                forceFormData: true,
+                onSuccess: async () => {
+                    const uploadId = usePage().props.flash?.upload;
+
+                    if(!uploadId){
+                        const refusal = usePage().props.flash?.warning;
+                        resolve(refusal ? {ok: false, message: refusal} : {ok: true});
+                        return;
+                    }
+
+                    const result = await waitForUploadImport(uploadId, {onProgress: onImportProgress});
+                    importing.value = false;
+                    resolve(result.succeeded ? {ok: true} : {ok: false, message: result.message});
+                },
+                onError: errors => resolve({ok: false, message: errors.excel ?? "The upload failed. Please try again."}),
+            });
+
+            importing.value = true;
+            resetImportProgress();
+        });
+    }
+
+    /**
      * Wait for a worker to finish reading the files this attempt posted, then do what the request
      * used to do the moment it returned: open the BOM, or say why there is none.
      */
@@ -482,6 +621,11 @@
         formProjectCreate.clearErrors();
         formProjectCreate.excel = [];
         unreadableFileNames.value = [];
+        mode.value = "new";
+        existingProjectId.value = null;
+        projectListOpen.value = false;
+        clientListOpen.value = false;
+        importWarning.value = null;
 
         //A close mid-upload used to leave this stuck on the processing screen
         freezeView.value = false;
@@ -489,6 +633,9 @@
 
         if(props.editProject){
             editMode();
+        }
+        else{
+            loadAddableProjects();
         }
     }
 
@@ -744,7 +891,8 @@
                     role="status"
                     aria-live="polite"
                 >
-                    <div class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
+                    <ImportAnimation v-if="importing" class="mb-2" />
+                    <div v-else class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
                     <span>{{ importing ? "Reading your material list..." : "Processing..." }}</span>
                     <ImportProgress v-if="importing" :progress="importProgress" />
                 </div>
@@ -879,14 +1027,135 @@
                     class="px-6 pt-4 pb-4 mx-auto text-center"
                 >
                     <h1 class="text-3xl font-semibold text-gray-800 dark:text-gray-100">
-                        Add New Project
+                        {{ addingToExisting ? 'Add Materials' : 'Add New Project' }}
                     </h1>
 
                     <div class="pb-2">
                         <form @submit.prevent="submit()" class="text-left">
+                            <!-- New job, or more steel for one that exists -->
+                            <div
+                                class="grid grid-cols-2 gap-1 p-1 mt-4 text-sm font-semibold bg-gray-100 rounded-lg dark:bg-gray-800"
+                                role="group"
+                                aria-label="What are you adding?"
+                            >
+                                <button
+                                    type="button"
+                                    class="px-3 py-2 transition-colors rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400"
+                                    :class="!addingToExisting ? 'bg-white text-blue-700 shadow dark:bg-gray-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'"
+                                    :aria-pressed="!addingToExisting"
+                                    :disabled="formProjectCreate.processing || freezeView"
+                                    @click="mode = 'new'"
+                                >
+                                    New project
+                                </button>
+                                <span :title="noProjectsYet ? 'There\'s no projects yet' : null" class="block">
+                                    <button
+                                        type="button"
+                                        class="w-full px-3 py-2 transition-colors rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
+                                        :class="addingToExisting ? 'bg-white text-blue-700 shadow dark:bg-gray-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'"
+                                        :aria-pressed="addingToExisting"
+                                        :disabled="formProjectCreate.processing || freezeView || noProjectsYet"
+                                        @click="mode = 'existing'"
+                                    >
+                                        Existing project
+                                    </button>
+                                </span>
+                            </div>
+
                             <div class="grid grid-cols-1 gap-6 mt-4">
+                                <!--
+                                    Which job the steel is for.
+
+                                    A job whose earlier materials have gone to quoting or ordering
+                                    cannot take the new steel into that batch - what is added waits for
+                                    the next one - and that is said here, before the file is chosen,
+                                    rather than discovered on the cards afterwards.
+                                -->
+                                <div v-if="addingToExisting">
+                                    <label for="existing-project" class="text-gray-700 dark:text-gray-200 ml-1">Project *</label>
+                                    <!--
+                                        A listbox of our own rather than a <select>: a native one
+                                        draws a single line per option, and each row here is a name on
+                                        the left and who runs the job on the right.
+                                    -->
+                                    <div class="relative" @focusout="onProjectListFocusOut">
+                                        <button
+                                            id="existing-project"
+                                            type="button"
+                                            class="flex items-center justify-between w-full gap-3 px-4 py-2 text-left bg-white border rounded-md dark:bg-gray-900 dark:border-gray-600 focus:border-blue-400 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40 disabled:opacity-60"
+                                            aria-haspopup="listbox"
+                                            :aria-expanded="projectListOpen"
+                                            :disabled="formProjectCreate.processing || freezeView || loadingProjects"
+                                            @click="projectListOpen = !projectListOpen"
+                                            @keydown.esc="projectListOpen = false"
+                                        >
+                                            <span v-if="chosenExistingProject" class="truncate text-gray-700 dark:text-gray-300">
+                                                {{ chosenExistingProject.name }}
+                                            </span>
+                                            <span v-else class="text-gray-400">
+                                                {{ loadingProjects ? 'Loading projects...' : 'Choose a project' }}
+                                            </span>
+                                            <span class="flex items-center gap-3 shrink-0">
+                                                <span v-if="chosenExistingProject?.manager" class="text-sm text-gray-500 dark:text-gray-400">
+                                                    {{ shared.capitalizeWords(chosenExistingProject.manager) }}
+                                                </span>
+                                                <i class="fa-solid fa-chevron-down text-xs text-gray-400"></i>
+                                            </span>
+                                        </button>
+                                        <ul
+                                            v-if="projectListOpen"
+                                            role="listbox"
+                                            aria-label="Projects"
+                                            class="absolute left-0 right-0 z-20 mt-1 overflow-y-auto bg-white border border-gray-200 rounded-md shadow-lg dark:bg-gray-900 dark:border-gray-700"
+                                            style="max-height:240px"
+                                            @keydown.esc="projectListOpen = false"
+                                        >
+                                            <li v-for="project in addableProjects" :key="project.id" role="presentation">
+                                                <button
+                                                    type="button"
+                                                    role="option"
+                                                    :aria-selected="project.id === existingProjectId"
+                                                    class="flex items-center justify-between w-full gap-3 px-4 py-2 text-left hover:bg-blue-50 focus:bg-blue-50 focus:outline-none dark:hover:bg-gray-800 dark:focus:bg-gray-800"
+                                                    :class="project.id === existingProjectId ? 'font-semibold text-blue-700 dark:text-blue-300' : 'text-gray-700 dark:text-gray-300'"
+                                                    @click="existingProjectId = project.id; projectListOpen = false"
+                                                >
+                                                    <span class="min-w-0">
+                                                        <span class="block truncate">{{ project.name }}</span>
+                                                        <span v-if="project.client" class="block text-xs font-normal text-gray-500 truncate dark:text-gray-400">{{ project.client }}</span>
+                                                    </span>
+                                                    <span v-if="project.manager" class="text-sm font-normal text-gray-500 shrink-0 dark:text-gray-400">
+                                                        {{ shared.capitalizeWords(project.manager) }}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                    <p
+                                        v-if="!loadingProjects && addableProjects.length === 0"
+                                        class="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                                    >
+                                        You have no live projects to add to yet - create a new one instead.
+                                    </p>
+                                    <p
+                                        v-else-if="chosenExistingProject?.onBatch"
+                                        class="p-3 mt-2 text-sm text-blue-900 bg-blue-50 border border-blue-200 rounded-lg dark:bg-blue-950 dark:text-blue-100 dark:border-blue-800"
+                                    >
+                                        <b>This will be a separate batch.</b>
+                                        {{ chosenExistingProject.name }}'s earlier materials are already at the quoting
+                                        or ordering stage, so they stay as they were priced. These new materials
+                                        go into the next batch and are quoted and ordered on their own.
+                                    </p>
+                                    <p
+                                        v-else-if="chosenExistingProject"
+                                        class="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                                    >
+                                        {{ chosenExistingProject.name }}'s materials are still waiting to be quoted,
+                                        so these join them in the same batch.
+                                    </p>
+                                </div>
+
                                 <!-- Name -->
-                                <div>
+                                <div v-if="!addingToExisting">
                                     <label for="new-project-name" class="text-gray-700 dark:text-gray-200 ml-1">Project Name *</label>
                                     <input
                                         id="new-project-name"
@@ -917,7 +1186,7 @@
                                     names, who may rename or retire it, and who every materials
                                     deadline reminder goes to. Defaults to the uploader.
                                 -->
-                                <div v-if="colleagues.length > 0">
+                                <div v-if="!addingToExisting && colleagues.length > 0">
                                     <label for="new-project-manager" class="text-gray-700 dark:text-gray-200 ml-1">Project manager</label>
                                     <select
                                         id="new-project-manager"
@@ -959,23 +1228,69 @@
                                     and it is the one date the project manager can answer on the day
                                     the material list arrives.
                                 -->
-                                <div>
-                                    <label for="new-project-fabrication-date" class="text-gray-700 dark:text-gray-200 ml-1">When does fabrication begin? *</label>
-                                    <input
-                                        id="new-project-fabrication-date"
-                                        v-model="formProjectCreate.date_fabrication_begins"
-                                        type="date"
-                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
-                                        required
-                                        :disabled="formProjectCreate.processing || freezeView"
-                                    >
+                                <div v-if="!addingToExisting">
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <!-- Client: type to search the business's clients, or enter a new one -->
+                                        <div class="relative" @focusout="onClientFocusOut">
+                                            <label for="new-project-client" class="text-gray-700 dark:text-gray-200 ml-1">Client</label>
+                                            <input
+                                                id="new-project-client"
+                                                v-model="formProjectCreate.client"
+                                                type="text"
+                                                autocomplete="off"
+                                                role="combobox"
+                                                aria-autocomplete="list"
+                                                :aria-expanded="clientListOpen && clientMatches.length > 0"
+                                                :maxlength="120"
+                                                class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                                placeholder="Client name"
+                                                :disabled="formProjectCreate.processing || freezeView"
+                                                @focus="clientListOpen = true"
+                                                @input="clientListOpen = true"
+                                                @keydown.esc="clientListOpen = false"
+                                            >
+                                            <ul
+                                                v-if="clientListOpen && clientMatches.length > 0"
+                                                role="listbox"
+                                                aria-label="Matching clients"
+                                                class="absolute left-0 right-0 z-20 mt-1 overflow-y-auto bg-white border border-gray-200 rounded-md shadow-lg dark:bg-gray-900 dark:border-gray-700"
+                                                style="max-height:200px"
+                                            >
+                                                <li v-for="name in clientMatches" :key="name" role="presentation">
+                                                    <button
+                                                        type="button"
+                                                        role="option"
+                                                        class="w-full px-4 py-2 text-left text-gray-700 truncate hover:bg-blue-50 focus:bg-blue-50 focus:outline-none dark:text-gray-300 dark:hover:bg-gray-800 dark:focus:bg-gray-800"
+                                                        @click="pickClient(name)"
+                                                    >
+                                                        {{ name }}
+                                                    </button>
+                                                </li>
+                                            </ul>
+                                            <div v-if="formProjectCreate.errors.client" class="text-sm text-red-500">
+                                                {{ formProjectCreate.errors.client }}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label for="new-project-fabrication-date" class="text-gray-700 dark:text-gray-200 ml-1">When does fabrication begin? *</label>
+                                            <input
+                                                id="new-project-fabrication-date"
+                                                v-model="formProjectCreate.date_fabrication_begins"
+                                                type="date"
+                                                class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                                required
+                                                :disabled="formProjectCreate.processing || freezeView"
+                                            >
+                                            <div v-if="formProjectCreate.errors.date_fabrication_begins" class="text-sm text-red-500">
+                                                {{ formProjectCreate.errors.date_fabrication_begins }}
+                                            </div>
+                                        </div>
+                                    </div>
                                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                                         The day the job hits the shop floor. Quoting and delivery are
                                         planned backwards from it.
                                     </p>
-                                    <div v-if="formProjectCreate.errors.date_fabrication_begins" class="text-sm text-red-500">
-                                        {{ formProjectCreate.errors.date_fabrication_begins }}
-                                    </div>
                                 </div>
 
                                 <!-- Project reference -->
@@ -1121,7 +1436,7 @@
                                         :class="saveButtonDisabled ? 'bg-blue-300 cursor-not-allowed' : 'bg-blue-700 hover:bg-blue-600 focus:outline-none focus:bg-blue-600'"
                                         class="w-full px-4 py-2 text-sm font-medium tracking-wide text-white capitalize transition-colors duration-300 transform rounded-md "
                                     >
-                                        {{ (formProjectCreate.processing || freezeView) ? 'Extracting...' : 'Extract materials' }}
+                                        {{ (formProjectCreate.processing || freezeView) ? 'Extracting...' : (addingToExisting ? 'Add materials' : 'Extract materials') }}
                                     </button>
                                     <!-- Say why the button is dead rather than leaving the user guessing -->
                                     <p

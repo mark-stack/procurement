@@ -253,6 +253,23 @@ class PrerequisiteConditions
             $condition_4;
     }
 
+    /**
+     * May this user put another material list on this project - including one whose earlier steel has
+     * already gone to quoting or ordering?
+     *
+     * uploadMaterials() is deliberately not this. It also decides whether the Bill of Materials modal
+     * draws its row-delete checkboxes and clarification forms, and rows already on a batch must stay
+     * as they were costed. A new file only ever adds rows, and a row nobody has batched yet is picked
+     * up by the next batch on its own - so the earlier steel is left alone and the new steel simply
+     * becomes a separate batch.
+     */
+    public function addMaterials(User $user, Project $project): bool
+    {
+        return $project->user->business->id === $user->business->id
+            && $project->isManagedBy($user)
+            && ! $project->done;
+    }
+
     public function editProject(User $user, Project $project): bool
     {
         /**

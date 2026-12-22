@@ -503,7 +503,44 @@ class NestingIndexController extends Controller
             'colleagues' => $user->colleagueOptions(),
             //Whether the open batch card's menu can offer to nest what is waiting - see above
             'prerequisiteStartQuoting' => $prerequisiteStartQuoting,
+            /*
+             * Optional, so the page's query count is untouched: only the add-materials modal asks
+             * for it, by a partial reload when it is opened.
+             */
+            'addableProjects' => Inertia::optional(fn () => $this->addableProjects($user)),
+            //The business's clients, for the modal's "Client" suggestions - asked for with the list above
+            'clientNames' => Inertia::optional(fn () => $user->business->clients()->orderBy('name')->pluck('name')->all()),
         ]);
+    }
+
+    /**
+     * The jobs more material can be put on, for the modal's "add to an existing project" choice.
+     *
+     * Every live job this user manages or uploaded for - see Project::isManagedBy. "onBatch" is the
+     * one thing the modal has to say about each: a job whose earlier steel has already gone out for
+     * quoting or ordering cannot take the new steel into that batch, so what is added becomes a
+     * separate one.
+     *
+     * @return array<int, array{id: int, name: string, manager: string|null, client: string|null, onBatch: bool}>
+     */
+    private function addableProjects(User $user): array
+    {
+        return $user->business->projects()
+            ->where('projects.done', false)
+            ->managedBy($user->id)
+            ->with(['user:id,name', 'client:id,name'])
+            ->withExists(['pieces as on_batch' => fn ($query) => $query->whereNotNull('batch_id')])
+            ->orderBy('projects.name')
+            ->get()
+            ->map(fn (Project $project) => [
+                'id' => $project->id,
+                'name' => $project->name,
+                //Named in the picker, where two colleagues can have a job called the same thing
+                'manager' => $project->user?->name,
+                'client' => $project->client?->name,
+                'onBatch' => (bool) $project->on_batch,
+            ])
+            ->all();
     }
 
     /**

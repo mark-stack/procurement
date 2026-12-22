@@ -53,6 +53,10 @@ class StoreProjectRequest extends FormRequest
         }
 
         //A reference of nothing but spaces is no reference, and the card only draws it when it is set
+        if (is_string($this->input('client'))) {
+            $this->merge(['client' => trim($this->input('client')) ?: null]);
+        }
+
         if (is_string($this->input('reference'))) {
             $this->merge(['reference' => trim($this->input('reference')) ?: null]);
         }
@@ -109,6 +113,8 @@ class StoreProjectRequest extends FormRequest
                 Rule::notIn($allCurrentProjectNames),
             ],
             'reference' => ['nullable', 'string', 'max:'.Project::MAX_REFERENCE_CHARACTERS],
+            //Who the job is for. Optional; matched to the business's existing clients by ProjectController
+            'client' => ['nullable', 'string', 'max:'.\App\Models\Client::MAX_NAME_CHARACTERS],
             /*
              * Which colleague this job is for, when somebody is uploading on their behalf - the
              * draftsman case this whole column exists for (see the migration adding

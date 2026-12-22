@@ -32,11 +32,12 @@ class ProductController extends Controller
         $user = auth()->user();
 
         //Prerequisite conditions
-        $prerequisiteUploadMaterials = (new PrerequisiteConditions())->uploadMaterials(
+        //Not uploadMaterials: steel already on a batch does not stop more being added - see addMaterials
+        $prerequisiteAddMaterials = (new PrerequisiteConditions())->addMaterials(
             $user,
             $project,
         );
-        abort_if(! $prerequisiteUploadMaterials, 403);
+        abort_if(! $prerequisiteAddMaterials, 403);
 
         //Validate
         //One ceiling for a material list wherever it is uploaded - see StoreProjectRequest

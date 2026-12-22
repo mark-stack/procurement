@@ -100,6 +100,8 @@ class ProjectController extends Controller
             'created_by_user_id' => $onBehalfOfColleague ? $user->id : null,
             'name' => $validated['name'],
             'reference' => $validated['reference'] ?? null,
+            //Shared by the whole business: an existing client of that name is reused, not duplicated
+            'client_id' => \App\Models\Client::findOrCreateFor($user->business, $validated['client'] ?? null)?->id,
             'date_materials_required' => $validated['date_materials_required'] ?? null,
             //Required by the request, so there is always an answer here - no ?? null
             'date_fabrication_begins' => $validated['date_fabrication_begins'],

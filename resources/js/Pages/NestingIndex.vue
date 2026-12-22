@@ -1063,7 +1063,7 @@
                     <button
                         type="button"
                         @click="addProject()"
-                        class="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold text-gray-700 transition-colors duration-150 bg-white border-2 border-gray-400 border-dashed rounded-xl hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
+                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 bg-blue-700 rounded-md hover:bg-blue-600 focus:outline-none focus:bg-blue-600"
                     >
                         <i class="fa-solid fa-plus text-xs"></i>
                         Materials
