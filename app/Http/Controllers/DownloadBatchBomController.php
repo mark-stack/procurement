@@ -83,6 +83,11 @@ class DownloadBatchBomController extends Controller
             ->orderBy('id')
             ->get();
 
+        //The file each row came off, for the Source column - null for rows no file accounts for
+        $sourceNames = MaterialListFile::query()
+            ->whereIn('id', $rawMaterialQuotes->pluck('material_list_file_id')->filter()->unique())
+            ->pluck('original_filename', 'id');
+
         $rows = [];
 
         foreach ($rawMaterialQuotes as $rawMaterialQuote) {
@@ -91,6 +96,7 @@ class DownloadBatchBomController extends Controller
                 $projectManagers->get($rawMaterialQuote->project_id),
                 $rawMaterialQuote,
                 $business,
+                $sourceNames->get($rawMaterialQuote->material_list_file_id),
             );
         }
 
@@ -253,6 +259,7 @@ class DownloadBatchBomController extends Controller
         ?string $projectManager,
         RawMaterialQuote $rawMaterialQuote,
         Business $business,
+        ?string $source = null,
     ): array {
         $nestingFormatter = new NestingFormatter;
 
@@ -285,6 +292,7 @@ class DownloadBatchBomController extends Controller
             'width_required' => $rawMaterialQuote->width_required,
             'sub_qty' => $rawMaterialQuote->sub_qty,
             'status' => $rawMaterialQuote->status(),
+            'source' => $source,
         ];
     }
 }
