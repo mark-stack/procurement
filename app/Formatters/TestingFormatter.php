@@ -37,6 +37,13 @@ class TestingFormatter
         return Business::create([
             'name' => $name,
             'domain' => str_replace(' ', '-', $name).'.com',
+            /*
+             * Weekends only, not the column's Australian default. These businesses are dated off
+             * today, and a deadline counted back across Christmas or Easter would land somewhere
+             * different depending on the week the suite happens to run. The tests about holidays
+             * name their country themselves.
+             */
+            'country' => null,
         ]);
     }
 
