@@ -698,3 +698,43 @@ it('leaves a piece that is already nested alone when the clarification is re-pos
 });
 
 //todo more
+
+
+it('would be a disaster if a table that ended too soon lost lines below it without saying so', function () {
+    /**
+     * Eight blank rows is past the end-of-table lookahead, so the table ends there and the two
+     * lines below are never read. Nothing throws and nothing is listed as unimported, which is why
+     * the sheet is cross-checked after the fact: those lines still read as steel.
+     */
+    $csvService = new CsvService;
+
+    $sheet = [
+        ['Profile', 'Qty', 'Length'],
+        ['310UB40', '2', '9000'],
+        ['250PFC', '3', '6000'],
+        [null, null, null], [null, null, null], [null, null, null], [null, null, null],
+        [null, null, null], [null, null, null], [null, null, null], [null, null, null],
+        ['150UB14', '4', '4000'],
+        ['200UB25', '5', '3000'],
+    ];
+
+    $tables = $csvService->detectedTables($sheet, [probeSpec()]);
+
+    expect($tables)->toHaveCount(1)
+        ->and(collect($tables[0]['data'])->pluck('description')->all())->toBe(['310UB40', '250PFC'])
+        ->and($tables[0]['possibly_missed'])->toBe(['150UB14', '200UB25']);
+});
+
+it('would be a disaster if a table that read everything cried wolf about its own footer', function () {
+    $csvService = new CsvService;
+
+    $tables = $csvService->detectedTables([
+        ['Profile', 'Qty', 'Length'],
+        ['310UB40', '2', '9000'],
+        ['250PFC', '3', '6000'],
+        [null, null, null],
+        ['End of report', null, null],
+    ], [probeSpec()]);
+
+    expect($tables[0]['possibly_missed'])->toBe([]);
+});

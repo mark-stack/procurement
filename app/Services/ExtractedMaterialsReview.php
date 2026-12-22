@@ -5,7 +5,7 @@ namespace App\Services;
 use RuntimeException;
 
 /**
- * Asks OpenAI whether what a template just extracted reads as a list of steel materials.
+ * Asks Anthropic whether what a template just extracted reads as a list of steel materials.
  *
  * Everything else on the template screen checks the record: is that a cell, is it on the first row of
  * data, does the description match something in the catalogue. All of it can pass on a template that
@@ -20,7 +20,7 @@ use RuntimeException;
  *
  * It never throws and it never blocks on being unavailable: no key, a timeout or a refusal all come
  * back as "not asked, and here is why", which shows on the screen as a check that was skipped rather
- * than one that failed. Being unable to reach OpenAI is not evidence against a template.
+ * than one that failed. Being unable to reach Anthropic is not evidence against a template.
  */
 class ExtractedMaterialsReview
 {
@@ -33,9 +33,13 @@ class ExtractedMaterialsReview
      */
     private const ROW_LIMIT = 40;
 
-    public function __construct(
-        private readonly OpenAiService $openAi = new OpenAiService,
-    ) {}
+    private readonly AnthropicService $anthropic;
+
+    public function __construct(?AnthropicService $anthropic = null)
+    {
+        //Out of the container, so a test can put a fake in front of the one network call there is
+        $this->anthropic = $anthropic ?? app(AnthropicService::class);
+    }
 
     /**
      * @param  list<array<string, mixed>>  $rows  Assessed rows, as TemplateTestService built them
@@ -48,12 +52,12 @@ class ExtractedMaterialsReview
             return $this->notAsked('Nothing was extracted, so there were no rows to read.');
         }
 
-        if (! $this->openAi->isConfigured()) {
-            return $this->notAsked('OPENAI_API_KEY is not set, so the extracted rows were not reviewed.');
+        if (! $this->anthropic->isConfigured()) {
+            return $this->notAsked('ANTHROPIC_API_KEY is not set, so the extracted rows were not reviewed.');
         }
 
         try {
-            $answer = $this->openAi->structuredJson(
+            $answer = $this->anthropic->structuredJson(
                 'extracted_materials_review',
                 $this->schema(),
                 $this->instructions(),
@@ -65,7 +69,7 @@ class ExtractedMaterialsReview
 
         return [
             'used' => true,
-            'model' => $this->openAi->model(),
+            'model' => $this->anthropic->model(),
             'answer' => $answer,
             'error' => null,
         ];
@@ -242,7 +246,7 @@ class ExtractedMaterialsReview
 
     /**
      * The answer's shape. Strict Structured Outputs, so every property is required - see
-     * OpenAiService::structuredJson().
+     * AnthropicService::structuredJson().
      *
      * @return array<string, mixed>
      */

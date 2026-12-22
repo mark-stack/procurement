@@ -31,7 +31,7 @@ use Throwable;
  * So it does the same three steps, in the same order, against the same gate:
  *
  *  1. Describe the sheet. TemplateProposalService, with no template matching - which is why this is
- *     being called at all - so OpenAI's reading is the only source of answers.
+ *     being called at all - so Anthropic's reading is the only source of answers.
  *  2. Try it. TemplateTestService extracts every row the proposal would import, classifies each one
  *     against this business's catalogue and plan, and has a second model read the result back.
  *  3. Save it only if it passed. The gate is TemplateTestChecklist::passed(), which is the same
@@ -235,7 +235,7 @@ class TemplateLearningService
                 ...$attributes,
                 /*
                  * Live. The point of the whole exercise is that the next upload of this format needs
-                 * no OpenAI call and no admin - which only happens if CsvService::eligibleTables()
+                 * no Anthropic call and no admin - which only happens if CsvService::eligibleTables()
                  * can see it, and that asks for active.
                  */
                 'active' => true,
@@ -418,7 +418,7 @@ class TemplateLearningService
          * newest row - so a customer retrying their file pushed the window forward every time they
          * pressed the button, and could not get back inside it until they stopped trying for a full
          * hour. The limit is there to bound what an attempt costs us, and a throttled attempt costs
-         * nothing: nothing is read and nothing is asked of OpenAI.
+         * nothing: nothing is read and nothing is asked of Anthropic.
          */
         $spent = $business->templateLearningAttempts()
             ->where('created_at', '>=', $since)

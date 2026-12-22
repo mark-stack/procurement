@@ -536,7 +536,7 @@
      *
      * The sample is deliberately not loaded into the Test box. A browser cannot put a file into a file
      * input without the user choosing it, so the honest flow is the two buttons the row shows:
-     * download the spreadsheet, then choose it. Reading it again from here would mean a second OpenAI
+     * download the spreadsheet, then choose it. Reading it again from here would mean a second Anthropic
      * call to produce the proposal that is already in the row.
      */
     function openAttempt(attempt){
@@ -901,7 +901,7 @@
                                     Choose one of this business's spreadsheets and it is read straight
                                     away. If a template already matches it, its columns are placed
                                     exactly; anything else is read by AI and marked as a suggestion.
-                                    The file's contents are sent to OpenAI.
+                                    The file's contents are sent to Anthropic.
                                 </p>
                             </div>
 
@@ -931,7 +931,7 @@
                                     - it was not read automatically, because reading replaces every
                                       field and there is something here worth keeping. Said out loud
                                       and offered, rather than done quietly or not mentioned;
-                                    - it was, and this is the way back - a read that failed at OpenAI
+                                    - it was, and this is the way back - a read that failed at Anthropic
                                       would otherwise need a different file chosen before this one
                                       could be tried again, because choosing the same file twice is
                                       not something a file chooser reports.
@@ -951,7 +951,7 @@
                                 <small class="w-full text-xs text-gray-500 dark:text-gray-400">
                                     The file chosen here is also what <strong>Test</strong> below runs the
                                     importer over, and a passing test is what lets a template be created.
-                                    The rows it extracts are sent to OpenAI to be read as a materials list.
+                                    The rows it extracts are sent to Anthropic to be read as a materials list.
                                 </small>
                             </div>
 

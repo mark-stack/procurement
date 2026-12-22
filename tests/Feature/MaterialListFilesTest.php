@@ -84,13 +84,14 @@ function createProjectFromUpload($test, $user, string $projectName, ?int $projec
  */
 function uploadOnto($test, $user, Project $project, string $filename = 'material_list.xlsx')
 {
-    $file = materialListUpload();
+    //A different file each time: the same bytes twice is a duplicate upload and is refused
+    $path = distinctCopyOf(materialListUpload()->getPathname(), $filename);
 
     return $test->actingAs($user)
         ->from('/nesting')
         ->post(route('projects.products.store', $project->id), [
             'excel' => new UploadedFile(
-                $file->getPathname(),
+                $path,
                 $filename,
                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 null,

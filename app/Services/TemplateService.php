@@ -2,13 +2,11 @@
 
 namespace App\Services;
 
-use App\Imports\ExcelImport;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Exceptions\NoSheetsFoundException;
 use Maatwebsite\Excel\Exceptions\NoTypeDetectedException;
 use Maatwebsite\Excel\Exceptions\UnreadableFileException;
-use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Reader\Exception as ReaderException;
 
 class TemplateService
@@ -36,7 +34,7 @@ class TemplateService
      * @param  array<int, UploadedFile>  $files
      * @param  User|null  $user  Whose templates to match against; null means whoever is signed in.
      *                           See CsvService::detectTables() for why that is a question.
-     * @return array{invalid: array<int, string>, unmatched: array<int, string>, unreadable: array<int, string>, tables: array<int, array>}
+     * @return array{invalid: array<int, string>, unmatched: array<int, string>, unreadable: array<int, string>, tables: array<int, array>, tooLarge: array<int, string>, sheets: array<int, array>}
      */
     public function readFiles(array $files, ?User $user = null): array
     {
@@ -50,6 +48,8 @@ class TemplateService
         $unmatched = [];
         $unreadable = [];
         $tables = [];
+        $tooLarge = [];
+        $sheets = [];
 
         foreach ($files as $index => $file) {
             /*
@@ -58,9 +58,12 @@ class TemplateService
              * copy back - a write and a delete per file, for nothing.
              */
             try {
-                $csvArray = Excel::toArray(new ExcelImport, $file)[0];
+                $csvArray = SheetReader::firstSheet($file);
 
                 $detectedTables = $csvService->detectedTables($csvArray, $eligibleTables);
+
+                //Kept for everything downstream that would otherwise parse the file again
+                $sheets[$index] = $csvArray;
 
                 if (count($detectedTables) > 0) {
                     $tables[$index] = $detectedTables;
@@ -69,6 +72,12 @@ class TemplateService
                     $unmatched[$index] = $file->getClientOriginalName();
                     $invalidFiles[] = $file->getClientOriginalName();
                 }
+            }
+            //Readable, and refused on size: the customer is told the numbers rather than "unreadable"
+            catch (SheetTooLargeException $e) {
+                $tooLarge[$index] = $file->getClientOriginalName().' ('.$e->rows.' rows; the limit is '.$e->limit.')';
+                $unreadable[$index] = $file->getClientOriginalName();
+                $invalidFiles[] = $file->getClientOriginalName();
             }
             /*
              * The upload genuinely isn't a readable spreadsheet.
@@ -106,6 +115,9 @@ class TemplateService
             'unmatched' => $unmatched,
             'unreadable' => $unreadable,
             'tables' => $tables,
+            'tooLarge' => $tooLarge,
+            //Every readable file's rows, so nobody has to parse one a second time
+            'sheets' => $sheets,
         ];
     }
 

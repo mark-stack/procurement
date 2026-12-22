@@ -93,11 +93,33 @@ class MaterialListFile extends Model
             'original_filename' => $file->getClientOriginalName(),
             'mime_type' => $file->getClientMimeType(),
             'size_bytes' => $file->getSize() ?: 0,
+            'content_hash' => self::hashOf($file),
         ]);
 
         $materialListFile->update(['path' => $materialListFile->store($file)]);
 
         return $materialListFile;
+    }
+
+    /**
+     * What the file contains, as a hash, or null where it cannot be read back.
+     */
+    public static function hashOf(UploadedFile $file): ?string
+    {
+        $hash = $file->getRealPath() ? hash_file('sha256', $file->getRealPath()) : false;
+
+        return $hash === false ? null : $hash;
+    }
+
+    /**
+     * Whether this project already took this exact file in.
+     */
+    public static function alreadyUploadedTo(Project $project, UploadedFile $file): bool
+    {
+        $hash = self::hashOf($file);
+
+        return $hash !== null
+            && self::query()->where('project_id', $project->id)->where('content_hash', $hash)->exists();
     }
 
     private function store(UploadedFile $file): ?string

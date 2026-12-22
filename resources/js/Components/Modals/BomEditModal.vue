@@ -41,7 +41,7 @@
     const hasUserCustomProducts = computed(() => (bom.value?.requiresCustom?.length ?? 0) > 0);
     const hasMaterialList = computed(() => (bom.value?.materialListRows?.length ?? 0) > 0);
     const materialListRows = computed(() => bom.value?.materialListRows ?? []);
-    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: []});
+    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: [], extended: []});
 
     //Forms
     const formStore = useForm({
@@ -73,6 +73,7 @@
 
     //Shared Methods
     import shared from "@/Shared/shared.js";
+    import waitForUploadImport from "@/Shared/waitForUploadImport.js";
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
 
     //Selection
@@ -134,10 +135,25 @@
 
         formStore.post(url, {
             preserveScroll: true,
-            onSuccess: () => {
-                uploading.value = false;
-
+            onSuccess: async () => {
                 clearFileInput();
+
+                //Accepted, and being imported by a worker: stay on the spinner until it says
+                const uploadId = usePage().props.flash?.upload;
+
+                if(uploadId){
+                    const result = await waitForUploadImport(uploadId);
+
+                    if(!result.succeeded){
+                        uploading.value = false;
+                        freezeView.value = false;
+                        uploadError.value = result.message ?? "The upload failed. Please try again.";
+
+                        return;
+                    }
+                }
+
+                uploading.value = false;
 
                 //Re-download
                 reloadAndDownloadModal();
@@ -597,6 +613,76 @@
                             <p class="font-sans text-xs">
                                 We couldn't read these - most often a length cell holding a dash, an "N/A" or a broken formula:
                                 <br><span class="text-sm">{{unimportedItems.couldNotBeRead.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Lines inside the table that read as no kind of steel. Most are headings
+                            and notes; one that is not is a real part we could not read, which used
+                            to vanish without a word.
+                        -->
+                        <div
+                            v-if="unimportedItems.unclassified.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff2b2] text-[#7c620c] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                {{unimportedItems.unclassified.length}} line(s) in your BOM were not recognised as steel and were left out. If any of these is a part you need, please check it:
+                                <br><span class="text-sm">{{unimportedItems.unclassified.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Below where the table ended, and reading as a material. The end-of-table
+                            rule may have stopped short of these.
+                        -->
+                        <div
+                            v-if="unimportedItems.possiblyMissed.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff2b2] text-[#7c620c] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                These lines sit below the end of the table we read and look like steel, so they may have been missed:
+                                <br><span class="text-sm">{{unimportedItems.possiblyMissed.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Inside the table, with a length and nothing where the description goes.
+                            A column that is out of line looks like this.
+                        -->
+                        <div
+                            v-if="unimportedItems.noDescription.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff2b2] text-[#7c620c] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                These lines have a length but no description, so they were left out:
+                                <br><span class="text-sm">{{unimportedItems.noDescription.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            What the lines that were left out may have meant, checked against the
+                            catalogue. Suggestions only: nothing here has been imported.
+                        -->
+                        <div
+                            v-if="unimportedItems.suggested.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#e8f1ff] text-[#1d3f72] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                Suggested readings of lines we left out - fix them in your sheet and upload again if they are right:
+                                <br><span class="text-sm">{{unimportedItems.suggested.join("; ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Information rather than a fault: the list carried on below a gap and was
+                            read on, which the end-of-table rule alone would have stopped at.
+                        -->
+                        <div
+                            v-if="unimportedItems.extended.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#e8f1ff] text-[#1d3f72] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                {{unimportedItems.extended.join("; ")}} - worth a glance that nothing below it was left out.
                             </p>
                         </div>
 

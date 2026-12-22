@@ -48,7 +48,7 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
         ->only(['index', 'store', 'update', 'destroy']);
 
     //Reads an uploaded sample spreadsheet and fills the template form in from it. POST because it
-    //takes a file and spends money at OpenAI, but it writes nothing - the form still has to be
+    //takes a file and spends money at Anthropic, but it writes nothing - the form still has to be
     //submitted by hand afterwards.
     Route::post('businesses/{business}/templates/propose', AdminTemplateProposalController::class)
         ->name('businesses.templates.propose');

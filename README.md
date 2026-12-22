@@ -49,7 +49,7 @@
   the reminder emails on; off, the nav bell still fills
 - The admin: register the `ADMIN_EMAIL` account, then set its `users.is_admin` by hand. The migration
   only backfills rows that already existed, and nothing in the UI grants it - that is the point
-- `OPENAI_API_KEY` is no longer optional in practice. It is what lets a customer's first upload write
+- `ANTHROPIC_API_KEY` is no longer optional in practice. It is what lets a customer's first upload write
   its own import template, which is the whole of how a new business sets itself up - without a key
   every unrecognised spreadsheet becomes a failed attempt on the admin templates screen for somebody
   here to finish by hand. `TEMPLATE_LEARNING_ENABLED=false` switches the feature off deliberately
@@ -84,7 +84,7 @@
 - Recording a template re-reads every unresolved attempt for that business and closes the ones the
   new template now finds, so one customer's format arriving four times is one piece of work
 - Bounded by `TEMPLATE_LEARNING_HOURLY_LIMIT` (default 5 attempts per business per hour - each one is
-  two OpenAI calls and a full extraction) and `TEMPLATE_LEARNING_SAMPLE_RETENTION_DAYS` (default 30,
+  two Anthropic calls and a full extraction) and `TEMPLATE_LEARNING_SAMPLE_RETENTION_DAYS` (default 30,
   after which the customer's spreadsheet is deleted and only the account of the failure is kept)
 
 ### Test mode (the sandbox):
@@ -106,13 +106,13 @@
   spreadsheets and the form fills itself in, with every check it ran against the file next to it
 - A table an existing template already matches is placed exactly - the cells are worked out from
   where its heading row was found, which is what the importer reads. Anything else is read by
-  OpenAI and marked "suggested by AI"
+  Anthropic and marked "suggested by AI"
 - Templates are rows in the `templates` table, not config. Marking one Active is what makes its
   spreadsheet import; a template belongs to one business. Recording one is a live change, and needs
   no deploy
 - A template a customer's upload wrote for itself carries `generated_by_ai` with no `reviewed_at`,
   and the list shows those as "not reviewed". It is a reading list, not a gate - the template is
   already live, because gating it would put a customer back to waiting on an admin
-- The AI half needs OPENAI_API_KEY (and optionally OPENAI_MODEL) in .env. Without it the form is
+- The AI half needs ANTHROPIC_API_KEY (and optionally ANTHROPIC_MODEL) in .env. Without it the form is
   still filled in for any spreadsheet an existing template already matches. The sample's contents
-  are sent to OpenAI when a key is set
+  are sent to Anthropic when a key is set

@@ -188,7 +188,7 @@ class TestingFormatter
             throw new \RuntimeException("Test fixture is missing: {$filePath}");
         }
 
-        return Excel::toArray(new ExcelImport, $filePath)[0];
+        return \App\Services\SheetReader::firstSheet($filePath);
     }
 
     public function create_offcut_200PFC(int $length, int $batchFromId): Offcut

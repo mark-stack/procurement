@@ -12,9 +12,25 @@
  * TemplateProposalService, the proposal is run through the real importer by App\Services\
  * TemplateTestService, and if every check that would stop an admin saving it passes, the template is
  * recorded and the file imports. The settings here bound that: how often one upload may spend money
- * at OpenAI, and how long a failed attempt's copy of a customer's spreadsheet is kept.
+ * at Anthropic, and how long a failed attempt's copy of a customer's spreadsheet is kept.
  */
 return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Reading an upload
+    |--------------------------------------------------------------------------
+    */
+
+    'import' => [
+
+        /*
+         * The most rows one material list may have, below its last non-blank row. A bill of
+         * materials is hundreds of lines; this is a ceiling for the file that is not one, so it
+         * is refused with a number rather than run out of memory halfway through. 0 turns it off.
+         */
+        'max_rows' => (int) env('IMPORT_MAX_ROWS', 5000),
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -25,10 +41,17 @@ return [
     'learning' => [
 
         /*
+         * Files in one upload that may each be sent for a template to be written. The ones past this
+         * are asked to be uploaded on their own: learning is two model calls and an extraction per
+         * file, inside the request the customer is waiting on. 0 refuses all of them.
+         */
+        'max_files_per_upload' => (int) env('TEMPLATE_LEARNING_MAX_FILES_PER_UPLOAD', 2),
+
+        /*
          * The whole feature's off switch.
          *
          * False puts the customer back on the old message - that we have been sent the file and are
-         * on it - without asking OpenAI anything. The attempt is still recorded, so a business
+         * on it - without asking Anthropic anything. The attempt is still recorded, so a business
          * uploading formats we cannot read is still visible from the admin side; it just is not read
          * automatically. Here so that a bad month at the API, or a customer whose sheets keep
          * producing wrong templates, can be dealt with without a deploy.
@@ -38,7 +61,7 @@ return [
         /*
          * How many attempts one business may make per hour.
          *
-         * Each attempt is two OpenAI calls and a full extraction, and the thing that triggers it is
+         * Each attempt is two Anthropic calls and a full extraction, and the thing that triggers it is
          * a customer pressing upload - so without a ceiling, somebody retrying the same unreadable
          * file twenty times is twenty times the cost for the same answer. Successes count too: a
          * business that has legitimately just taught us four formats in an hour is also the shape of
@@ -47,7 +70,7 @@ return [
          * Over the ceiling the upload is refused the way an unreadable one is, and the attempt is
          * recorded as THROTTLED so that the retrying is visible rather than silently absorbed. A
          * THROTTLED row does not itself count towards the hour: nothing was read and nothing was
-         * asked of OpenAI, and counting them meant a customer retrying pushed their own window
+         * asked of Anthropic, and counting them meant a customer retrying pushed their own window
          * forward with every press of the button.
          */
         'hourly_limit' => (int) env('TEMPLATE_LEARNING_HOURLY_LIMIT', 5),

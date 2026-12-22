@@ -56,7 +56,7 @@ class SpreadsheetGrid
     private static function read(UploadedFile|string $source): ?self
     {
         try {
-            return new self(Excel::toArray(new ExcelImport, $source)[0]);
+            return new self(SheetReader::firstSheet($source));
         } catch (ReaderException|UnreadableFileException|NoTypeDetectedException|NoSheetsFoundException) {
             return null;
         } catch (Throwable $exception) {
@@ -167,7 +167,7 @@ class SpreadsheetGrid
      * Tekla reports use every third column - so listing only what is there is both shorter and
      * less ambiguous than a grid of pipes the model has to count across.
      *
-     * The caps come from config/openai.php: they bound what leaves this server as much as they
+     * The caps come from config/anthropic.php: they bound what leaves this server as much as they
      * bound the prompt.
      *
      * @param  array{max_rows: int, max_columns: int, max_cell_characters: int, max_characters: int}  $limits

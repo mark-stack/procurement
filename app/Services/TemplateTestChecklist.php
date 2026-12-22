@@ -19,7 +19,7 @@ namespace App\Services;
  *    odd. Some rows of a genuine bill of materials are not steel; some templates honestly have no
  *    quantity column. Never blocks.
  *  - "fail": this template would import nothing, or would import the wrong thing. Blocks.
- *  - "skipped": the check could not be asked. Only OpenAI's, and only because it was unreachable -
+ *  - "skipped": the check could not be asked. Only Anthropic's, and only because it was unreachable -
  *    which is not evidence against a template and so must not block one.
  *
  * The rule for the difference between a warning and a failure, everywhere below: some of the rows
@@ -519,7 +519,7 @@ class TemplateTestChecklist
         $answer = $review['answer'];
 
         /*
-         * Not asked, so not answered. A skip is never a failure: OpenAI being unreachable says nothing
+         * Not asked, so not answered. A skip is never a failure: Anthropic being unreachable says nothing
          * whatever about the template, and a gate that turns on it would make recording a template
          * impossible on a machine with no key - including every machine the tests run on.
          */

@@ -3,17 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreProjectRequest;
-use App\Models\MaterialListFile;
 use App\Models\Project;
 use App\PrerequisiteConditions\PrerequisiteConditions;
-use App\Services\CsvService;
-use App\Services\TemplateLearningService;
-use App\Services\TemplateService;
+use App\Jobs\ProcessUploadImport;
+use App\Models\UploadImport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Throwable;
 
 class ProductController extends Controller
 {
@@ -29,12 +25,8 @@ class ProductController extends Controller
      * every check that would stop an admin saving one passes. Then detection is asked again - and the
      * ordinary path below runs, because by then there is nothing unusual about this file.
      */
-    public function store(
-        Request $request,
-        Project $project,
-        CsvService $csvService,
-        TemplateLearningService $learner,
-    ): RedirectResponse {
+    public function store(Request $request, Project $project): RedirectResponse
+    {
         Gate::authorize('owned', $project);
 
         $user = auth()->user();
@@ -53,97 +45,28 @@ class ProductController extends Controller
         ]);
 
         /*
-         * Excel::toArray() reads the uploaded temp file directly. This used to
-         * $file->store('uploads') first and then unlink a copy it never read back -
-         * and the unlink sat after the processing, so an admin's rethrown exception
-         * left the copy on disk.
+         * Kept and handed to a worker. Reading the list, writing a template for it if there is none,
+         * and importing it is two model calls and a full extraction for a format we have never seen -
+         * see UploadImporter, which is where all of it now happens, and ProcessUploadImport.
          */
-        $file = $request->file('excel');
+        $upload = UploadImport::accept(
+            UploadImport::KIND_ADD_MATERIALS,
+            $user,
+            $project,
+            [$request->file('excel')],
+        );
 
-        /*
-         * Read and matched by TemplateService, which is what the other upload path has always used.
-         *
-         * This was Excel::toArray() inline with nothing around it, so a truncated, corrupt or
-         * password-protected spreadsheet - all of which have the right extension and the right media
-         * type, and so pass "mimes" - threw out of here as a 500 while the customer was looking at
-         * it. readFiles() has caught exactly that since it was written, tells "not a spreadsheet"
-         * apart from "our own code broke", and rethrows the second one for admins. There is no
-         * reason for the two upload paths to disagree about what an unreadable file is.
-         *
-         * Matched against the templates of the business whose project this is, which is the business
-         * whose spreadsheet it is. The signed-in user is the same person nearly always and is not the
-         * same question - a colleague's project, uploaded on their behalf, is theirs.
-         */
-        $read = (new TemplateService)->readFiles([$file], $project->user);
+        ProcessUploadImport::dispatch($upload->id);
 
-        if ($read['unreadable'] !== []) {
-            return back()->with('warning', 'That file could not be read as a spreadsheet. If it opens for you, saving it again as .xlsx and uploading that usually fixes it.');
+        $upload->refresh();
+
+        //Not finished: the page is told which upload to ask about, and asks until there is an answer
+        if (! $upload->isFinished()) {
+            return back()->with('upload', $upload->id);
         }
 
-        $detected = $read['tables'][0] ?? [];
-
-        /*
-         * Learning happens outside any transaction, deliberately. It makes two calls to OpenAI and
-         * runs a full extraction, which is tens of seconds - and a transaction held open across an
-         * outbound HTTP call is a database connection pinned to somebody else's API. It writes one
-         * row of its own and wraps that itself.
-         */
-        $learning = $detected === [] ? $learner->learn($file, $project) : null;
-
-        if ($learning?->learned()) {
-            //Read again: a template that now exists is a template detection will find
-            $detected = (new TemplateService)->readFiles([$file], $project->user)['tables'][0] ?? [];
-        }
-
-        /*
-         * Still nothing, which means learning ran and failed: reaching here with nothing detected is
-         * only possible if nothing was detected before it either.
-         *
-         * The sentence comes from the result rather than from supportMessage() below, because it says
-         * we have the file and are dealing with it - an admin has been emailed and the attempt is on
-         * their screen - instead of asking the customer to send us a second copy.
-         */
-        if ($detected === []) {
-            return back()->with('warning', $learning === null
-                ? $this->supportMessage()
-                : $learning->message);
-        }
-
-        /*
-         * The spreadsheet itself, kept, with every row it is about to produce pointing back at it.
-         *
-         * Recorded here rather than at the top of the method: a file nothing could be read out of has
-         * no materials to be the file behind, and listing it on the batch's BOM as an upload with no
-         * rows would be offering to delete something that was never imported. A file that failed
-         * learning is kept by TemplateLearningService instead, where an admin can get at it.
-         *
-         * Outside the transaction below, because it writes to the disk as well as the database and a
-         * rolled-back row would leave the file behind it orphaned. The reverse - a stored file whose
-         * import then failed - is a row with no materials on it, which the modal can show and somebody
-         * can delete.
-         */
-        $materialListFile = MaterialListFile::record($file, $project, $user);
-
-        /*
-         * A transaction so a failure part way through leaves nothing behind, and \Throwable rather
-         * than \Exception so a TypeError is caught too - it used to escape as a 500. Admins get the
-         * exception instead, because a broken extraction is theirs to read.
-         */
-        $import = fn () => $csvService->processTemplate($detected, $project, $materialListFile);
-
-        if ($user->isAdmin()) {
-            DB::transaction($import);
-        } else {
-            try {
-                DB::transaction($import);
-            } catch (Throwable $e) {
-                report($e);
-
-                //Nothing came of it, so nothing is listed as having come of it
-                $materialListFile->deleteWithRows($user->business);
-
-                return back()->with('warning', $this->supportMessage());
-            }
+        if (! $upload->succeeded) {
+            return back()->with('warning', $upload->message);
         }
 
         return back()
@@ -153,21 +76,6 @@ class ProductController extends Controller
              * customer to notice for themselves that a format we had never seen now works, and the
              * sentence is also the only place the name we gave it appears.
              */
-            ->with($learning?->learned() ? ['success' => $learning->message] : []);
-    }
-
-    /**
-     * The fallback message, for an extraction that threw rather than a format we could not read.
-     *
-     * TemplateLearningResult carries its own wording for the unreadable case and it deliberately
-     * does not ask the customer to email anything - we already have the file. This one still does,
-     * because the failure it describes is not about the format and there is nothing on our side
-     * waiting in a queue.
-     */
-    private function supportMessage(): string
-    {
-        $supportEmail = config('env.admin_email');
-
-        return "Something went wrong reading that spreadsheet. Please email the file to {$supportEmail} and we will look at it.";
+            ->with($upload->message ? ['success' => $upload->message] : []);
     }
 }

@@ -673,7 +673,8 @@ it('lets the draftsman who uploaded a colleague’s list add the rest of the mat
         ->from('/dashboard')
         ->post(route('projects.products.store', $project->id), [
             'excel' => new UploadedFile(
-                base_path('public/examples/material_list.xlsx'),
+                //Not the same bytes as the first upload, which would be refused as a duplicate
+                distinctCopyOf(base_path('public/examples/material_list.xlsx'), 'second'),
                 'material_list.xlsx',
                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 null,

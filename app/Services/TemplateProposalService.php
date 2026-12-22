@@ -23,7 +23,7 @@ use RuntimeException;
  *     can improve on that. It also means this file already imports, which is the single most useful
  *     thing to tell an admin who is about to record it a second time.
  *
- *  2. OpenAI. For a spreadsheet matching nothing - a new customer's report, a changed export -
+ *  2. Anthropic. For a spreadsheet matching nothing - a new customer's report, a changed export -
  *     there is nothing to do arithmetic with, and a model reading the sheet is better than an admin
  *     squinting at it. This is the case that matters now: the form it fills in is what makes that
  *     spreadsheet importable, with no code change behind it.
@@ -34,11 +34,16 @@ use RuntimeException;
  */
 class TemplateProposalService
 {
+    private readonly AnthropicService $anthropic;
+
     public function __construct(
-        private readonly OpenAiService $openAi = new OpenAiService,
+        ?AnthropicService $anthropic = null,
         private readonly TemplateChecks $checks = new TemplateChecks,
         private readonly SpreadsheetImage $image = new SpreadsheetImage,
-    ) {}
+    ) {
+        //Out of the container, so a test can put a fake in front of the one network call there is
+        $this->anthropic = $anthropic ?? app(AnthropicService::class);
+    }
 
     /**
      * @return array<string, mixed>
@@ -96,7 +101,7 @@ class TemplateProposalService
             ],
             'ai' => [
                 'used' => $suggestion['answer'] !== null,
-                'model' => $suggestion['answer'] !== null ? $this->openAi->model() : null,
+                'model' => $suggestion['answer'] !== null ? $this->anthropic->model() : null,
                 'confidence' => $suggestion['answer']['confidence'] ?? null,
                 'notes' => $suggestion['answer']['notes'] ?? null,
                 'error' => $suggestion['error'],
@@ -150,7 +155,7 @@ class TemplateProposalService
     }
 
     /**
-     * What OpenAI makes of the sheet, or null with a reason.
+     * What Anthropic makes of the sheet, or null with a reason.
      *
      * Never throws: a suggestion is a convenience, and an admin who has just uploaded a file wants
      * the form filled in as far as it can be plus a sentence about what went wrong - not a 500.
@@ -159,15 +164,15 @@ class TemplateProposalService
      */
     private function ask(SpreadsheetGrid $grid, Business $business): array
     {
-        if (! $this->openAi->isConfigured()) {
+        if (! $this->anthropic->isConfigured()) {
             return [
                 'answer' => null,
-                'error' => 'OPENAI_API_KEY is not set, so only the templates already recorded were used.',
+                'error' => 'ANTHROPIC_API_KEY is not set, so only the templates already recorded were used.',
             ];
         }
 
         try {
-            $answer = $this->openAi->structuredJson(
+            $answer = $this->anthropic->structuredJson(
                 'import_template',
                 $this->schema(),
                 $this->instructions(),
@@ -499,7 +504,7 @@ class TemplateProposalService
                 'level' => 'warning',
                 'field' => $field,
                 'message' => sprintf(
-                    'OpenAI read the %s column from %s; "%s" reads it from %s, which is what the importer uses and what is filled in here.',
+                    'Anthropic read the %s column from %s; "%s" reads it from %s, which is what the importer uses and what is filled in here.',
                     TemplateChecks::CELL_FIELDS[$field]['label'],
                     (string) $suggested,
                     $detection['template']->name,
@@ -514,7 +519,7 @@ class TemplateProposalService
     /**
      * That the model was shown less than the whole sheet.
      *
-     * Only the top-left corner goes to OpenAI - see config/openai.php, which caps the rows, the
+     * Only the top-left corner goes to Anthropic - see config/anthropic.php, which caps the rows, the
      * columns and the characters, as much to bound what leaves this server as to bound the prompt.
      * That corner holds the heading row and the first row of data on every report we have seen, so
      * it is enough nearly always, and "nearly" is the part worth saying out loud: a sheet with a
@@ -530,7 +535,7 @@ class TemplateProposalService
             return [];
         }
 
-        $limits = config('openai.grid');
+        $limits = config('anthropic.grid');
         $rowsShown = min($grid->rowCount(), (int) $limits['max_rows']);
         $columnsShown = min($grid->columnCount(), (int) $limits['max_columns']);
 
@@ -542,7 +547,7 @@ class TemplateProposalService
             'level' => 'warning',
             'field' => null,
             'message' => sprintf(
-                'This sheet is %d rows by %d columns and OpenAI was shown the first %d by %d. Anything it says about the rest is a guess - check the cells below against the file.',
+                'This sheet is %d rows by %d columns and Anthropic was shown the first %d by %d. Anything it says about the rest is a guess - check the cells below against the file.',
                 $grid->rowCount(),
                 $grid->columnCount(),
                 $rowsShown,
@@ -685,7 +690,7 @@ class TemplateProposalService
             '',
             'THE SHEET. One line per row; only cells that hold something are listed, each prefixed '
                 .'by its column letter:',
-            $grid->toPrompt(config('openai.grid')),
+            $grid->toPrompt(config('anthropic.grid')),
         ]);
     }
 

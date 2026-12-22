@@ -304,6 +304,11 @@ it('would be a disaster if unimported items were lost, or kept after they were i
         'notRecognised' => ['20PL 1220mm', 'M16x100'],
         'otherPlan' => ['SS316 M16 x 150'],
         'couldNotBeRead' => ['100x100x10EA'],
+        'unclassified' => [],
+        'possiblyMissed' => [],
+        'noDescription' => [],
+        'suggested' => [],
+        'extended' => [],
     ]);
 
     //The user fixes one of them and re-uploads
@@ -316,6 +321,25 @@ it('would be a disaster if unimported items were lost, or kept after they were i
         'notRecognised' => ['M16x100'],
         'otherPlan' => ['SS316 M16 x 150'],
         'couldNotBeRead' => ['100x100x10EA'],
+        'unclassified' => [],
+        'possiblyMissed' => [],
+        'noDescription' => [],
+        'suggested' => [],
+        'extended' => [],
+    ]);
+});
+
+it('would be a disaster if a line inside the table that read as no steel vanished without a word', function () {
+    $business = createBusiness('biz1');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+
+    $project->recordUnimportedItems([], [], [], ['Mystery section 9'], ['310UB40']);
+    $project->recordUnimportedItems([], [], [], ['Mystery section 9']);
+
+    expect($project->fresh()->unimportedItems())->toMatchArray([
+        'unclassified' => ['Mystery section 9'],
+        'possiblyMissed' => ['310UB40'],
     ]);
 });
 

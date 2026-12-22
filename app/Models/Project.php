@@ -150,6 +150,15 @@ class Project extends Model
         return $this->hasMany(MaterialListFile::class);
     }
 
+    /**
+     * The causes a line can be left out of the import for, each its own list.
+     *
+     * unclassified is a line inside the table that read as no kind of steel; possiblyMissed is a
+     * line below where a table ended that reads as a material and that nothing imported; noDescription
+     * is a line inside the table with a length and nothing in the description column.
+     */
+    private const UNIMPORTED_CAUSES = ['notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended'];
+
     //Unimported BOM lines
     public function unimportedItems(): array
     {
@@ -162,25 +171,30 @@ class Project extends Model
          */
         $stored = is_array($this->items_not_found) ? $this->items_not_found : [];
 
-        return [
-            'notRecognised' => array_values(array_unique($stored['notRecognised'] ?? [])),
-            'otherPlan' => array_values(array_unique($stored['otherPlan'] ?? [])),
-            'couldNotBeRead' => array_values(array_unique($stored['couldNotBeRead'] ?? [])),
-        ];
+        $items = [];
+
+        foreach (self::UNIMPORTED_CAUSES as $cause) {
+            $items[$cause] = array_values(array_unique($stored[$cause] ?? []));
+        }
+
+        return $items;
     }
 
-    public function recordUnimportedItems(array $notRecognised, array $otherPlan, array $couldNotBeRead = []): void
+    public function recordUnimportedItems(array $notRecognised, array $otherPlan, array $couldNotBeRead = [], array $unclassified = [], array $possiblyMissed = [], array $noDescription = [], array $suggested = [], array $extended = []): void
     {
         /**
          * Uploads are cumulative, so these are merged with what earlier uploads left behind.
          */
         $existing = $this->unimportedItems();
+        $incoming = compact('notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended');
 
-        $this->items_not_found = [
-            'notRecognised' => array_values(array_unique(array_merge($existing['notRecognised'], $notRecognised))),
-            'otherPlan' => array_values(array_unique(array_merge($existing['otherPlan'], $otherPlan))),
-            'couldNotBeRead' => array_values(array_unique(array_merge($existing['couldNotBeRead'], $couldNotBeRead))),
-        ];
+        $merged = [];
+
+        foreach (self::UNIMPORTED_CAUSES as $cause) {
+            $merged[$cause] = array_values(array_unique(array_merge($existing[$cause], $incoming[$cause])));
+        }
+
+        $this->items_not_found = $merged;
 
         $this->save();
     }
@@ -193,17 +207,19 @@ class Project extends Model
          */
         $existing = $this->unimportedItems();
 
-        if ($existing['notRecognised'] === [] && $existing['otherPlan'] === [] && $existing['couldNotBeRead'] === []) {
+        if (array_filter($existing) === []) {
             return;
         }
 
         $imported = $this->rawMaterialQuotes()->pluck('description')->all();
 
-        $remaining = [
-            'notRecognised' => array_values(array_diff($existing['notRecognised'], $imported)),
-            'otherPlan' => array_values(array_diff($existing['otherPlan'], $imported)),
-            'couldNotBeRead' => array_values(array_diff($existing['couldNotBeRead'], $imported)),
-        ];
+        $remaining = array_map(fn (array $list) => array_values(array_diff($list, $imported)), $existing);
+
+        //A suggestion reads "line → reading", and is settled by the line it was about being imported
+        $remaining['suggested'] = array_values(array_filter(
+            $existing['suggested'],
+            fn (string $entry) => ! in_array(explode(' → ', $entry, 2)[0], $imported, true),
+        ));
 
         if ($remaining !== $existing) {
             $this->items_not_found = $remaining;

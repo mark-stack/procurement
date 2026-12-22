@@ -176,6 +176,8 @@ class Template extends Model
         }
 
         $spec = [
+            //Which template read a file, for the record of what it did - see ImportRun
+            'id' => $this->id,
             'label' => $this->name,
             'source' => $this->source,
             'type' => $this->type,

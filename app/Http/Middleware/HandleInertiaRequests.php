@@ -86,6 +86,8 @@ class HandleInertiaRequests extends Middleware
                  */
                 'openOrderList' => fn () => $request->session()->get('openOrderList'),
                 "project" => fn () => $request->session()->get('project'),
+                //An upload being imported by a worker: the page asks uploads.show until it is answered
+                'upload' => fn () => $request->session()->get('upload'),
                 //What the master materials screen said about the last edit it saved or refused
                 'materials' => fn () => $request->session()->get('materials'),
                 //And the same for the nesting algorithm page's dials
