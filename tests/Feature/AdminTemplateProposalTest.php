@@ -5,7 +5,7 @@ use App\Services\SpreadsheetGrid;
 use App\Services\TemplateChecks;
 use App\Services\TemplateService;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeAnthropic;
 
 /*
  * Recording a template means reading a customer's spreadsheet by eye and typing a column of cell
@@ -28,38 +28,29 @@ function sampleUpload(string $file): UploadedFile
 }
 
 /**
- * One OpenAI answer, in the shape Structured Outputs returns it.
+ * One Anthropic answer, in the shape structured outputs returns it.
  *
  * @param  array<string, mixed>  $answer
  */
-function fakeOpenAiAnswer(array $answer): void
+function fakeAnthropicAnswer(array $answer): FakeAnthropic
 {
-    config(['openai.key' => 'sk-test', 'openai.model' => 'gpt-5-mini']);
-
-    Http::fake([
-        'api.openai.com/*' => Http::response([
-            'choices' => [[
-                'finish_reason' => 'stop',
-                'message' => ['content' => json_encode([
-                    'name' => 'A read of the sheet',
-                    'source' => 'PROJECT_MANAGER',
-                    'type' => 'CAD_BILL_OF_MATERIALS',
-                    'expected_heading_labels' => [],
-                    'heading_cell' => null,
-                    'first_description_cell' => null,
-                    'first_material_cell' => null,
-                    'first_grade_cell' => null,
-                    'first_surface_cell' => null,
-                    'first_length_required_cell' => null,
-                    'first_width_required_cell' => null,
-                    'first_sub_qty_cell' => null,
-                    'length_width_units' => 'mm',
-                    'confidence' => 'medium',
-                    'notes' => 'Heading row 1, data from row 2.',
-                    ...$answer,
-                ])],
-            ]],
-        ]),
+    return FakeAnthropic::always([
+        'name' => 'A read of the sheet',
+        'source' => 'PROJECT_MANAGER',
+        'type' => 'CAD_BILL_OF_MATERIALS',
+        'expected_heading_labels' => [],
+        'heading_cell' => null,
+        'first_description_cell' => null,
+        'first_material_cell' => null,
+        'first_grade_cell' => null,
+        'first_surface_cell' => null,
+        'first_length_required_cell' => null,
+        'first_width_required_cell' => null,
+        'first_sub_qty_cell' => null,
+        'length_width_units' => 'mm',
+        'confidence' => 'medium',
+        'notes' => 'Heading row 1, data from row 2.',
+        ...$answer,
     ]);
 }
 
@@ -90,8 +81,8 @@ it('fills the form in from a spreadsheet an existing template already describes,
     $admin = createUser(1, $business, true, true);
     recordExampleTemplates($business);
 
-    config(['openai.key' => null]);
-    Http::preventStrayRequests();
+    FakeAnthropic::expectingNoCalls();
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -128,7 +119,7 @@ it('warns that a file which already imports would be imported twice', function (
     $admin = createUser(1, $business, true, true);
     recordExampleTemplates($business);
 
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -147,7 +138,7 @@ it('reads the cells back out of the sample and says what each one holds', functi
     $admin = createUser(1, $business, true, true);
     recordExampleTemplates($business);
 
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -174,7 +165,7 @@ it('would be a disaster if a model\'s reading quietly replaced what detection wo
     $admin = createUser(1, $business, true, true);
     recordExampleTemplates($business);
 
-    fakeOpenAiAnswer([
+    fakeAnthropicAnswer([
         'first_description_cell' => 'I7',
         'first_sub_qty_cell' => 'B7',
         'first_length_required_cell' => 'S7',
@@ -190,14 +181,14 @@ it('would be a disaster if a model\'s reading quietly replaced what detection wo
     expect($proposal['prefill']['first_description_cell'])->toBe('D7')
         ->and($proposal['provenance']['first_description_cell'])->toBe('detection')
         ->and(collect($proposal['findings'])->pluck('message')->implode("\n"))
-        ->toContain('OpenAI read the description column from I7');
+        ->toContain('Anthropic read the description column from I7');
 });
 
-it('asks OpenAI about a spreadsheet no template describes, and marks the answer as a suggestion', function () {
+it('asks Anthropic about a spreadsheet no template describes, and marks the answer as a suggestion', function () {
     $business = createBusiness('Business A');
     $admin = createUser(1, $business, true, true);
 
-    fakeOpenAiAnswer([
+    $fake = fakeAnthropicAnswer([
         'name' => 'Acme Cut List',
         'expected_heading_labels' => ['Item', 'Count', 'Cut Length', 'Section'],
         'heading_cell' => 'a2',
@@ -228,10 +219,10 @@ it('asks OpenAI about a spreadsheet no template describes, and marks the answer 
         ->toContain('mark it Active and save, and uploads of this spreadsheet will import');
 
     //The sheet is described to the model by cell reference, not pasted in as a wall of values
-    Http::assertSent(function ($request) {
-        return str_contains($request['messages'][1]['content'], 'R2: A="Item" B="Count" C="Cut Length" D="Section"')
-            && $request['response_format']['json_schema']['strict'] === true;
-    });
+    expect($fake->calls)->toHaveCount(1)
+        ->and($fake->calls[0]['input'])->toContain('R2: A="Item" B="Count" C="Cut Length" D="Section"')
+        //Structured outputs wants a closed object, or the answer is not constrained to the schema
+        ->and($fake->calls[0]['schema']['additionalProperties'])->toBeFalse();
 });
 
 it('records what it proposed for a file nothing matched, and that file then imports', function () {
@@ -245,7 +236,7 @@ it('records what it proposed for a file nothing matched, and that file then impo
     //There has to be a catalogue to match the descriptions against for the test below to pass
     seedMasterMaterials();
 
-    fakeOpenAiAnswer([
+    fakeAnthropicAnswer([
         'name' => 'Acme Cut List',
         'expected_heading_labels' => ['Item', 'Count', 'Cut Length', 'Section'],
         'heading_cell' => 'A2',
@@ -270,7 +261,7 @@ it('records what it proposed for a file nothing matched, and that file then impo
      * rows, and what a model makes of those is AdminTemplateGateTest's subject. Unasked, that check
      * is skipped, and a skip blocks nothing.
      */
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.test', $business->id),
@@ -299,7 +290,7 @@ it('records what it proposed for a file nothing matched, and that file then impo
     expect((new TemplateService)->invalidFiles([unknownTemplateUpload()]))->toBe([]);
 });
 
-it('would be a disaster if OpenAI being down took the whole form with it', function () {
+it('would be a disaster if Anthropic being down took the whole form with it', function () {
     /**
      * The suggestion is a convenience. A rate limit, a bad key or a timeout has to leave the admin
      * with whatever detection could place and a sentence about what happened - not a 500 and an
@@ -309,8 +300,7 @@ it('would be a disaster if OpenAI being down took the whole form with it', funct
     $admin = createUser(1, $business, true, true);
     recordExampleTemplates($business);
 
-    config(['openai.key' => 'sk-test']);
-    Http::fake(['api.openai.com/*' => Http::response(['error' => ['message' => 'Rate limit reached']], 429)]);
+    FakeAnthropic::always(new \RuntimeException('Anthropic refused the request (429): Rate limit reached'));
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -329,7 +319,7 @@ it('says so when the upload is not a spreadsheet at all', function () {
     $business = createBusiness('Business A');
     $admin = createUser(1, $business, true, true);
 
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -353,8 +343,7 @@ it('would be a disaster if anyone but an admin could spend money reading spreads
     $business = createBusiness('Business A');
     $user = createUser(1, $business, false, true);
 
-    config(['openai.key' => 'sk-test']);
-    Http::preventStrayRequests();
+    $fake = FakeAnthropic::expectingNoCalls();
 
     $this->actingAs($user)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -362,7 +351,8 @@ it('would be a disaster if anyone but an admin could spend money reading spreads
         //AdminMiddleware sends a non-admin home rather than to the route
     )->assertRedirect('/');
 
-    expect(session('templateProposal'))->toBeNull();
+    expect(session('templateProposal'))->toBeNull()
+        ->and($fake->calls)->toBe([]);
 });
 
 it('suggests a name this business has not already used', function () {
@@ -374,7 +364,7 @@ it('suggests a name this business has not already used', function () {
     //The examples include one named "Assembly List", which is what this file detects as
     recordExampleTemplates($business);
 
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),
@@ -391,7 +381,7 @@ it('finds every table in a file that carries more than one', function () {
     $admin = createUser(1, $business, true, true);
     recordExampleTemplates($business);
 
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $this->actingAs($admin)->post(
         route('admin.businesses.templates.propose', $business->id),

@@ -114,7 +114,7 @@ class ProjectController extends Controller
          *
          * Each one is described, tested against itself and recorded if it passes - see
          * TemplateLearningService - and then re-read, because a template that now exists is a template
-         * detection will find. Outside any transaction: it makes two calls to OpenAI per file, and a
+         * detection will find. Outside any transaction: it makes two calls to Anthropic per file, and a
          * transaction held open across an outbound HTTP call pins a database connection to somebody
          * else's API.
          *

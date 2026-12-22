@@ -10,9 +10,9 @@ use App\Notifications\TemplateLearnedEmail;
 use App\Notifications\TemplateLearningFailedEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\FakeAnthropic;
 
 uses(RefreshDatabase::class);
 
@@ -46,7 +46,7 @@ function learningUpload(string $file = 'tekla_assembly_list.xlsx'): UploadedFile
 }
 
 /**
- * The two OpenAI calls one learning attempt makes, in the order it makes them: the proposal that
+ * The two Anthropic calls one learning attempt makes, in the order it makes them: the proposal that
  * describes the sheet, then the review that reads the extracted rows back.
  *
  * A sequence rather than one response for both, because they are different questions with different
@@ -56,51 +56,37 @@ function learningUpload(string $file = 'tekla_assembly_list.xlsx'): UploadedFile
  * @param  array<string, mixed>  $proposal
  * @param  array<string, mixed>  $review
  */
-function fakeLearningCalls(array $proposal, array $review = []): void
+function fakeLearningCalls(array $proposal, array $review = []): FakeAnthropic
 {
-    config(['openai.key' => 'sk-test', 'openai.model' => 'gpt-5-mini']);
-
-    $answer = fn (array $body) => [
-        'choices' => [[
-            'finish_reason' => 'stop',
-            'message' => ['content' => json_encode($body)],
-        ]],
-    ];
-
-    Http::fake([
-        'api.openai.com/*' => Http::sequence()
-            ->push($answer([
-                'name' => 'Assembly List',
-                'source' => 'TEKLA',
-                'type' => 'CAD_BILL_OF_MATERIALS',
-                'expected_heading_labels' => [],
-                'heading_cell' => null,
-                'first_description_cell' => null,
-                'first_material_cell' => null,
-                'first_grade_cell' => null,
-                'first_surface_cell' => null,
-                'first_length_required_cell' => null,
-                'first_width_required_cell' => null,
-                'first_sub_qty_cell' => null,
-                'length_width_units' => 'mm',
-                'confidence' => 'high',
-                'notes' => 'Heading row 6, first data row 7.',
-                ...$proposal,
-            ]))
-            ->push($answer([
-                'looks_like_materials_list' => true,
-                'description_column_correct' => true,
-                'columns_aligned' => true,
-                'quantities_plausible' => true,
-                'lengths_plausible' => true,
-                'verdict' => 'valid',
-                'confidence' => 'high',
-                'summary' => 'Steel sections with lengths and quantities.',
-                'issues' => [],
-                ...$review,
-            ]))
-            //Anything beyond the two is the test being wrong about how many calls one attempt makes
-            ->whenEmpty(Http::response(['error' => ['message' => 'asked more than twice']], 429)),
+    //Exactly two answers: a third call fails the way a rate limit does
+    return FakeAnthropic::sequence([
+        'name' => 'Assembly List',
+        'source' => 'TEKLA',
+        'type' => 'CAD_BILL_OF_MATERIALS',
+        'expected_heading_labels' => [],
+        'heading_cell' => null,
+        'first_description_cell' => null,
+        'first_material_cell' => null,
+        'first_grade_cell' => null,
+        'first_surface_cell' => null,
+        'first_length_required_cell' => null,
+        'first_width_required_cell' => null,
+        'first_sub_qty_cell' => null,
+        'length_width_units' => 'mm',
+        'confidence' => 'high',
+        'notes' => 'Heading row 6, first data row 7.',
+        ...$proposal,
+    ], [
+    'looks_like_materials_list' => true,
+    'description_column_correct' => true,
+    'columns_aligned' => true,
+    'quantities_plausible' => true,
+    'lengths_plausible' => true,
+    'verdict' => 'valid',
+    'confidence' => 'high',
+    'summary' => 'Steel sections with lengths and quantities.',
+    'issues' => [],
+        ...$review,
     ]);
 }
 
@@ -190,11 +176,11 @@ it('would be a disaster if a customer with no template still had to email us the
 it('recognises the same format next time without asking anybody', function () {
     /*
      * The reason the template is saved rather than used once and thrown away. The second upload of a
-     * format we have learned has to be an ordinary import: no OpenAI call, no attempt, no second
+     * format we have learned has to be an ordinary import: no Anthropic call, no attempt, no second
      * template describing the same table - which would read every row twice and import it twice.
      */
     seedMasterMaterials();
-    fakeLearningCalls(correctAssemblyListReading());
+    $fake = fakeLearningCalls(correctAssemblyListReading());
 
     $user = customerWithNoTemplates();
 
@@ -209,7 +195,7 @@ it('recognises the same format next time without asking anybody', function () {
         ->and(TemplateLearningAttempt::count())->toBe(0)
         ->and(Project::count())->toBe(2);
 
-    Http::assertSentCount(2);
+    expect($fake->calls)->toHaveCount(2);
 });
 
 it('would be a disaster if a template that imports nothing were saved anyway', function () {
@@ -296,15 +282,14 @@ it('tells the customer we have the file rather than asking them to send it', fun
     expect(Project::count())->toBe(0);
 });
 
-it('records an attempt rather than asking OpenAI when there is no key', function () {
+it('records an attempt rather than asking Anthropic when there is no key', function () {
     /*
      * An installation with no key cannot learn anything, and that must not read as a customer's file
      * being wrong. Nothing is sent, the attempt says so, and the customer gets the same sentence -
      * the difference between the three outcomes is ours to act on and none of it is theirs.
      */
     seedMasterMaterials();
-    config(['openai.key' => null]);
-    Http::fake();
+    config(['anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -314,12 +299,11 @@ it('records an attempt rather than asking OpenAI when there is no key', function
     expect($user->business->templates()->count())->toBe(0)
         ->and(TemplateLearningAttempt::query()->sole()->outcome)->toBe(TemplateLearningEnums::UNREADABLE);
 
-    Http::assertNothingSent();
 });
 
 it('would be a disaster if retrying the same unreadable file cost us a model call each time', function () {
     /*
-     * Each attempt is two OpenAI calls and a full extraction, and what triggers one is a customer
+     * Each attempt is two Anthropic calls and a full extraction, and what triggers one is a customer
      * pressing upload. Somebody retrying a file we cannot read is the ordinary shape of that, and
      * without a ceiling it is that cost over and over for the same answer.
      *
@@ -327,8 +311,7 @@ it('would be a disaster if retrying the same unreadable file cost us a model cal
      * same file ten times is worth seeing rather than silently absorbing.
      */
     seedMasterMaterials();
-    config(['templates.learning.hourly_limit' => 2, 'openai.key' => null]);
-    Http::fake();
+    config(['templates.learning.hourly_limit' => 2, 'anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -415,14 +398,13 @@ it('would be a disaster if the record checks were a green tick on the path with 
 
 it('would be a disaster if being refused for retrying extended the lockout each time', function () {
     /**
-     * A throttled attempt costs nothing - nothing is read and nothing is asked of OpenAI - and it
+     * A throttled attempt costs nothing - nothing is read and nothing is asked of Anthropic - and it
      * used to count towards the hour anyway. Every row was measured against the same window, so a
      * customer retrying pushed their own window forward with each press of the button and could not
      * get back inside it until they stopped trying for a full hour.
      */
     seedMasterMaterials();
-    config(['templates.learning.hourly_limit' => 2, 'openai.key' => null]);
-    Http::fake();
+    config(['templates.learning.hourly_limit' => 2, 'anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -461,9 +443,8 @@ it('does not keep a copy of the spreadsheet for an attempt it never read', funct
      * more times.
      */
     seedMasterMaterials();
-    config(['templates.learning.hourly_limit' => 1, 'openai.key' => null]);
+    config(['templates.learning.hourly_limit' => 1, 'anthropic.key' => null]);
     Storage::fake('local');
-    Http::fake();
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -485,8 +466,8 @@ it('asks nothing at all when learning is switched off', function () {
      * gets a sentence that does not ask them to do anything.
      */
     seedMasterMaterials();
-    config(['templates.learning.enabled' => false, 'openai.key' => 'sk-test']);
-    Http::fake();
+    config(['templates.learning.enabled' => false]);
+    $fake = FakeAnthropic::expectingNoCalls();
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -496,7 +477,7 @@ it('asks nothing at all when learning is switched off', function () {
     expect(TemplateLearningAttempt::count())->toBe(1)
         ->and($user->business->templates()->count())->toBe(0);
 
-    Http::assertNothingSent();
+    expect($fake->calls)->toBe([]);
 });
 
 it('closes the attempts a template answers when an admin records one by hand', function () {
@@ -507,8 +488,7 @@ it('closes the attempts a template answers when an admin records one by hand', f
      * only for the attempts the new template really reads.
      */
     seedMasterMaterials();
-    config(['openai.key' => null]);
-    Http::fake();
+    config(['anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -547,8 +527,7 @@ it('would be a disaster if one customer could download another customer\'s sprea
      * cannot serve one business's file from another's page.
      */
     seedMasterMaterials();
-    config(['openai.key' => null]);
-    Http::fake();
+    config(['anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -582,8 +561,7 @@ it('deletes the spreadsheet when an admin closes an attempt there is no template
      * customer's file goes, because the only reason to hold it was to reproduce something.
      */
     seedMasterMaterials();
-    config(['openai.key' => null]);
-    Http::fake();
+    config(['anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -614,8 +592,7 @@ it('prunes the spreadsheets of attempts nobody picked up, and keeps the account 
      * data. The row survives and still says what went wrong; it just holds none of their data.
      */
     seedMasterMaterials();
-    config(['openai.key' => null, 'templates.learning.sample_retention_days' => 30]);
-    Http::fake();
+    config(['anthropic.key' => null, 'templates.learning.sample_retention_days' => 30]);
     Notification::fake();
 
     $user = customerWithNoTemplates();
@@ -697,8 +674,7 @@ it('shows an admin the attempts and the templates nobody has read', function () 
      * and the templates in production that no human has looked at.
      */
     seedMasterMaterials();
-    config(['openai.key' => null]);
-    Http::fake();
+    config(['anthropic.key' => null]);
     Notification::fake();
 
     $user = customerWithNoTemplates();

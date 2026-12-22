@@ -5,7 +5,7 @@ use App\Models\Template;
 use App\Models\User;
 use App\Services\TemplateTestCertificate;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeAnthropic;
 
 /*
  * A template cannot be created until it has been tested.
@@ -111,34 +111,25 @@ function runGateTest(Business $business, User $admin, ?array $form = null): arra
 }
 
 /**
- * One review from OpenAI, in the shape Structured Outputs returns it. Every field of the schema is
+ * One review from Anthropic, in the shape structured outputs returns it. Every field of the schema is
  * always present - see ExtractedMaterialsReview::schema() - so the defaults here are a happy review
  * and a test overrides only what it is about.
  *
  * @param  array<string, mixed>  $answer
  */
-function fakeExtractionReview(array $answer = []): void
+function fakeExtractionReview(array $answer = []): FakeAnthropic
 {
-    config(['openai.key' => 'sk-test', 'openai.model' => 'gpt-5-mini']);
-
-    Http::fake([
-        'api.openai.com/*' => Http::response([
-            'choices' => [[
-                'finish_reason' => 'stop',
-                'message' => ['content' => json_encode([
-                    'looks_like_materials_list' => true,
-                    'description_column_correct' => true,
-                    'columns_aligned' => true,
-                    'quantities_plausible' => true,
-                    'lengths_plausible' => true,
-                    'verdict' => 'valid',
-                    'confidence' => 'high',
-                    'summary' => 'Two hot rolled sections with quantities and cutting lengths.',
-                    'issues' => [],
-                    ...$answer,
-                ])],
-            ]],
-        ]),
+    return FakeAnthropic::always([
+        'looks_like_materials_list' => true,
+        'description_column_correct' => true,
+        'columns_aligned' => true,
+        'quantities_plausible' => true,
+        'lengths_plausible' => true,
+        'verdict' => 'valid',
+        'confidence' => 'high',
+        'summary' => 'Two hot rolled sections with quantities and cutting lengths.',
+        'issues' => [],
+        ...$answer,
     ]);
 }
 
@@ -370,7 +361,7 @@ it('passes a template the review is happy with, and says which model said so', f
     $result = runGateTest($business, $admin);
 
     expect(gateCheck($result, 'ai_materials_list')['status'])->toBe('pass')
-        ->and($result['review']['model'])->toBe('gpt-5-mini')
+        ->and($result['review']['model'])->toBe('claude-opus-5-5')
         ->and($result['review']['verdict'])->toBe('valid')
         ->and($result['review']['confidence'])->toBe('high')
         ->and($result['passed'])->toBeTrue();
@@ -397,7 +388,7 @@ it('warns rather than refuses when the review is only uneasy', function () {
         ->and($result['passed'])->toBeTrue();
 });
 
-it('would be a disaster if being unable to reach OpenAI stopped a template being recorded', function () {
+it('would be a disaster if being unable to reach Anthropic stopped a template being recorded', function () {
     /**
      * Not being able to ask is not evidence against a template. With no key configured - which is
      * every machine these tests run on - the review is skipped, and a skip is neither a tick nor a
@@ -405,12 +396,12 @@ it('would be a disaster if being unable to reach OpenAI stopped a template being
      */
     [$business, $admin] = gateAdmin();
 
-    config(['openai.key' => null]);
+    config(['anthropic.key' => null]);
 
     $result = runGateTest($business, $admin);
 
     expect(gateCheck($result, 'ai_materials_list')['status'])->toBe('skipped')
-        ->and(gateCheck($result, 'ai_materials_list')['detail'])->toContain('OPENAI_API_KEY is not set')
+        ->and(gateCheck($result, 'ai_materials_list')['detail'])->toContain('ANTHROPIC_API_KEY is not set')
         //And the other four are not claimed at all, because nothing answered them
         ->and(gateCheck($result, 'ai_columns_aligned'))->toBeNull()
         ->and($result['passed'])->toBeTrue()
@@ -421,11 +412,11 @@ it('does not spend money on a review when nothing was extracted', function () {
     //There is nothing to read, and the checks that failed have already said why
     [$business, $admin] = gateAdmin();
 
-    fakeExtractionReview();
+    $fake = fakeExtractionReview();
 
     $result = runGateTest($business, $admin, gateForm(['expected_heading_labels' => ['Section', 'Count', 'Cut Length']]));
 
-    Http::assertNothingSent();
+    expect($fake->calls)->toBe([]);
 
     expect($result['review']['used'])->toBeFalse()
         ->and(gateCheck($result, 'ai_materials_list')['status'])->toBe('skipped')

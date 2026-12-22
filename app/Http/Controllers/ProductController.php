@@ -83,7 +83,7 @@ class ProductController extends Controller
         $detected = $read['tables'][0] ?? [];
 
         /*
-         * Learning happens outside any transaction, deliberately. It makes two calls to OpenAI and
+         * Learning happens outside any transaction, deliberately. It makes two calls to Anthropic and
          * runs a full extraction, which is tens of seconds - and a transaction held open across an
          * outbound HTTP call is a database connection pinned to somebody else's API. It writes one
          * row of its own and wraps that itself.

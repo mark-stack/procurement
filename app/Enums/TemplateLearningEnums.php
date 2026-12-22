@@ -19,7 +19,7 @@ enum TemplateLearningEnums: string
     case REFUSED = 'REFUSED';
 
     /**
-     * Nothing could be proposed. No API key, OpenAI unreachable, a file that is not a spreadsheet -
+     * Nothing could be proposed. No API key, Anthropic unreachable, a file that is not a spreadsheet -
      * all of them mean the attempt never got as far as having an opinion to test.
      */
     case UNREADABLE = 'UNREADABLE';
