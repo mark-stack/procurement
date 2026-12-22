@@ -129,8 +129,11 @@
     const clientMatches = computed(() => {
         const typed = (formProjectCreate.client ?? "").trim().toLowerCase();
 
+        //Nothing is offered until two letters are typed
+        if (typed.length < 2) return [];
+
         return clientNames.value
-            .filter(name => typed === "" || name.toLowerCase().includes(typed))
+            .filter(name => name.toLowerCase().includes(typed))
             //Typed in full already: offering it back is noise
             .filter(name => name.toLowerCase() !== typed)
             .slice(0, 8);
