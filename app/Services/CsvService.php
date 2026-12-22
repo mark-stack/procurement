@@ -216,6 +216,8 @@ class CsvService
             $extended = $tableInstance['extended'] ?? [];
 
             //After the save, whose forgetImportedItems() would otherwise be the first to see them
+            $extended = [...$extended, ...$this->skippedSteel($tableInstance['skipped'] ?? [])];
+
             if ($possiblyMissed !== [] || $noDescription !== [] || $extended !== []) {
                 $project->refresh();
                 $project->recordUnimportedItems([], [], [], [], $possiblyMissed, $noDescription, [], $extended);
@@ -255,6 +257,31 @@ class CsvService
                 ]);
             }
         }
+    }
+
+    /**
+     * Rows the template's skip rule dropped that read as steel. A skip rule is meant for subtotals
+     * and notes; one that is too greedy takes real lines with it, and nothing else would say so.
+     *
+     * @param  array<int, string>  $skipped
+     * @return list<string>
+     */
+    private function skippedSteel(array $skipped): array
+    {
+        $classifier = new DataClassificationService;
+        $steel = [];
+
+        foreach ($skipped as $index => $description) {
+            if ($classifier->findProductConfigFromText($description)) {
+                $steel[] = sprintf('row %d (%s)', $index + 1, mb_strimwidth($description, 0, 40, '...'));
+            }
+        }
+
+        if ($steel === []) {
+            return [];
+        }
+
+        return [sprintf('%d line(s) that read as steel were skipped by this layout\'s skip rule: %s', count($steel), implode(', ', array_slice($steel, 0, 5)).(count($steel) > 5 ? ', ...' : ''))];
     }
 
     public function detectedTables(array $csvArray, array $eligibleTables): array
@@ -435,9 +462,13 @@ class CsvService
              */
             $firstDataRowIndex = $index + $tableOption['OffsetFromHeaderToFirstDataRow'];
 
+            $skipped = [];
+            $data = $this->getTableData($csvArray, $firstDataRowIndex, $headerStartIndex, $tableOption, $skipped);
+
             $detectTableInstances[] = [
                 'type' => $tableOption['type'],
-                'data' => $this->getTableData($csvArray, $firstDataRowIndex, $headerStartIndex, $tableOption),
+                'data' => $data,
+                'skipped' => $skipped,
                 //Where the end-of-table rule looks, so detectedTables() can look past where it stopped
                 'check_column' => $headerStartIndex + $tableOption['skipOrFinishCheckRelativeOffset'],
                 'length_column' => isset($tableOption['LengthRelativeOffset'])
@@ -585,8 +616,12 @@ class CsvService
         return $this->headerStartIndex($csvRow, $tableOption) !== null;
     }
 
-    public function getTableData(array $csvArray, int $firstDataRowIndex, int $firstHeadingColumnAbsoluteIndex, array $tableOption): array
+    /**
+     * @param  array<int, string>|null  $skipped  Filled with the descriptions of rows the skip rule dropped, by row index
+     */
+    public function getTableData(array $csvArray, int $firstDataRowIndex, int $firstHeadingColumnAbsoluteIndex, array $tableOption, ?array &$skipped = null): array
     {
+        $skipped = [];
         /**
          * Single purpose: return the derived table data
          */
@@ -653,6 +688,10 @@ class CsvService
                  */
                 $hasDescription = $description !== null && trim((string) $description) !== '';
 
+                if ($shouldSkip && $hasDescription) {
+                    $skipped[$index] = trim((string) $description);
+                }
+
                 if (! $shouldSkip && $hasDescription) {
                     //Material
                     $material = ($materialColumnAbsoluteIndex !== null && isset($csvRow[$materialColumnAbsoluteIndex]))
@@ -712,6 +751,8 @@ class CsvService
                         'width_units' => $width?->units,
                         'sub_qty' => $subQty,
                         'quantity_is_zero' => $subQtyFigure !== null && $subQtyFigure->value <= 0,
+                        //The template has a quantity column and this row's cell holds no number: read as 1, which is a guess
+                        'quantity_blank' => $subQtyColumnAbsoluteIndex !== null && $subQtyFigure === null,
                         'assembly_mark' => $this->getAssemblyMark($tableOption, $csvRow, $csvArray, $firstDataRowIndex, $firstHeadingColumnAbsoluteIndex),
                     ];
                 }
@@ -786,6 +827,8 @@ class CsvService
         $assumedUnits = [];
         $zeroQuantity = [];
         $implausible = [];
+        $blankQuantities = 0;
+        $withQuantityColumn = 0;
         $crashed = 0;
         $lastCrash = null;
         $repeated = 0;
@@ -912,12 +955,25 @@ class CsvService
                  */
                 $subQty = $row['sub_qty'] ?? 1.0;
 
+                if (array_key_exists('quantity_blank', $row) && $row['sub_qty'] !== null) {
+                    $withQuantityColumn++;
+                    $blankQuantities += $row['quantity_blank'] ? 1 : 0;
+                }
+
                 //Imported all the same: a long length or a big quantity can be real, and a typo is cheaper seen than ordered
                 $maxQuantity = (int) config('templates.import.max_plausible_quantity');
                 $maxLength = (int) config('templates.import.max_plausible_length_mm');
 
                 if ($maxQuantity > 0 && $subQty > $maxQuantity) {
                     $implausible[] = $row['description'].' (quantity '.$subQty.')';
+                }
+
+                //A bare figure of 20 or more is taken as millimetres; a metre length written that way comes out tiny
+                $minLength = (int) config('templates.import.min_plausible_length_mm');
+
+                if ($minLength > 0 && $algo !== NestingEnums::BUNDLE->value && $lengthRequired > 0 && $lengthRequired < $minLength
+                    && ! in_array($row['length_units'] ?? null, ['mm', 'm'], true)) {
+                    $implausible[] = $row['description'].' (length '.$lengthRequired.' mm, from a figure with no unit)';
                 }
 
                 if ($maxLength > 0 && $algo !== NestingEnums::BUNDLE->value && ($lengthRequired > $maxLength || ($widthRequired ?? 0) > $maxLength)) {
@@ -1010,9 +1066,22 @@ class CsvService
          */
         $project->forgetImportedItems();
 
+        //A quantity column that is mostly empty is a column the template has probably misread, and every empty cell was ordered once
+        $blankShare = (float) config('templates.import.blank_quantity_share');
+
+        if ($blankShare > 0 && $blankQuantities >= 3 && $withQuantityColumn > 0 && $blankQuantities / $withQuantityColumn >= $blankShare) {
+            $project->refresh();
+            $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
+                '%d of %d lines in %s have no quantity and were ordered once each - check the quantity column',
+                $blankQuantities,
+                $withQuantityColumn,
+                $materialListFile !== null ? $materialListFile->original_filename : 'this file',
+            )]);
+        }
+
         //Most of a file being steel the project already holds is a re-saved copy, not a coincidence
         //A list of one or two lines has no "most": every line of it being held already is the same signal
-        if (count($materialList) >= 1 && (count($materialList) <= 2 ? $repeated === count($materialList) : $repeated / count($materialList) >= 0.8)) {
+        if (count($materialList) >= 1 && (count($materialList) <= 2 ? $repeated === count($materialList) : $repeated / count($materialList) >= 0.5)) {
             $project->refresh();
             $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
                 '%d of the %d lines in %s are identical to lines already on this project - if it is the same list uploaded twice, delete one copy or the steel will be ordered twice',

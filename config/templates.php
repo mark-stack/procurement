@@ -58,6 +58,12 @@ return [
         'max_plausible_quantity' => (int) env('IMPORT_MAX_PLAUSIBLE_QUANTITY', 10000),
         'max_plausible_length_mm' => (int) env('IMPORT_MAX_PLAUSIBLE_LENGTH_MM', 30000),
 
+        //A length that came from a bare figure and works out shorter than this (mm) is flagged. 0 turns it off
+        'min_plausible_length_mm' => (int) env('IMPORT_MIN_PLAUSIBLE_LENGTH_MM', 100),
+
+        //Share of a table's lines with no quantity above which the quantity column is flagged (3 or more lines). 0 turns it off
+        'blank_quantity_share' => (float) env('IMPORT_BLANK_QUANTITY_SHARE', 0.3),
+
         //Upload requests one business may make an hour, across both upload routes
         'uploads_per_hour' => (int) env('IMPORT_UPLOADS_PER_HOUR', 60),
     ],
