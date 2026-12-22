@@ -145,7 +145,7 @@
 <!--        </aside>-->
 
         <!-- Main. Grows to fill the screen so the background does, and scrolls with the page -->
-        <main class="flex flex-col flex-1 min-w-0 px-4 bg-[#f9fafb]"><!--bg-gradient-to-tr from-blue-100 via-indigo-100 to-gray-100-->
+        <main class="flex flex-col flex-1 min-w-0 px-4 app-paper"><!--bg-gradient-to-tr from-blue-100 via-indigo-100 to-gray-100-->
             <!-- What the master materials screen made of the last edit -->
             <div
                 v-if="materials && !materialsDismissed"
@@ -183,3 +183,16 @@
         </main>
     </div>
 </template>
+
+<style scoped>
+    /* Same squared paper as the landing page */
+    .app-paper{
+        background-color:#f3f8f3;
+        background-image:
+            linear-gradient(rgba(90,166,184,.16) 1px,transparent 1px),
+            linear-gradient(90deg,rgba(90,166,184,.16) 1px,transparent 1px),
+            linear-gradient(rgba(90,166,184,.32) 1.5px,transparent 1.5px),
+            linear-gradient(90deg,rgba(90,166,184,.32) 1.5px,transparent 1.5px);
+        background-size:24px 24px,24px 24px,120px 120px,120px 120px;
+    }
+</style>
