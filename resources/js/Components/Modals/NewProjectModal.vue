@@ -1069,6 +1069,9 @@
                                         >
                                             Maximum {{ MAX_FILES }} BOM files can be uploaded. Click the "X" to remove.
                                         </div>
+                                        <p class="text-xs text-gray-500 mt-2">
+                                            Material lists are read by software that uses an AI service (Anthropic) to help understand layouts and unusual descriptions. Parts of the sheet may be sent to it for that purpose.
+                                        </p>
                                         <!-- nothing extracted / template didn't auto-detect -->
                                         <div
                                             v-if="warning"

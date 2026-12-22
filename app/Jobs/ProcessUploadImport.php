@@ -70,9 +70,7 @@ class ProcessUploadImport implements ShouldQueue
             //An admin is told the real reason, in the log where they will look for it; a customer is not
             report($e);
 
-            $this->undo($upload, $project);
-
-            $upload->finish(false, $this->supportMessage());
+            $upload->finish(false, UploadImport::failureMessage($upload->undoFailedImport()));
 
             //In a queue the failure is the job's; inline, an admin gets the exception as they always did
             if ($user->isAdmin()) {
@@ -98,11 +96,7 @@ class ProcessUploadImport implements ShouldQueue
 
         report($e);
 
-        if ($upload->project !== null) {
-            $this->undo($upload, $upload->project);
-        }
-
-        $upload->finish(false, $this->supportMessage());
+        $upload->finish(false, UploadImport::failureMessage($upload->undoFailedImport()));
     }
 
     private function retires(UploadImport $upload): ?Project
@@ -110,27 +104,5 @@ class ProcessUploadImport implements ShouldQueue
         return $upload->retires_project_id !== null
             ? Project::query()->find($upload->retires_project_id)
             : null;
-    }
-
-    /**
-     * A new project that imported nothing is not left behind to hold its name. One that had
-     * something imported before the failure is a real project with a short list, and is left.
-     */
-    private function undo(UploadImport $upload, Project $project): void
-    {
-        if ($upload->kind === UploadImport::KIND_NEW_PROJECT && $project->rawMaterialQuotes()->doesntExist()) {
-            foreach ($project->materialListFiles()->get() as $materialListFile) {
-                $materialListFile->deleteWithRows($upload->user->business);
-            }
-
-            $project->delete();
-        }
-    }
-
-    private function supportMessage(): string
-    {
-        $supportEmail = config('env.admin_email');
-
-        return "Something went wrong reading that spreadsheet. Please email the file to {$supportEmail} and we will look at it.";
     }
 }
