@@ -74,7 +74,7 @@ return [
     | naming a job and a supplier, so it is not the one that gets forwarded to a merchant.
     |
     | Still capped at a few visits for the mail-scanner reason given above, and a password login
-    | is always available - ResendWelcomeEmailController mints a fresh one when somebody asks.
+    | is always available - the password reset page is the way back in.
     |
     */
 

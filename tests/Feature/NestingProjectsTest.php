@@ -2,6 +2,7 @@
 
 use App\Formatters\NestingFormatter;
 use App\Models\Batch;
+use App\Models\Piece;
 use App\Services\DataClassificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,33 @@ it('would be a disaster if a project with an upload BOM had no materials availab
     );
 })->with(range(0, count(nestingTestCases()) - 1)); //This runs each test case index. e.g [0,1,2,3]
 
-it('would be a disaster if has other business’s materials', function () {});
+it('would be a disaster if has other business’s materials', function () {
+    /*
+     * Pressing "Start quoting" batches what is waiting for the presser's own business and nobody
+     * else's: a stranger's waiting job must stay unbatched, and must not show up in the batch.
+     */
+    test()->actingAs(createUser(1, createBusiness('admin'), true, true));
+    seedMasterMaterials();
+
+    $dataClassificationService = new DataClassificationService;
+
+    $userA = createUser(1, createBusiness('biz-a'), false, true);
+    $userB = createUser(2, createBusiness('biz-b'), false, true);
+
+    $projectA = createProject($userA);
+    createPieces(sampleBOM($projectA, $dataClassificationService, [[2500, 5]]), $projectA, $dataClassificationService);
+    $projectB = createProject($userB);
+    createPieces(sampleBOM($projectB, $dataClassificationService, [[1500, 2]]), $projectB, $dataClassificationService);
+
+    $this->actingAs($userA);
+    $this->post(route('quotes.store'));
+
+    $batch = Batch::first();
+    expect(Batch::count())->toBe(1)
+        ->and(Piece::query()->where('batch_id', $batch->id)->pluck('project_id')->unique()->all())->toBe([$projectA->id])
+        ->and(Piece::query()->where('project_id', $projectB->id)->whereNull('batch_id')->count())->toBeGreaterThan(0)
+        ->and(Piece::query()->where('project_id', $projectB->id)->whereNotNull('batch_id')->count())->toBe(0);
+});
 
 it('would be a disaster if includes deprecated project materials', function () {});
 
