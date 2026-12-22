@@ -134,7 +134,7 @@ class SheetReader
         }
 
         return collect($sheets)->skip(1)
-            ->filter(fn (array $sheet) => ($sheet['totalRows'] ?? 0) > 1 || ($sheet['totalColumns'] ?? 0) > 1)
+            ->filter(fn (array $sheet) => $sheet['totalRows'] > 1 || $sheet['totalColumns'] > 1)
             ->pluck('worksheetName')
             ->values()
             ->all();

@@ -240,7 +240,7 @@ class CsvService
                 $project->refresh();
                 $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
                     'Far fewer lines were read from %s than from earlier lists in this layout (%d of %d) - check it against your spreadsheet',
-                    $materialListFile?->original_filename ?? 'this file',
+                    $materialListFile !== null ? $materialListFile->original_filename : 'this file',
                     $run->rows_imported,
                     $run->rows_seen,
                 )]);
@@ -995,7 +995,7 @@ class CsvService
                 '%d of the %d lines in %s are identical to lines already on this project - if it is the same list uploaded twice, delete one copy or the steel will be ordered twice',
                 $repeated,
                 count($materialList),
-                $materialListFile?->original_filename ?? 'this file',
+                $materialListFile !== null ? $materialListFile->original_filename : 'this file',
             )]);
         }
 

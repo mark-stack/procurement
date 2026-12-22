@@ -58,11 +58,11 @@ class UploadImporter
 
         //Refused before the project was created, in the request; reached only if a file changed under us
         //The ones refused on size say so, with their numbers: "could not read" would send them off to support
-        $unreadable = array_values(array_map(
+        $unreadable = array_map(
             fn ($name, $index) => isset($read['tooLarge'][$index]) ? $read['tooLarge'][$index].' - split it into smaller lists' : $name,
             $read['unreadable'],
             array_keys($read['unreadable']),
-        ));
+        );
 
         /*
          * The spreadsheets we could read and had no template for.
