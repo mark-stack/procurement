@@ -667,10 +667,41 @@
     }
 
     function onClose(){
+        //Picks and removals that were never saved are lost on close: ask first
+        if(isClarify() && hasUnsavedClarifications() && !freezeView.value){
+            askToConfirm({
+                title: "Discard your choices?",
+                message: "You haven't saved your choices for this project's materials. They'll be lost, and the project stays out of batching until you clarify it.",
+                confirmLabel: "Discard",
+                tone: "danger",
+                onConfirmed: closeNow,
+            });
+
+            return;
+        }
+
+        closeNow();
+    }
+
+    function closeNow(){
         //Don't come back to a frozen modal
         freezeView.value = false;
 
         emit('closeModal');
+    }
+
+    function hasUnsavedClarifications(){
+        if(!formClarifications){
+            return false;
+        }
+
+        if(formClarifications.deletedIds.length > 0){
+            return true;
+        }
+
+        return Object.keys(formClarifications)
+            .filter((key) => isNumeric(key))
+            .some((key) => formClarifications[key].selected !== null && formClarifications[key].selected !== undefined);
     }
 
     function removeFile(fileName){
