@@ -375,6 +375,16 @@
         }));
     }
 
+    /**
+     * The first item still asking, so the modal opens on a choice rather than on the first item's
+     * remove button, which is what focus lands on by default - the one control here that discards work.
+     */
+    function firstOpenClarificationIndex(){
+        return Object.keys(formClarifications)
+            .filter((key) => isNumeric(key))
+            .find((key) => !isDeletedClarification(formClarifications[key].data.id));
+    }
+
     function isDeletedClarification(id){
         let isDeleted = false;
 
@@ -657,10 +667,41 @@
     }
 
     function onClose(){
+        //Picks and removals that were never saved are lost on close: ask first
+        if(isClarify() && hasUnsavedClarifications() && !freezeView.value){
+            askToConfirm({
+                title: "Discard your choices?",
+                message: "You haven't saved your choices for this project's materials. They'll be lost, and the project stays out of batching until you clarify it.",
+                confirmLabel: "Discard",
+                tone: "danger",
+                onConfirmed: closeNow,
+            });
+
+            return;
+        }
+
+        closeNow();
+    }
+
+    function closeNow(){
         //Don't come back to a frozen modal
         freezeView.value = false;
 
         emit('closeModal');
+    }
+
+    function hasUnsavedClarifications(){
+        if(!formClarifications){
+            return false;
+        }
+
+        if(formClarifications.deletedIds.length > 0){
+            return true;
+        }
+
+        return Object.keys(formClarifications)
+            .filter((key) => isNumeric(key))
+            .some((key) => formClarifications[key].selected !== null && formClarifications[key].selected !== undefined);
     }
 
     function removeFile(fileName){
@@ -1474,7 +1515,7 @@
                     <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                         Pick a product for each item. Close to decide later: the project stays out of batching, and shows on the Nesting page until you do.
                     </p>
-                    <form @submit.prevent="submitClarifications()" class="flex flex-col min-h-0 flex-1">
+                    <form id="clarify-form" @submit.prevent="submitClarifications()" class="flex flex-col min-h-0 flex-1">
                         <p v-if="formClarifications.errors.clarifications || flashedWarning" role="alert" class="text-sm text-red-600 mt-2">
                             {{ formClarifications.errors.clarifications || flashedWarning }}
                         </p>
@@ -1506,6 +1547,7 @@
                                                     type="radio"
                                                     :name="'clarification-'+index"
                                                     :value="option_index"
+                                                    :data-modal-autofocus="option_index === 0 && index === firstOpenClarificationIndex() ? '' : null"
                                                     required
                                                 >
                                                 <template v-for="(part,part_index) in optionLabelParts(item.options, option)" :key="part_index">
@@ -1527,16 +1569,6 @@
                                     </div>
                                 </fieldset>
                             </template>
-                        </div>
-
-                        <div class="flex justify-center items-center gap-4 p-4 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
-                            <button
-                                type="submit"
-                                class="bg-blue-500 rounded px-4 py-2 text-white"
-                                :disabled="(formProjectCreate.processing || formClarifications.processing || freezeView)"
-                            >
-                                {{(formProjectCreate.processing || formClarifications.processing || freezeView) ? 'Saving..' : 'Save clarifications'}}
-                            </button>
                         </div>
 
                     </form>
@@ -1601,5 +1633,30 @@
             @confirm="confirmDialogAccepted()"
             @cancel="confirmDialogCancelled()"
         />
+
+        <!--
+            The footer is replaced wholesale, so Close has to be restated. Save sits in it on the
+            clarify step - first, because the footer runs right to left - and submits the form above
+            through its id, being outside it.
+        -->
+        <template #footer>
+            <button
+                v-if="isClarify()"
+                type="submit"
+                form="clarify-form"
+                :disabled="(formProjectCreate.processing || formClarifications.processing || freezeView)"
+                class="inline-flex justify-center w-full px-4 py-2 text-base font-medium text-white bg-blue-500 border border-transparent rounded-md shadow-sm hover:bg-blue-600 disabled:opacity-50 sm:ml-3 sm:w-auto sm:text-sm"
+            >
+                {{(formProjectCreate.processing || formClarifications.processing || freezeView) ? 'Saving..' : 'Save clarifications'}}
+            </button>
+
+            <button
+                type="button"
+                class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-900 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:w-auto sm:text-sm"
+                @click="onClose()"
+            >
+                Close
+            </button>
+        </template>
     </Modal>
 </template>
