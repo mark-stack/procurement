@@ -1,7 +1,7 @@
 <script setup>
     //General Imports
     import { Head, useForm, usePage } from '@inertiajs/vue3';
-    import { computed, ref, watch } from "vue";
+    import { computed, reactive, ref, watch } from "vue";
 
     //Component Imports
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -586,6 +586,30 @@
             },
         });
     }
+    /*
+     * Finish the customer's upload: create the project they asked for, import the file as them and
+     * email them. The name can be changed first, for when theirs has been taken since.
+     */
+    const releaseNames = reactive({});
+    const releaseErrors = reactive({});
+
+    function releaseAttempt(attempt){
+        askToConfirm({
+            title: "Release this upload to the customer?",
+            message: `This creates "${releaseNames[attempt.id] || attempt.project_name}" in their account, imports ${attempt.file_name} into it as them, and emails them to say it is ready. Only do this once a template that reads the file has been saved.`,
+            confirmLabel: "Release",
+            tone: "ok",
+            onConfirmed: () => {
+                releaseErrors[attempt.id] = null;
+                formAttempt.transform((data) => ({...data, name: releaseNames[attempt.id] || null}))
+                    .post(route("admin.businesses.template.attempts.release",[props.business.id,attempt.id]),{
+                        preserveScroll: true,
+                        onError: (errors) => { releaseErrors[attempt.id] = errors.release ?? "Could not be released."; },
+                        onFinish: () => formAttempt.transform((data) => data),
+                    });
+            },
+        });
+    }
     //Records that somebody read a machine-written template. Changes nothing about importing
     function markReviewed(template){
         formReview.post(route("admin.businesses.templates.reviewed",[props.business.id,template.id]),{
@@ -807,6 +831,34 @@
                                     </button>
                                 </div>
                             </div>
+
+                                <div v-if="attempt.awaits_release" class="p-3 mt-3 border rounded border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40">
+                                    <p class="text-sm font-medium text-blue-900 dark:text-blue-100">
+                                        The customer is waiting on this upload
+                                    </p>
+                                    <p class="mt-1 text-xs text-blue-800 dark:text-blue-200">
+                                        They asked for the project "{{attempt.project_name}}"<template v-if="attempt.fabrication_date">, fabrication from {{attempt.fabrication_date}}</template>, and were told we would finish it and email them.
+                                        <template v-if="attempt.answered">A template now reads this file - it is ready to release.</template>
+                                        <template v-else>Save a template that reads this file, then release it.</template>
+                                    </p>
+                                    <div class="flex flex-wrap items-center mt-2 gap-x-3 gap-y-2">
+                                        <input
+                                            v-model="releaseNames[attempt.id]"
+                                            type="text"
+                                            :placeholder="attempt.project_name"
+                                            class="px-2 py-1 text-sm border rounded w-72 dark:bg-gray-800 dark:border-gray-600"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="releaseAttempt(attempt)"
+                                            :disabled="formAttempt.processing"
+                                            class="px-3 py-1.5 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-500 disabled:opacity-50"
+                                        >
+                                            Release to customer
+                                        </button>
+                                    </div>
+                                    <p v-if="releaseErrors[attempt.id]" class="mt-2 text-xs text-red-700 dark:text-red-400">{{releaseErrors[attempt.id]}}</p>
+                                </div>
                         </li>
                     </ul>
                 </section>

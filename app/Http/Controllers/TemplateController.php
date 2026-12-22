@@ -189,6 +189,15 @@ class TemplateController extends Controller
                  * be the most annoying possible bug here.
                  */
                 'has_sample' => $attempt->hasSample(),
+                /*
+                 * A customer is waiting on this upload becoming a project. What they asked for is
+                 * shown so the admin knows what releasing will create, and whether a template has
+                 * been recorded since that reads the file.
+                 */
+                'awaits_release' => $attempt->awaitsRelease(),
+                'answered' => $attempt->template_id !== null,
+                'project_name' => $attempt->project_details['name'] ?? null,
+                'fabrication_date' => $attempt->project_details['date_fabrication_begins'] ?? null,
             ])
             ->all();
     }

@@ -31,11 +31,39 @@ enum TemplateLearningEnums: string
     case THROTTLED = 'THROTTLED';
 
     /**
-     * What the customer is told. Deliberately the same sentence for all three: the difference
-     * between them is ours to act on, and none of it is anything they can do something about.
+     * What the customer is told.
+     *
+     * The same sentence for the two failures that are ours to fix, and its own for the throttle:
+     * telling someone their file was unreadable when it was never read would send them off to fix a
+     * spreadsheet that is fine, whereas "too many in an hour" is something they can understand.
+     *
+     * Every one of them promises the same thing, and it is kept: the file and the details typed with
+     * it are held, and an admin finishes the import and emails the customer - see
+     * TemplateAttemptReleaser.
+     *
+     * @param  list<string>  $names  The files this is about, so the customer is not left to guess which
      */
-    public function customerMessage(): string
+    public function customerMessage(array $names = []): string
     {
-        return 'We could not read this spreadsheet format automatically. Our team has been sent it and will have it importing shortly - there is no need to email it to anyone.';
+        $many = count($names) > 1;
+        $it = $many ? 'them' : 'it';
+
+        if ($this === self::THROTTLED) {
+            $what = match (true) {
+                $names === [] => 'This spreadsheet has',
+                $many => implode(', ', $names).' have',
+                default => $names[0].' has',
+            };
+
+            return "You have uploaded a lot of new spreadsheet formats in the last hour, so we have paused reading them automatically. {$what} been passed to our team instead, who will finish the import for you and email you when it is done. There is no need to upload {$it} again.";
+        }
+
+        $lead = match (true) {
+            $names === [] => 'We could not read this spreadsheet format automatically.',
+            $many => 'We could not read these spreadsheets automatically: '.implode(', ', $names).'.',
+            default => "We could not read {$names[0]} automatically.",
+        };
+
+        return "{$lead} Our team has been sent {$it} and will finish the import for you and email you when it is done - there is no need to email {$it} to anyone.";
     }
 }

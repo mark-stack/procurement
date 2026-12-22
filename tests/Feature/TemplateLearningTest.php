@@ -276,7 +276,7 @@ it('tells the customer we have the file rather than asking them to send it', fun
     $user = customerWithNoTemplates();
 
     uploadToNewProject($user, learningUpload())
-        ->assertSessionHas('warning', TemplateLearningEnums::REFUSED->customerMessage());
+        ->assertSessionHas('warning', TemplateLearningEnums::REFUSED->customerMessage(['tekla_assembly_list.xlsx']));
 
     //The empty shell goes, so the customer can retry under the same name
     expect(Project::count())->toBe(0);
@@ -436,11 +436,11 @@ it('would be a disaster if being refused for retrying extended the lockout each 
         ->toBe(TemplateLearningEnums::UNREADABLE);
 });
 
-it('does not keep a copy of the spreadsheet for an attempt it never read', function () {
+it('keeps a copy of the spreadsheet even for an attempt it never read', function () {
     /*
-     * A throttled attempt read nothing, so there is nothing to reproduce - and the shape that produces
-     * them is a customer retrying one file, which would otherwise store the same spreadsheet five
-     * more times.
+     * It used to keep nothing: a throttled attempt read nothing, so there was nothing to reproduce.
+     * That file is now the customer's upload, held until an admin releases it, and without it the
+     * promise that it will be finished for them has nothing to run on.
      */
     seedMasterMaterials();
     config(['templates.learning.hourly_limit' => 1, 'anthropic.key' => null]);
@@ -456,7 +456,7 @@ it('does not keep a copy of the spreadsheet for an attempt it never read', funct
 
     expect($attempts[0]->hasSample())->toBeTrue()
         ->and($attempts[1]->outcome)->toBe(TemplateLearningEnums::THROTTLED)
-        ->and($attempts[1]->sample_path)->toBeNull();
+        ->and($attempts[1]->hasSample())->toBeTrue();
 });
 
 it('asks nothing at all when learning is switched off', function () {
@@ -512,11 +512,16 @@ it('closes the attempts a template answers when an admin records one by hand', f
 
     $resolved = app(App\Services\TemplateLearningService::class)->resolveSettled($business, $template, $admin);
 
+    /*
+     * Answered, not closed: each of these is a customer who was told the upload would be finished for
+     * them, and closing an attempt deletes the file that finishing it needs. They are released from
+     * the admin screen instead - see the release tests below.
+     */
     expect($resolved)->toBe(2)
-        ->and(TemplateLearningAttempt::query()->unresolved()->count())->toBe(1)
-        //The sample goes with the attempt: it was kept to reproduce a failure that is now fixed
-        ->and(TemplateLearningAttempt::query()->whereNotNull('resolved_at')->get()
-            ->every(fn (TemplateLearningAttempt $attempt) => $attempt->sample_path === null))->toBeTrue();
+        ->and(TemplateLearningAttempt::query()->unresolved()->count())->toBe(3)
+        ->and(TemplateLearningAttempt::query()->whereNotNull('template_id')->count())->toBe(2)
+        ->and(TemplateLearningAttempt::query()->whereNotNull('template_id')->get()
+            ->every(fn (TemplateLearningAttempt $attempt) => $attempt->hasSample()))->toBeTrue();
 });
 
 it('would be a disaster if one customer could download another customer\'s spreadsheet', function () {
@@ -731,4 +736,137 @@ it('keeps the template review queue away from customers', function () {
     $user = createUser(2, createBusiness('somefab'), false, true);
 
     $this->actingAs($user)->get(route('admin.template-reviews.index'))->assertRedirect('/');
+});
+
+it('names the files it could not read, and says them together', function () {
+    $one = TemplateLearningEnums::REFUSED->customerMessage(['a.xlsx']);
+    $two = TemplateLearningEnums::THROTTLED->customerMessage(['a.xlsx', 'b.xlsx']);
+
+    expect($one)->toContain('a.xlsx')->toContain('sent it')->not->toContain('these')
+        ->and($two)->toContain('a.xlsx, b.xlsx')->toContain('have been passed to our team')->toContain('upload them again');
+});
+
+it('allows fifteen attempts an hour unless told otherwise', function () {
+    expect(config('templates.learning.hourly_limit'))->toBe(15);
+});
+
+it('tells a customer who hit the ceiling that it was the ceiling, not their file', function () {
+    seedMasterMaterials();
+    config(['templates.learning.hourly_limit' => 1, 'anthropic.key' => null]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+
+    uploadToNewProject($user, learningUpload(), 'One');
+
+    uploadToNewProject($user, learningUpload(), 'Two')
+        ->assertSessionHas('warning', fn ($message) => str_contains($message, 'last hour')
+            && str_contains($message, 'tekla_assembly_list.xlsx')
+            && str_contains($message, 'email you')
+            && ! str_contains($message, 'could not read'));
+});
+
+it('keeps what the customer typed and the file, so the upload can be finished for them', function () {
+    seedMasterMaterials();
+    config(['anthropic.key' => null, 'templates.learning.hourly_limit' => 1]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+
+    uploadToNewProject($user, learningUpload(), 'Warehouse 4');
+    //Throttled, which used to keep nothing at all
+    uploadToNewProject($user, learningUpload(), 'Warehouse 5');
+
+    $throttled = TemplateLearningAttempt::query()->where('outcome', TemplateLearningEnums::THROTTLED)->sole();
+
+    expect($throttled->hasSample())->toBeTrue()
+        ->and($throttled->project_details['name'])->toBe('Warehouse 5')
+        ->and($throttled->awaitsRelease())->toBeTrue();
+});
+
+function recordAssemblyListTemplate(App\Models\Business $business): Template
+{
+    return $business->templates()->create([
+        ...collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List'),
+    ]);
+}
+
+it('finishes a failed upload for the customer once a template reads it, and emails them', function () {
+    seedMasterMaterials();
+    config(['anthropic.key' => null]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+    $admin = createUser(1, createBusiness('platform'), true, true);
+
+    uploadToNewProject($user, learningUpload(), 'Warehouse 4');
+    expect(Project::count())->toBe(0);
+
+    $attempt = TemplateLearningAttempt::query()->sole();
+
+    //Before there is a template: refused, and nothing is made
+    $this->actingAs($admin)
+        ->post(route('admin.businesses.template.attempts.release', [$user->business->id, $attempt->id]))
+        ->assertSessionHasErrors('release');
+    expect(Project::count())->toBe(0);
+
+    $template = recordAssemblyListTemplate($user->business);
+    app(App\Services\TemplateLearningService::class)->resolveSettled($user->business, $template, $admin);
+
+    //Answered by the template, but not closed: the customer is still waiting, and closing deletes the file
+    $attempt->refresh();
+    expect($attempt->resolved_at)->toBeNull()
+        ->and($attempt->template_id)->toBe($template->id)
+        ->and($attempt->hasSample())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->post(route('admin.businesses.template.attempts.release', [$user->business->id, $attempt->id]))
+        ->assertSessionHasNoErrors();
+
+    $project = Project::query()->sole();
+
+    expect($project->name)->toBe('Warehouse 4')
+        ->and($project->user_id)->toBe($user->id)
+        ->and($project->rawMaterialQuotes()->count())->toBeGreaterThan(0)
+        ->and($attempt->fresh()->resolved_at)->not->toBeNull()
+        ->and($attempt->fresh()->released_project_id)->toBe($project->id)
+        ->and($attempt->fresh()->sample_path)->toBeNull();
+
+    Notification::assertSentTo($user, App\Notifications\UploadReleasedEmail::class);
+
+    //And only once
+    $this->actingAs($admin)
+        ->post(route('admin.businesses.template.attempts.release', [$user->business->id, $attempt->id]))
+        ->assertSessionHasErrors('release');
+    expect(Project::count())->toBe(1);
+});
+
+it('refuses to release under a name the customer has since taken, and lets the admin rename it', function () {
+    seedMasterMaterials();
+    config(['anthropic.key' => null]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+    $admin = createUser(1, createBusiness('platform'), true, true);
+
+    uploadToNewProject($user, learningUpload(), 'Warehouse 4');
+    $attempt = TemplateLearningAttempt::query()->sole();
+
+    recordAssemblyListTemplate($user->business);
+
+    Project::create([
+        'user_id' => $user->id,
+        'name' => 'Warehouse 4',
+        'date_fabrication_begins' => now()->addMonth()->toDateString(),
+        'tentative' => false,
+    ]);
+
+    $url = route('admin.businesses.template.attempts.release', [$user->business->id, $attempt->id]);
+
+    $this->actingAs($admin)->post($url)->assertSessionHasErrors('release');
+    expect(Project::count())->toBe(1);
+
+    $this->actingAs($admin)->post($url, ['name' => 'Warehouse 4 (steel)'])->assertSessionHasNoErrors();
+
+    expect(Project::query()->pluck('name')->all())->toContain('Warehouse 4 (steel)');
 });
