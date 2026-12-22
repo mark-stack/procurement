@@ -1,7 +1,7 @@
 <script setup>
     //General Imports
-    import {Link, Head, usePage} from '@inertiajs/vue3';
-    import {computed} from 'vue';
+    import {Link, Head, usePage, router} from '@inertiajs/vue3';
+    import {computed, reactive} from 'vue';
     import moment from 'moment';
 
     //Component Imports
@@ -10,7 +10,26 @@
     //Props
     const props = defineProps({
         users: Object,
+        plans: {type: Array, default: () => []},
     });
+
+    //Mark paid: one small draft per business, opened from the row
+    const paidDrafts = reactive({});
+    const openPaid = (business) => {
+        paidDrafts[business.id] = {plan: props.plans[0]?.key ?? '', until: ''};
+    };
+    const savePaid = (business) => {
+        router.post(route('admin.businesses.paid.store', business.id), {
+            plan: paidDrafts[business.id].plan,
+            until: paidDrafts[business.id].until || null,
+        }, {preserveScroll: true, onSuccess: () => delete paidDrafts[business.id]});
+    };
+    const cancelPaid = (business) => {
+        if (!window.confirm(`Cancel paid status for ${business.domain}? Everyone in the business loses access once their trial, if any, is over.`)) {
+            return;
+        }
+        router.delete(route('admin.businesses.paid.destroy', business.id), {preserveScroll: true});
+    };
 
     //Shared data
     //The layout renders flash.success but not flash.warning, and both admin refusals that
@@ -222,6 +241,50 @@
                                                 >
                                                     Send login link
                                                 </Link>
+                                            </div>
+
+                                            <!--
+                                                Paid: the manual grant, per business. The same figure on
+                                                every user in it, because access belongs to the business.
+                                            -->
+                                            <div class="mt-1 text-xs">
+                                                <template v-if="user.business.manual_active">
+                                                    <span class="font-semibold text-green-700 dark:text-green-400">
+                                                        Paid ({{ user.business.manual_plan }}<template v-if="user.business.manual_access_until">, until {{ moment(user.business.manual_access_until).format('D MMM YYYY') }}</template>)
+                                                    </span>
+                                                    <button type="button" class="ml-2 underline text-red-600" @click="cancelPaid(user.business)">
+                                                        Cancel
+                                                    </button>
+                                                </template>
+                                                <span v-else-if="user.business.manual_plan" class="text-gray-500">Paid grant expired</span>
+
+                                                <form
+                                                    v-if="paidDrafts[user.business.id]"
+                                                    class="flex flex-wrap items-center gap-2 mt-1"
+                                                    @submit.prevent="savePaid(user.business)"
+                                                >
+                                                    <select v-model="paidDrafts[user.business.id].plan" class="text-xs py-0.5" aria-label="Plan">
+                                                        <option v-for="plan in plans" :key="plan.key" :value="plan.key">{{ plan.name }}</option>
+                                                    </select>
+                                                    <input
+                                                        v-model="paidDrafts[user.business.id].until"
+                                                        type="date"
+                                                        class="text-xs py-0.5"
+                                                        aria-label="Paid until (blank for no end date)"
+                                                        title="Paid until. Blank means no end date."
+                                                    >
+                                                    <button type="submit" class="underline text-blue-500">Save</button>
+                                                    <button type="button" class="underline text-gray-500" @click="delete paidDrafts[user.business.id]">Close</button>
+                                                </form>
+                                                <button
+                                                    v-else
+                                                    type="button"
+                                                    class="underline text-blue-500"
+                                                    :class="{'ml-2': user.business.manual_active}"
+                                                    @click="openPaid(user.business)"
+                                                >
+                                                    {{ user.business.manual_active ? 'Change' : 'Mark paid' }}
+                                                </button>
                                             </div>
                                         </template>
                                         <span v-else>&mdash;</span>

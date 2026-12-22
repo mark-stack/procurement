@@ -44,6 +44,11 @@ class UserResource extends JsonResource
             'business' => $business ? [
                 'id' => $business->id,
                 'domain' => $business->domain,
+                //The manual grant only - what an admin can set and cancel here. Card subscriptions live at the provider.
+                'manual_plan' => $business->manual_plan,
+                'manual_access_until' => $business->manual_access_until,
+                'manual_active' => $business->manual_plan !== null
+                    && ($business->manual_access_until === null || $business->manual_access_until->isFuture()),
             ] : null,
             /*
              * How many templates are matched against uploads and how many exist at all - see the

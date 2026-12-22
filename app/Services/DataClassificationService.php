@@ -671,82 +671,101 @@ class DataClassificationService
             'supplierGroup' => null,
         ];
 
-        $productConfig = $this->findProductConfigFromText($text);
+        $spec = $this->readSpecFromText($text, $declared);
 
-        if ($productConfig) {
-            /*
-             * MATERIAL
-             *
-             * The GRADE column is asked third, because a grade designation states a material.
-             * "6060" is an aluminium extrusion alloy and "SS316" is stainless, and a report that
-             * prints either of them in its Grade column has said what the thing is made of whether
-             * or not it also has a Material column - and most CAD exports have no material column
-             * at all. matchMaterial() already reads a grade out of a DESCRIPTION this way, which is
-             * how "SS316 M16 x 150" has always come back stainless; this is the same statement
-             * made in a column instead.
-             *
-             * It is asked after the material column rather than before it so that a report
-             * carrying both is still answered by the one that is actually about material.
-             */
-            $materialEnum = $this->matchMaterial($text)
-                ?? $this->matchMaterial($declared['material'] ?? null)
-                ?? $this->matchMaterial($declared['grade'] ?? null)
-                ?? $productConfig['defaultMaterial'];
-
-            //GRADE
-            $gradesEnums = $this->matchGrades($text)
-                ?? $this->matchGrades($declared['grade'] ?? null);
-
-            //SURFACE - from the description only; see the note on $declared
-            $surfaceEnum = $this->matchSurface($text);
-
-            //NOMINAL UNITS
-            $measurementUnitEnum = MeasurementUnitEnums::MILLIMETERS; //$this->findMeasurementUnit($productConfig);
-
-            //LENGTH
-            $uncertainLengthFloat = $this->findNumberByRegex($productConfig, $text, 'nominalLengthRegex');
-
-            //WIDTH
-            $uncertainWidthFloat = $this->findNumberByRegex($productConfig, $text, 'nominalWidthRegex');
-
-            //HEIGHT
-            $uncertainHeightFloat = $this->findNumberByRegex($productConfig, $text, 'nominalHeightRegex');
-
-            //WALL
-            $wall = $this->findNumberByRegex($productConfig, $text, 'wallRegex');
-
-            //Weight
-            $kg_per_m = $this->findNumberByRegex($productConfig, $text, 'weightRegex');
-
-//            dd([
-//                "text" => $text,
-//                "surface" => $surfaceEnum,
-//                "grade" => $gradesEnums,
-//                "uncertainLengthFloat" => $uncertainLengthFloat,
-//                "uncertainWidthFloat" => $uncertainWidthFloat,
-//                "uncertainHeightFloat" => $uncertainHeightFloat,
-//                "wall" => $wall,
-//                "kg_per_m" => $kg_per_m,
-//                "gradesEnums" => $gradesEnums,
-//                "productConfig" => $productConfig,
-//            ]);
-
+        if ($spec !== null) {
             $generalProductMatches = $this->findGeneralProductMatches(
                 $user,
-                $productConfig['productCategory'],
-                $materialEnum,
-                $gradesEnums,
-                $surfaceEnum,
-                $measurementUnitEnum,
-                $uncertainLengthFloat,
-                $uncertainWidthFloat,
-                $uncertainHeightFloat,
-                $wall,
-                $kg_per_m,
+                $spec['config']['productCategory'],
+                $spec['material'],
+                $spec['grades'],
+                $spec['surface'],
+                $spec['unit'],
+                $spec['length'],
+                $spec['width'],
+                $spec['height'],
+                $spec['wall'],
+                $spec['kg_per_m'],
             );
         }
 
         return $generalProductMatches;
+    }
+
+    /**
+     * What a description (and the row's own material, grade and surface columns) says a product is,
+     * before any catalogue is asked.
+     *
+     * The one place the reading is done: matching asks it, and so does the proposer that stocks a
+     * size the catalogue lacks, so what is proposed is exactly what was looked for.
+     *
+     * @param  array<string, mixed>  $declared
+     * @return array{config: array<string, mixed>, material: ?object, grades: ?array<int, object>, surface: ?object, unit: object, length: ?float, width: ?float, height: ?float, wall: ?float, kg_per_m: ?float}|null
+     */
+    public function readSpecFromText(?string $text, array $declared = []): ?array
+    {
+        $productConfig = $this->findProductConfigFromText($text);
+
+        if (! $productConfig) {
+            return null;
+        }
+
+        /*
+         * MATERIAL
+         *
+         * The GRADE column is asked third, because a grade designation states a material.
+         * "6060" is an aluminium extrusion alloy and "SS316" is stainless, and a report that
+         * prints either of them in its Grade column has said what the thing is made of whether
+         * or not it also has a Material column - and most CAD exports have no material column
+         * at all. matchMaterial() already reads a grade out of a DESCRIPTION this way, which is
+         * how "SS316 M16 x 150" has always come back stainless; this is the same statement
+         * made in a column instead.
+         *
+         * It is asked after the material column rather than before it so that a report
+         * carrying both is still answered by the one that is actually about material.
+         */
+        $materialEnum = $this->matchMaterial($text)
+            ?? $this->matchMaterial($declared['material'] ?? null)
+            ?? $this->matchMaterial($declared['grade'] ?? null)
+            ?? $productConfig['defaultMaterial'];
+
+        //GRADE
+        $gradesEnums = $this->matchGrades($text)
+            ?? $this->matchGrades($declared['grade'] ?? null);
+
+        //SURFACE - from the description only; see the note on $declared
+        $surfaceEnum = $this->matchSurface($text);
+
+        //NOMINAL UNITS
+        $measurementUnitEnum = MeasurementUnitEnums::MILLIMETERS; //$this->findMeasurementUnit($productConfig);
+
+        //LENGTH
+        $uncertainLengthFloat = $this->findNumberByRegex($productConfig, $text, 'nominalLengthRegex');
+
+        //WIDTH
+        $uncertainWidthFloat = $this->findNumberByRegex($productConfig, $text, 'nominalWidthRegex');
+
+        //HEIGHT
+        $uncertainHeightFloat = $this->findNumberByRegex($productConfig, $text, 'nominalHeightRegex');
+
+        //WALL
+        $wall = $this->findNumberByRegex($productConfig, $text, 'wallRegex');
+
+        //Weight
+        $kg_per_m = $this->findNumberByRegex($productConfig, $text, 'weightRegex');
+
+        return [
+            'config' => $productConfig,
+            'material' => $materialEnum,
+            'grades' => $gradesEnums,
+            'surface' => $surfaceEnum,
+            'unit' => $measurementUnitEnum,
+            'length' => $uncertainLengthFloat,
+            'width' => $uncertainWidthFloat,
+            'height' => $uncertainHeightFloat,
+            'wall' => $wall,
+            'kg_per_m' => $kg_per_m,
+        ];
     }
 
     public function findProductConfigFromText(?string $text): ?array
