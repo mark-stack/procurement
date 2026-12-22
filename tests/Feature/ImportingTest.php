@@ -777,3 +777,48 @@ it('rounds a length with decimal places to the nearest whole millimetre', functi
         ->and($csvService->normalisedLength($algo, 895.56))->toBe(896.0)
         ->and($csvService->normalisedLength($algo, 0.8675, 'm'))->toBe(868.0);
 });
+
+it('resolves a tube clarification even though the lookup never flags precise_width', function () {
+    /*
+     * findGeneralProductMatches reports allFields false for every CHS lookup, and the endpoint used to
+     * refuse anything but allFields - so a customer who picked GR250 GALV for "CHS88.9x3.2" got a save
+     * that did nothing and a row still waiting.
+     */
+    seedMasterMaterials();
+
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+
+    $products = Product::query()->where('product_category', ProductEnums::CHS->value)
+        ->where('nominal_width', '80')->where('wall', 3.2)->get()
+        ->unique(fn ($p) => $p->grade.$p->surface)->take(2)->values();
+    expect($products)->toHaveCount(2);
+    $first = $products->first();
+
+    $spec = fn ($p) => [
+        'product_category' => $p->product_category, 'material' => $p->material, 'grade' => $p->grade,
+        'surface' => $p->surface, 'nominal_units' => $p->nominal_units,
+        'nominal_width' => $p->nominal_width, 'precise_width' => $p->precise_width, 'wall' => (float) $p->wall,
+    ];
+
+    $row = RawMaterialQuote::create([
+        'csv_index' => 1, 'description' => 'CHS88.9x3.2', 'product_category' => ProductEnums::CHS->value,
+        'material' => $first->material, 'grade' => $first->grade, 'surface' => $first->surface,
+        'nominal_units' => MeasurementUnitEnums::MILLIMETERS->value, 'length_required' => 2700, 'sub_qty' => 5,
+        'project_id' => $project->id,
+        'general_product_matches' => serialize([
+            'supplierGroup' => 'STEEL_MERCHANT', 'allFields' => false, 'allFieldsIndividual' => [],
+            'results' => $products->map($spec)->all(),
+        ]),
+        'assembly_mark' => '',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('raw.material.quote.clarifications'), ['deletedIds' => [], '0' => ['selected' => 0, 'data' => ['id' => $row->id]]])
+        ->assertRedirect()
+        ->assertSessionMissing('warning');
+
+    expect(Piece::where('raw_material_quote_id', $row->id)->count())->toBe(1)
+        ->and(count(unserialize($row->fresh()->general_product_matches)['results']))->toBe(1);
+});

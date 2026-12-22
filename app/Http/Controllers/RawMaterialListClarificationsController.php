@@ -172,7 +172,13 @@ class RawMaterialListClarificationsController extends Controller
 
                 $algo = $nestingFormatter->getNestingLabelsFromProductCategory($rawMaterialQuote->product_category)[0] ?? null;
 
-                if (count($generalProductMatches['results']) !== 1 || ! $generalProductMatches['allFields'] || ! $algo) {
+                /*
+                 * One stocked product is the answer. Not also "allFields": that flag is false for
+                 * every CHS lookup, whose mandatory precise_width is matched through the nominal one
+                 * and never flagged, so requiring it refused every tube - and, unreported until the
+                 * warning below existed, left the row waiting for ever. Nothing else reads it.
+                 */
+                if (count($generalProductMatches['results']) !== 1 || ! $algo) {
                     Log::warning('Clarification did not resolve to a single product', [
                         'raw_material_quote_id' => $rawMaterialQuote->id,
                         'matches' => count($generalProductMatches['results']),
