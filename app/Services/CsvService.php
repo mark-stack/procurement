@@ -618,6 +618,7 @@ class CsvService
 
     /**
      * @param  array<int, string>|null  $skipped  Filled with the descriptions of rows the skip rule dropped, by row index
+     * @param-out array<int, string> $skipped
      */
     public function getTableData(array $csvArray, int $firstDataRowIndex, int $firstHeadingColumnAbsoluteIndex, array $tableOption, ?array &$skipped = null): array
     {
@@ -689,7 +690,7 @@ class CsvService
                 $hasDescription = $description !== null && trim((string) $description) !== '';
 
                 if ($shouldSkip && $hasDescription) {
-                    $skipped[$index] = trim((string) $description);
+                    $skipped[(int) $index] = trim((string) $description);
                 }
 
                 if (! $shouldSkip && $hasDescription) {
