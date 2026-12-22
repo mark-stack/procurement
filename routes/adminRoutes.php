@@ -27,7 +27,6 @@ use App\Http\Controllers\AdminTemplateTestController;
 use App\Http\Controllers\AdminUserIndexController;
 use App\Http\Controllers\MeasuresController;
 use App\Http\Controllers\ProofController;
-use App\Http\Controllers\ResendWelcomeEmailController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\TwoDimensionalNestingController;
 use App\Http\Middleware\AdminMiddleware;
@@ -152,8 +151,7 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
      * each row. The users list links here with ?channel=mail&user={id} - "what have we emailed this
      * person" - and the page's own pills widen it back out.
      *
-     * Read-only, and there is deliberately no resend here. The one thing worth sending by hand is the
-     * welcome and login link, which has its own button on the users list and its own confirmation.
+     * Read-only, and there is deliberately no resend here.
      */
     Route::get('notifications', AdminNotificationIndexController::class)->name('notifications.index');
 
@@ -167,16 +165,14 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     Route::post('businesses/{business}/paid', AdminBusinessPaidStoreController::class)->name('businesses.paid.store');
     Route::delete('businesses/{business}/paid', AdminBusinessPaidDestroyController::class)->name('businesses.paid.destroy');
 
-    Route::post('resend-welcome/{user}', ResendWelcomeEmailController::class)->name('resend.welcome');
-
     /*
      * Activate and deactivate stood here. Activating wrote admin_setup_complete, started the trial and
      * welcomed every user in the business by email; deactivating put them all back on onboarding.
      *
      * Both are gone with the column. A business can import from its first upload - see
      * TemplateLearningService - so there is nothing for an admin to switch on, and the trial now runs
-     * from registration because that is when the product starts working. What is left of the pair is
-     * resend-welcome above, which is a way to get one customer into their account.
+     * from registration because that is when the product starts working. The resend-welcome button
+     * that outlived them has gone too.
      */
 
     //Nesting algorithm

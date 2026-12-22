@@ -6,6 +6,8 @@
 
     //Component Imports
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+    import ConfirmModal from '@/Components/Modals/ConfirmModal.vue';
+    import useConfirm from '@/Shared/useConfirm.js';
 
     //Props
     const props = defineProps({
@@ -24,11 +26,16 @@
             until: paidDrafts[business.id].until || null,
         }, {preserveScroll: true, onSuccess: () => delete paidDrafts[business.id]});
     };
+    const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
     const cancelPaid = (business) => {
-        if (!window.confirm(`Cancel paid status for ${business.domain}? Everyone in the business loses access once their trial, if any, is over.`)) {
-            return;
-        }
-        router.delete(route('admin.businesses.paid.destroy', business.id), {preserveScroll: true});
+        askToConfirm({
+            title: 'Cancel paid status?',
+            message: `Cancel paid status for ${business.domain}? Everyone in the business loses access once their trial, if any, is over.`,
+            confirmLabel: 'Cancel paid',
+            cancelLabel: 'Keep paid',
+            tone: 'danger',
+            onConfirmed: () => router.delete(route('admin.businesses.paid.destroy', business.id), {preserveScroll: true}),
+        });
     };
 
     //Shared data
@@ -49,31 +56,19 @@
     //...
 
     //Methods
-    /*
-     * Both of these are Link's onBefore, which cancels the visit when it returns false. They were
-     * @click handlers calling event.preventDefault(), which cannot work: Link's own click handler
-     * is registered first - its render spreads attrs and then overwrites onClick with its own, and
-     * Vue's attribute fallthrough re-merges ours after it - so router.visit() had already fired by
-     * the time the dialog opened, and shouldIntercept had already read defaultPrevented as false.
-     * Cancel activated the business and emailed everyone in it anyway.
-     */
-
     //The name column is the easiest thing here to mis-click, and a mis-click swaps the
-    //account the session is signed in as
-    const confirmImpersonate = () =>
-        window.confirm('Sign in as this user? You will see the site exactly as they do until you stop impersonating.');
-
-    /*
-     * Activate and Deactivate stood here, with their own confirmations - activating emailed every user
-     * in the business that their setup was complete, which could not be taken back, and deactivating
-     * put all of them back on onboarding.
-     *
-     * Both are gone. A business can import from its first upload, so there is nothing to switch on and
-     * nothing an admin is holding up. What is left is the one email that is still worth sending by
-     * hand: a login link for somebody who cannot get in.
-     */
-    const confirmResend = (user) =>
-        window.confirm(`Email a fresh welcome and login link to ${user.email}? It signs them in and confirms their address.`);
+    //account the session is signed in as. Link's onBefore cancels the visit when it returns false,
+    //so it always cancels here and the modal's confirmation makes the POST itself.
+    const confirmImpersonate = (user) => {
+        askToConfirm({
+            title: `Sign in as ${user.name}?`,
+            message: 'You will see the site exactly as they do until you stop impersonating.',
+            confirmLabel: 'Sign in',
+            tone: 'primary',
+            onConfirmed: () => router.post(route('admin.impersonate', user.id)),
+        });
+        return false;
+    };
 </script>
 
 <template>
@@ -126,7 +121,7 @@
                                         type="button"
                                         class="font-medium text-blue-600 hover:underline"
                                         title="Sign in as this user"
-                                        :on-before="confirmImpersonate"
+                                        :on-before="() => confirmImpersonate(user)"
                                     >
                                         {{user.name}}
                                     </Link>
@@ -284,16 +279,6 @@
                                             >
                                                 Cancel paid
                                             </button>
-                                            <Link
-                                                :href="route('admin.resend.welcome',user.id)"
-                                                method="post"
-                                                as="button"
-                                                type="button"
-                                                class="text-blue-600 hover:underline"
-                                                :on-before="() => confirmResend(user)"
-                                            >
-                                                Send login link
-                                            </Link>
                                         </div>
                                     </template>
                                     <span v-else class="text-gray-400">&mdash;</span>
@@ -328,4 +313,15 @@
             </section>
         </div>
     </AuthenticatedLayout>
+
+    <ConfirmModal
+        v-if="confirmDialog"
+        :title="confirmDialog.title"
+        :message="confirmDialog.message"
+        :confirm-label="confirmDialog.confirmLabel"
+        :cancel-label="confirmDialog.cancelLabel"
+        :tone="confirmDialog.tone"
+        @confirm="confirmDialogAccepted"
+        @cancel="confirmDialogCancelled"
+    />
 </template>

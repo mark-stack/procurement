@@ -1213,6 +1213,47 @@ it('refuses the open batch that press when the work waiting is a colleague\'s', 
         );
 });
 
+it('sweeps a colleague\'s waiting job into the batch I press, and leaves both jobs on it', function () {
+    /*
+     * The end-to-end half of the colleague tests above, which build their mixed batches by hand. Here
+     * the press itself is run: two staff in one business each have a job waiting, one of them presses
+     * "Start quoting", and one batch comes out carrying both - under the presser's name, with the
+     * colleague's job still the colleague's.
+     */
+    test()->actingAs(createUser(1, createBusiness('admin'), true, true));
+    seedMasterMaterials();
+
+    $business = createBusiness('fabricator');
+    $user = createUser(1, $business, false, true);
+    $colleague = createUser(2, $business, false, true);
+
+    $mine = nestingPageProject($user);
+    $theirs = nestingPageProject($colleague);
+
+    $this->actingAs($user);
+    $this->post(route('quotes.store'))->assertRedirect();
+
+    expect(Batch::count())->toBe(1);
+    $batch = Batch::first();
+
+    expect($batch->user_id)->toBe($user->id)
+        ->and(Piece::query()->where('project_id', $mine->id)->whereNull('batch_id')->count())->toBe(0)
+        ->and(Piece::query()->where('project_id', $theirs->id)->whereNull('batch_id')->count())->toBe(0)
+        ->and(Piece::query()->where('batch_id', $batch->id)->distinct()->pluck('project_id')->sort()->values()->all())
+        ->toBe(collect([$mine->id, $theirs->id])->sort()->values()->all())
+        ->and($theirs->fresh()->user_id)->toBe($colleague->id);
+
+    //Both of them see it as theirs, because both have a job on it
+    foreach ([$user, $colleague] as $who) {
+        $this->actingAs($who);
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('batches', fn ($batches) => collect($batches)
+                    ->contains(fn ($row) => $row['id'] === $batch->id && $row['mine'] === true)));
+    }
+});
+
 it('offers a batch being quoted the way back, per batch', function () {
     /*
      * The second of the two presses: "Re-nest", which unpicks the batch and sends its projects back to
