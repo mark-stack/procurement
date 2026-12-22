@@ -6,6 +6,7 @@ use App\Http\Requests\StoreProjectRequest;
 use App\Models\MaterialListFile;
 use App\Models\Project;
 use App\PrerequisiteConditions\PrerequisiteConditions;
+use App\Jobs\SuggestReadingsForUnclassifiedLines;
 use App\Services\CsvService;
 use App\Services\TemplateLearningService;
 use App\Services\TemplateService;
@@ -76,8 +77,17 @@ class ProductController extends Controller
          */
         $read = (new TemplateService)->readFiles([$file], $project->user);
 
+        if ($read['tooLarge'] !== []) {
+            return back()->with('warning', 'That file is too large to import: '.implode(', ', $read['tooLarge']).'. Split it into smaller lists and upload them separately.');
+        }
+
         if ($read['unreadable'] !== []) {
             return back()->with('warning', 'That file could not be read as a spreadsheet. If it opens for you, saving it again as .xlsx and uploading that usually fixes it.');
+        }
+
+        //The same bytes again would ask for the same steel twice, and every row of it would be valid
+        if (MaterialListFile::alreadyUploadedTo($project, $file)) {
+            return back()->with('warning', $file->getClientOriginalName().' has already been uploaded to this project, so it was not imported again.');
         }
 
         $detected = $read['tables'][0] ?? [];
@@ -92,7 +102,7 @@ class ProductController extends Controller
 
         if ($learning?->learned()) {
             //Read again: a template that now exists is a template detection will find
-            $detected = (new TemplateService)->readFiles([$file], $project->user)['tables'][0] ?? [];
+            $detected = (new CsvService)->detectTables($read['sheets'][0], $project->user);
         }
 
         /*
@@ -145,6 +155,9 @@ class ProductController extends Controller
                 return back()->with('warning', $this->supportMessage());
             }
         }
+
+        //After the response has gone: the upload does not wait on a suggestion
+        SuggestReadingsForUnclassifiedLines::dispatchAfterResponse($project->id);
 
         return back()
             ->with('project', $project)

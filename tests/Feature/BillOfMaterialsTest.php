@@ -306,6 +306,8 @@ it('would be a disaster if unimported items were lost, or kept after they were i
         'couldNotBeRead' => ['100x100x10EA'],
         'unclassified' => [],
         'possiblyMissed' => [],
+        'noDescription' => [],
+        'suggested' => [],
     ]);
 
     //The user fixes one of them and re-uploads
@@ -320,6 +322,8 @@ it('would be a disaster if unimported items were lost, or kept after they were i
         'couldNotBeRead' => ['100x100x10EA'],
         'unclassified' => [],
         'possiblyMissed' => [],
+        'noDescription' => [],
+        'suggested' => [],
     ]);
 });
 

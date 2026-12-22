@@ -61,7 +61,7 @@ class FakeAnthropic extends AnthropicService
         return $fake;
     }
 
-    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input): array
+    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input, ?int $timeout = null): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('ANTHROPIC_API_KEY is not set, so nothing was asked of Anthropic.');

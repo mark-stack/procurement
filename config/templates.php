@@ -18,11 +18,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Reading an upload
+    |--------------------------------------------------------------------------
+    */
+
+    'import' => [
+
+        /*
+         * The most rows one material list may have, below its last non-blank row. A bill of
+         * materials is hundreds of lines; this is a ceiling for the file that is not one, so it
+         * is refused with a number rather than run out of memory halfway through. 0 turns it off.
+         */
+        'max_rows' => (int) env('IMPORT_MAX_ROWS', 5000),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Learning a template from an upload that matches nothing
     |--------------------------------------------------------------------------
     */
 
     'learning' => [
+
+        /*
+         * Files in one upload that may each be sent for a template to be written. The ones past this
+         * are asked to be uploaded on their own: learning is two model calls and an extraction per
+         * file, inside the request the customer is waiting on. 0 refuses all of them.
+         */
+        'max_files_per_upload' => (int) env('TEMPLATE_LEARNING_MAX_FILES_PER_UPLOAD', 2),
 
         /*
          * The whole feature's off switch.

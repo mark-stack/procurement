@@ -46,18 +46,19 @@ class AnthropicService
      * says a field that may be absent with a nullable type.
      *
      * @param  array<string, mixed>  $schema
+     * @param  int|null  $timeout  Seconds, where this call should give up sooner than the default
      * @return array<string, mixed>
      *
      * @throws RuntimeException
      */
-    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input): array
+    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input, ?int $timeout = null): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('ANTHROPIC_API_KEY is not set, so nothing was asked of Anthropic.');
         }
 
         try {
-            $message = $this->client()->messages->create(
+            $message = $this->client($timeout)->messages->create(
                 model: $this->model(),
                 maxTokens: (int) config('anthropic.max_output_tokens'),
                 system: $instructions,
@@ -139,12 +140,12 @@ class AnthropicService
      * The SDK does not enforce a 'timeout' request option, so the limit goes on the HTTP client.
      * An admin is sat in front of the form waiting: this is a "give up and say so" limit.
      */
-    private function client(): Client
+    private function client(?int $timeout = null): Client
     {
         return new Client(
             apiKey: (string) config('anthropic.key'),
             requestOptions: [
-                'transporter' => new GuzzleClient(['timeout' => (int) config('anthropic.timeout')]),
+                'transporter' => new GuzzleClient(['timeout' => $timeout ?? (int) config('anthropic.timeout')]),
                 'maxRetries' => 2,
             ],
         );

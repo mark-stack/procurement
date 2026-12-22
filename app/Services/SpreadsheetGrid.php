@@ -56,7 +56,7 @@ class SpreadsheetGrid
     private static function read(UploadedFile|string $source): ?self
     {
         try {
-            return new self(Excel::toArray(new ExcelImport, $source)[0]);
+            return new self(SheetReader::firstSheet($source));
         } catch (ReaderException|UnreadableFileException|NoTypeDetectedException|NoSheetsFoundException) {
             return null;
         } catch (Throwable $exception) {

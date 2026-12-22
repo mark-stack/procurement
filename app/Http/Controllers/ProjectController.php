@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Imports\ExcelImport;
 use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateProjectRequest;
 use App\Models\Batch;
 use App\Models\MaterialListFile;
 use App\Models\Project;
 use App\PrerequisiteConditions\PrerequisiteConditions;
+use App\Jobs\SuggestReadingsForUnclassifiedLines;
 use App\Services\CsvService;
 use App\Services\NotificationImplementations\NotificationColleagueMovedDateImplementation;
 use App\Services\TemplateLearningService;
@@ -16,7 +16,6 @@ use App\Services\TemplateService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\RedirectResponse;
-use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -62,7 +61,10 @@ class ProjectController extends Controller
          */
         if(count($read['unreadable']) > 0){
             throw ValidationException::withMessages([
+                //Names only: the modal matches these against the files it holds to take them off the list
                 'invalid_template' => [array_values($read['unreadable'])],
+                //Why, for the ones that were refused on size - which is the one cause the user can fix
+                'file_too_large' => array_values($read['tooLarge']),
             ]);
         }
 
@@ -124,7 +126,21 @@ class ProjectController extends Controller
          */
         $unlearnable = [];
 
+        /*
+         * How many files this request will try to write a template for. Each is two calls to a model
+         * and a full extraction, inside the request the customer is waiting on, so five unknown
+         * formats in one upload is minutes. The rest are told to send them on their own, which is
+         * a promise the next request can keep.
+         */
+        $learningBudget = (int) config('templates.learning.max_files_per_upload');
+
         foreach($read['unmatched'] as $index => $name){
+            if($learningBudget-- <= 0){
+                $unlearnable[$name] = "We could not read {$name} along with the other files in this upload. Please upload it on its own.";
+
+                continue;
+            }
+
             $learning = $learner->learn($files[$index], $project);
 
             if(! $learning->learned()){
@@ -134,7 +150,8 @@ class ProjectController extends Controller
             }
 
             $detected = $csvService->detectTables(
-                Excel::toArray(new ExcelImport, $files[$index])[0],
+                //Already read once, for the match that failed
+                $read['sheets'][$index],
                 //The project's own manager, not whoever is uploading: see ProductController::store
                 $project->user,
             );
@@ -166,7 +183,23 @@ class ProjectController extends Controller
 
         $failedFiles = [];
 
+        /*
+         * The same file twice in one upload. A new project has nothing to have taken it before, so
+         * the question here is only whether an earlier file of this request is byte for byte this one.
+         */
+        $seenHashes = [];
+
         foreach($read['tables'] as $index => $detectedTables){
+            $hash = MaterialListFile::hashOf($files[$index]);
+
+            if($hash !== null && in_array($hash, $seenHashes, true)){
+                $failedFiles[] = $files[$index]->getClientOriginalName().' (a copy of another file in this upload)';
+
+                continue;
+            }
+
+            $seenHashes[] = $hash;
+
             /*
              * The spreadsheet itself, kept, with every row it is about to produce pointing back at
              * it - so the Nesting page's BOM can list the uploads behind a batch and take a whole
@@ -252,6 +285,9 @@ class ProjectController extends Controller
         if (count($notImported) > 0) {
             $project->recordUnimportedItems([], [], $notImported);
         }
+
+        //After the response has gone: the upload does not wait on a suggestion
+        SuggestReadingsForUnclassifiedLines::dispatchAfterResponse($project->id);
 
         /*
          * The finished project that was carrying this name, retired now the new one has earned it.

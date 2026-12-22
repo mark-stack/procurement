@@ -6,12 +6,15 @@ use App\Enums\MeasurementUnitEnums;
 use App\Enums\NestingEnums;
 use App\Formatters\NestingFormatter;
 use App\Models\Business;
+use App\Models\ImportRun;
 use App\Models\MaterialListFile;
 use App\Models\Project;
 use App\Models\RawMaterialQuote;
 use App\Models\Template;
 use App\Models\User;
 use App\Notifications\AdminUnfoundItems;
+use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 
 class CsvService
@@ -181,12 +184,41 @@ class CsvService
                 $project,
                 $business,
                 $materialListFile,
+                $outcome,
             );
 
+            $possiblyMissed = $tableInstance['possibly_missed'] ?? [];
+            $noDescription = $tableInstance['no_description'] ?? [];
+
             //After the save, whose forgetImportedItems() would otherwise be the first to see them
-            if (($tableInstance['possibly_missed'] ?? []) !== []) {
+            if ($possiblyMissed !== [] || $noDescription !== []) {
                 $project->refresh();
-                $project->recordUnimportedItems([], [], [], [], $tableInstance['possibly_missed']);
+                $project->recordUnimportedItems([], [], [], [], $possiblyMissed, $noDescription);
+            }
+
+            $run = ImportRun::create([
+                'project_id' => $project->id,
+                'material_list_file_id' => $materialListFile?->id,
+                'template_id' => $tableInstance['template_id'] ?? null,
+                'rows_seen' => $outcome['seen'],
+                'rows_imported' => $outcome['imported'],
+                'rows_unclassified' => $outcome['unclassified'],
+                'rows_not_found' => $outcome['not_found'],
+                'rows_other_plan' => $outcome['other_plan'],
+                'rows_could_not_be_read' => $outcome['could_not_be_read'],
+                'rows_possibly_missed' => count($possiblyMissed),
+                'rows_no_description' => count($noDescription),
+            ]);
+
+            //Reported, not refused: the import is as good as it was, and somebody should look at the template
+            if ($run->hasDrifted()) {
+                Log::warning('A template kept far less of a file than it usually does', [
+                    'template_id' => $run->template_id,
+                    'import_run_id' => $run->id,
+                    'project_id' => $project->id,
+                    'rows_seen' => $run->rows_seen,
+                    'rows_imported' => $run->rows_imported,
+                ]);
             }
         }
     }
@@ -223,6 +255,51 @@ class CsvService
      * very long sheet is exactly the case where there are thousands.
      */
     private const MISSED_SCAN_ROWS = 1000;
+
+    /**
+     * Rows inside the table, between its first row and its last, that carry a length and have
+     * nothing in the description column.
+     *
+     * getTableData() keeps a row only if it has a description, which is right for a spacer and
+     * wrong for the row whose description sits one column over: a template that is misaligned by
+     * a column does not fail, it drops every row, and the rows it does keep are the ones where
+     * the neighbouring cell happened to be filled. A row with a number where the length goes and
+     * no text where the description goes is a line somebody wrote down.
+     *
+     * @param  array<int, array<int, mixed>>  $csvArray
+     * @param  array<string, mixed>  $table
+     * @param  array<int, bool>  $extracted
+     * @return list<string>
+     */
+    private function rowsWithALengthAndNoDescription(array $csvArray, array $table, array $extracted): array
+    {
+        $indexes = array_column($table['data'], 'index');
+
+        if ($indexes === [] || $table['length_column'] === null) {
+            return [];
+        }
+
+        $found = [];
+
+        for ($index = $table['first_data_row']; $index < max($indexes); $index++) {
+            if (isset($extracted[$index]) || ! array_key_exists($index, $csvArray)) {
+                continue;
+            }
+
+            if (! $this->checkCellBlank($csvArray, $index, $table['check_column'])) {
+                continue;
+            }
+
+            $length = SheetNumber::tryFrom((string) ($csvArray[$index][$table['length_column']] ?? ''));
+
+            if ($length !== null && $length->value > 0) {
+                //Row numbers as a person counts them in the sheet, which is one more than the index
+                $found[] = sprintf('row %d (length %s)', $index + 1, rtrim(rtrim(number_format($length->value, 2, '.', ''), '0'), '.'));
+            }
+        }
+
+        return $found;
+    }
 
     /**
      * Each table, told which lines below where it ended still read as a material.
@@ -273,6 +350,7 @@ class CsvService
             }
 
             $tables[$key]['possibly_missed'] = array_values(array_unique($missed));
+            $tables[$key]['no_description'] = $this->rowsWithALengthAndNoDescription($csvArray, $table, $extracted);
         }
 
         return $tables;
@@ -307,7 +385,11 @@ class CsvService
                 'data' => $this->getTableData($csvArray, $firstDataRowIndex, $headerStartIndex, $tableOption),
                 //Where the end-of-table rule looks, so detectedTables() can look past where it stopped
                 'check_column' => $headerStartIndex + $tableOption['skipOrFinishCheckRelativeOffset'],
+                'length_column' => isset($tableOption['LengthRelativeOffset'])
+                    ? $headerStartIndex + $tableOption['LengthRelativeOffset']
+                    : null,
                 'first_data_row' => $firstDataRowIndex,
+                'template_id' => $tableOption['id'] ?? null,
             ];
         }
 
@@ -610,9 +692,12 @@ class CsvService
         Project $project,
         Business $business,
         ?MaterialListFile $materialListFile = null,
+        ?array &$outcome = null,
     ): array {
         /**
          * Single purpose: save BOM row.
+         *
+         * $outcome, where given, is filled with how many rows went where - see ImportRun.
          * Note: "rows" at this point contains ALL rows imported
          */
 
@@ -626,6 +711,7 @@ class CsvService
         $fromOtherPlan = [];
         $couldNotBeRead = [];
         $unclassified = [];
+        $outcome = ['seen' => count($rows), 'imported' => 0, 'unclassified' => 0, 'not_found' => 0, 'other_plan' => 0, 'could_not_be_read' => 0];
         foreach ($rows as $row) {
             /*
              * One unusable row used to take the rest of the file down with it. The
@@ -742,11 +828,27 @@ class CsvService
              * being dressed up as a template problem.
              */
             catch (\Throwable $e) {
+                //Which row of which upload, on the log line: "undefined array key" alone is not findable
+                Context::add('import_row', [
+                    'project_id' => $project->id,
+                    'material_list_file_id' => $materialListFile?->id,
+                    'csv_index' => $row['index'] ?? null,
+                    'description' => $row['description'] ?? null,
+                ]);
+
                 report($e);
+
+                Context::forget('import_row');
 
                 $couldNotBeRead[] = $row['description'];
             }
         }
+
+        $outcome['unclassified'] = count($unclassified);
+        $outcome['not_found'] = count($itemsNotFound);
+        $outcome['other_plan'] = count($fromOtherPlan);
+        $outcome['could_not_be_read'] = count($couldNotBeRead);
+        $outcome['imported'] = count($materialList);
 
         /**
          * Anything this upload did import stops being an outstanding item, however

@@ -769,12 +769,63 @@ class DataClassificationService
             return null;
         }
 
-        $productService = new ProductService;
+        /*
+         * One answer per distinct string, for the life of the process. The answer is a function of
+         * the text and of the category configs, which are code - and an import asks it of the same
+         * description several times per row (does this end the table, what is its category, what
+         * does it match, is it saved) across separate instances of this class, so the memo is
+         * static. Tests that change what a category is call flushMemo().
+         */
+        if (array_key_exists($text, self::$configMemo)) {
+            return self::$configMemo[$text];
+        }
 
-        $candidates = array_merge(
-            $productService->getProductConfigs(true),
-            $productService->getProductConfigs(false),
-        );
+        return self::$configMemo[$text] = $this->scoreProductConfigFromText($text);
+    }
+
+    /**
+     * Forget everything remembered about descriptions and category configs.
+     */
+    public static function flushMemo(): void
+    {
+        self::$configMemo = [];
+        self::$candidates = null;
+    }
+
+    /** @var array<string, array<string, mixed>|null> */
+    private static array $configMemo = [];
+
+    /** @var list<array<string, mixed>>|null */
+    private static ?array $candidates = null;
+
+    /**
+     * The category configs a description is scored against.
+     *
+     * Reading them is a scan of the implementations directory and an instance of each, which is
+     * most of what this method cost per call - and none of it changes while the process runs.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function candidates(): array
+    {
+        if (self::$candidates === null) {
+            $productService = new ProductService;
+
+            self::$candidates = array_merge(
+                $productService->getProductConfigs(true),
+                $productService->getProductConfigs(false),
+            );
+        }
+
+        return self::$candidates;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function scoreProductConfigFromText(string $text): ?array
+    {
+        $candidates = $this->candidates();
 
         //Both hold for the whole descriptor, so they are settled once rather than per category
         $fastenersFound = $this->fastenersFoundInText($text);

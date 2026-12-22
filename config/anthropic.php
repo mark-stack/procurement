@@ -46,6 +46,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Suggested readings of lines the importer dropped
+    |--------------------------------------------------------------------------
+    |
+    | After an upload, the lines that were left out because nothing recognised them are sent to be
+    | read again, and what comes back is checked against the classifier and the catalogue before
+    | it is offered. Nothing it says is imported. Off with ANTHROPIC_RESCUE_ENABLED=false, and off
+    | anyway when no key is set.
+    |
+    */
+
+    'rescue' => [
+        'enabled' => (bool) env('ANTHROPIC_RESCUE_ENABLED', true),
+        //Seconds. It runs after the response, so this bounds a worker, not a customer
+        'timeout' => (int) env('ANTHROPIC_RESCUE_TIMEOUT', 30),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | What may leave this server
     |--------------------------------------------------------------------------
     |

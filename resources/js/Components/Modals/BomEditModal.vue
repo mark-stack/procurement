@@ -41,7 +41,7 @@
     const hasUserCustomProducts = computed(() => (bom.value?.requiresCustom?.length ?? 0) > 0);
     const hasMaterialList = computed(() => (bom.value?.materialListRows?.length ?? 0) > 0);
     const materialListRows = computed(() => bom.value?.materialListRows ?? []);
-    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: []});
+    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: []});
 
     //Forms
     const formStore = useForm({
@@ -626,6 +626,34 @@
                             <p class="font-sans text-xs">
                                 These lines sit below the end of the table we read and look like steel, so they may have been missed:
                                 <br><span class="text-sm">{{unimportedItems.possiblyMissed.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Inside the table, with a length and nothing where the description goes.
+                            A column that is out of line looks like this.
+                        -->
+                        <div
+                            v-if="unimportedItems.noDescription.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff2b2] text-[#7c620c] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                These lines have a length but no description, so they were left out:
+                                <br><span class="text-sm">{{unimportedItems.noDescription.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            What the lines that were left out may have meant, checked against the
+                            catalogue. Suggestions only: nothing here has been imported.
+                        -->
+                        <div
+                            v-if="unimportedItems.suggested.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#e8f1ff] text-[#1d3f72] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                Suggested readings of lines we left out - fix them in your sheet and upload again if they are right:
+                                <br><span class="text-sm">{{unimportedItems.suggested.join("; ")}}</span>
                             </p>
                         </div>
 

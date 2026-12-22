@@ -706,3 +706,20 @@ function quoteAndOrder(
 
     return [$quote, $order];
 }
+
+
+/**
+ * A copy of a spreadsheet with one stray cell far to the right, so it is a different file with the
+ * same table - for a test that uploads "another" list onto a project. The same bytes twice is a
+ * duplicate upload and is refused, and that is not what those tests are about.
+ */
+function distinctCopyOf(string $path, string $salt): string
+{
+    $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+    $spreadsheet->getActiveSheet()->setCellValue('AZ1', $salt.uniqid());
+
+    $copy = tempnam(sys_get_temp_dir(), 'bom').'.xlsx';
+    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($copy);
+
+    return $copy;
+}
