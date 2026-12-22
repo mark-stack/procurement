@@ -2593,3 +2593,10 @@ it('counts the delivery back off the lead time the merchant actually quoted', fu
             ->etc()
         );
 });
+
+it('refuses a user with no business rather than failing with a server error', function () {
+    //Registration cannot make one, but the column is nullable and the billing middleware lets it by
+    $user = User::factory()->create(['business_id' => null]);
+
+    $this->actingAs($user)->get('/dashboard')->assertForbidden();
+});

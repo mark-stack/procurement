@@ -324,3 +324,28 @@ it('would be a disaster if a test project was chased by the hourly reminders', f
     actingInTestMode($user);
     expect(Project::query()->whereKey($test->id)->exists())->toBeTrue();
 });
+
+it('would be a disaster if clearing left a customer’s uploaded spreadsheet on the disk', function () {
+    //The rows cascade in the database; the files only go if the cleaner takes them
+    \Illuminate\Support\Facades\Storage::fake(\App\Models\MaterialListFile::DISK);
+
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, false, true);
+
+    actingInTestMode($user);
+    $project = createProject($user);
+
+    $file = \App\Models\MaterialListFile::factory()->create(['project_id' => $project->id, 'user_id' => $user->id]);
+    \Illuminate\Support\Facades\Storage::disk(\App\Models\MaterialListFile::DISK)->put($file->path, 'bom');
+
+    //And a live project's, which must survive
+    actingInLiveMode($user);
+    $live = createProject($user);
+    $liveFile = \App\Models\MaterialListFile::factory()->create(['project_id' => $live->id, 'user_id' => $user->id]);
+    \Illuminate\Support\Facades\Storage::disk(\App\Models\MaterialListFile::DISK)->put($liveFile->path, 'bom');
+
+    $this->actingAs($user)->delete(route('sandbox.clear'))->assertRedirect();
+
+    \Illuminate\Support\Facades\Storage::disk(\App\Models\MaterialListFile::DISK)->assertMissing($file->path);
+    \Illuminate\Support\Facades\Storage::disk(\App\Models\MaterialListFile::DISK)->assertExists($liveFile->path);
+});

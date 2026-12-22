@@ -354,19 +354,30 @@ class MaterialsJsonImport
                 ]);
             }
 
-            foreach ($plan['update'] as $entry) {
-                Product::query()
-                    ->platformCreated()
-                    ->whereKey($entry['id'])
-                    ->update($entry['attributes']);
-            }
+            /*
+             * Models, saved one at a time, not a builder update. Product keeps a change log
+             * (RecordsChanges) and a builder fires none of the model events it hangs off, so a
+             * replace that rewrote or retired hundreds of rows left no record of any of it while a
+             * single edit through the form did. A change set is a few hundred rows at most.
+             */
+            Product::query()
+                ->platformCreated()
+                ->whereIn('id', array_column($plan['update'], 'id'))
+                ->get()
+                ->keyBy('id')
+                ->each(function (Product $product) use ($plan) {
+                    $entry = collect($plan['update'])->firstWhere('id', $product->id);
+
+                    $product->update($entry['attributes']);
+                });
 
             $deprecatedIds = array_column($plan['deprecate'], 'id');
 
             if ($deprecatedIds !== []) {
                 Product::query()
                     ->whereIn('id', $deprecatedIds)
-                    ->update(['deprecated' => true]);
+                    ->get()
+                    ->each(fn (Product $product) => $product->update(['deprecated' => true]));
             }
 
             /*
@@ -378,7 +389,7 @@ class MaterialsJsonImport
             $deletedIds = array_column($plan['delete'] ?? [], 'id');
 
             if ($deletedIds !== []) {
-                Product::query()->whereIn('id', $deletedIds)->delete();
+                Product::query()->whereIn('id', $deletedIds)->get()->each->delete();
             }
 
             $summary = [
