@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
          * drawing office uploads a handful of lists an hour - and a wall for a loop.
          */
         RateLimiter::for('uploads', fn (Request $request) => Limit::perHour((int) config('templates.import.uploads_per_hour'))
-            ->by('uploads:'.($request->user()?->business_id ?? $request->ip())));
+            ->by('uploads:'.($request->user()->business_id ?? $request->ip())));
 
         /*
          * No listener is registered here, and that is the point of the comment.
