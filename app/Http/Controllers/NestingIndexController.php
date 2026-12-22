@@ -179,7 +179,7 @@ class NestingIndexController extends Controller
             'orderingTriggerDate' => $orderingTriggerDate = (new KanbanFormatter)->orderingTriggerDate($pendingProjects, $business),
             //Business days left to it, counted over the same calendar the date was - see WorkingCalendar
             'businessDaysToOrderingTrigger' => $orderingTriggerDate
-                ? WorkingCalendar::for($business)->diffInDays(now(), Carbon::parse($orderingTriggerDate))
+                ? WorkingCalendar::for($business)->diffInDays(WorkingCalendar::for($business)->today(), Carbon::parse($orderingTriggerDate))
                 : null,
             //What "Start quoting" would sweep in, which is what this card stands for
             'projects' => $this->projectCards($pendingProjects, $user, $staffNames, true),
@@ -648,7 +648,7 @@ class NestingIndexController extends Controller
             return 0;
         }
 
-        return WorkingCalendar::for($business)->diffInDays(Carbon::parse($deadline), Carbon::today());
+        return WorkingCalendar::for($business)->diffInDays(Carbon::parse($deadline), WorkingCalendar::for($business)->today());
     }
 
     /**

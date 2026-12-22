@@ -79,5 +79,7 @@
                 {{sublabel}}
             </span>
         </span>
+        <!-- Says the tile opens something, which a bare outlined box does not -->
+        <i v-if="sublabel && !disabled" class="ml-1.5 text-[9px] opacity-40 fa-solid fa-chevron-right"></i>
     </button>
 </template>

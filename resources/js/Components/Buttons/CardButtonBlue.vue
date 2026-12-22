@@ -53,5 +53,6 @@
                 {{sublabel}}
             </span>
         </span>
+        <i v-if="sublabel && !disabled" class="text-[9px] opacity-40 fa-solid fa-chevron-right"></i>
     </div>
 </template>
