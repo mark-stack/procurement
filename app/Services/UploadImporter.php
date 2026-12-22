@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\TemplateLearningEnums;
 use App\Jobs\SuggestReadingsForUnclassifiedLines;
 use App\Models\MaterialListFile;
 use App\Models\Project;
@@ -168,7 +169,7 @@ class UploadImporter
              * emailed, and asking them to send it in would be asking for a second copy.
              */
             if ($unlearnable !== []) {
-                return UploadOutcome::refused(reset($unlearnable));
+                return UploadOutcome::refused($this->unlearnableMessage($unlearnable));
             }
 
             return UploadOutcome::refused(count($failedFiles) > 0
@@ -315,6 +316,41 @@ class UploadImporter
 
             return true;
         }
+    }
+
+    /**
+     * What to tell a customer whose every file was one we could not write a template for.
+     *
+     * Names the files: the one sentence used to be the first file's, whichever it was and however
+     * many had failed. Files that failed for the same generic reason are said once, together; one
+     * with its own message (the over-budget one, "saved but did not import") keeps it.
+     *
+     * @param  array<string, string>  $unlearnable  Message by file name
+     */
+    private function unlearnableMessage(array $unlearnable): string
+    {
+        $byCase = [];
+        $own = [];
+
+        foreach ($unlearnable as $name => $message) {
+            $case = collect(TemplateLearningEnums::cases())->first(fn ($c) => $c->customerMessage() === $message);
+
+            if ($case === null) {
+                $own[] = $message;
+
+                continue;
+            }
+
+            $byCase[$case->value][] = $name;
+        }
+
+        $parts = [];
+
+        foreach ($byCase as $case => $names) {
+            $parts[] = TemplateLearningEnums::from($case)->customerMessage($names);
+        }
+
+        return implode(' ', [...$parts, ...$own]);
     }
 
     private function supportMessage(): string

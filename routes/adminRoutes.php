@@ -16,6 +16,7 @@ use App\Http\Controllers\AdminNestingAlgorithmController;
 use App\Http\Controllers\AdminNestingSettingsController;
 use App\Http\Controllers\AdminNotificationIndexController;
 use App\Http\Controllers\AdminStopImpersonationController;
+use App\Http\Controllers\AdminTemplateAttemptReleaseController;
 use App\Http\Controllers\AdminTemplateAttemptResolveController;
 use App\Http\Controllers\AdminTemplateAttemptSampleController;
 use App\Http\Controllers\AdminTemplateProposalController;
@@ -104,6 +105,11 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     Route::post('businesses/{business}/template-attempts/{attempt}/resolve', AdminTemplateAttemptResolveController::class)
         ->whereNumber('attempt')
         ->name('businesses.template.attempts.resolve');
+
+    //POST: it creates a project in a customer's account, imports into it and emails them
+    Route::post('businesses/{business}/template-attempts/{attempt}/release', AdminTemplateAttemptReleaseController::class)
+        ->whereNumber('attempt')
+        ->name('businesses.template.attempts.release');
 
     //Master materials
     //The catalogue is edited here row by row. It used to be authored in a spreadsheet and

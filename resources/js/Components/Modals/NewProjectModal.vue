@@ -364,7 +364,14 @@
                     //Read before the reset below, which can clear what the page was handed
                     const uploadId = usePage().props.flash?.upload;
 
-                    formProjectCreate.reset();
+                    /*
+                     * The form is cleared only once the upload has worked, and in neither of the
+                     * other branches. It used to be cleared here unconditionally, so a file that
+                     * then failed in the worker came back to a blank name, a blank date and no
+                     * files - the user retyped everything to retry. Nothing is created when the
+                     * import fails (the empty project is deleted), so what is held is still
+                     * exactly what the next attempt should post.
+                     */
 
                     //Accepted, and being imported by a worker: stay on the spinner until it says
                     if(uploadId){
@@ -372,6 +379,8 @@
                     }
                     //Excel upload was valid and successful
                     else if(projectFlashed.value){
+                        formProjectCreate.reset();
+
                         //Download BOM data
                         reloadAndDownloadModal(projectFlashed.value);
                     }
@@ -426,6 +435,7 @@
         importing.value = false;
 
         if(result.succeeded && result.project){
+            formProjectCreate.reset();
             reloadAndDownloadModal(result.project);
         }
         else{

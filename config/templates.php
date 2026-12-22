@@ -73,7 +73,7 @@ return [
          * asked of Anthropic, and counting them meant a customer retrying pushed their own window
          * forward with every press of the button.
          */
-        'hourly_limit' => (int) env('TEMPLATE_LEARNING_HOURLY_LIMIT', 5),
+        'hourly_limit' => (int) env('TEMPLATE_LEARNING_HOURLY_LIMIT', 15),
 
         /*
          * Days a failed attempt's copy of the customer's spreadsheet is kept.

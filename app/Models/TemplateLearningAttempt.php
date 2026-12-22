@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Storage;
  * @property array<string, mixed>|null $proposal
  * @property list<array{key: string, label: string, status: string, detail: string}>|null $checks
  * @property list<array{level: string, field: string|null, message: string}>|null $findings
+ * @property array<string, mixed>|null $project_details
+ * @property Carbon|null $released_at
+ * @property int|null $released_project_id
  * @property Carbon|null $resolved_at
  * @property int|null $resolved_by_user_id
  * @property int|null $template_id
@@ -61,7 +64,9 @@ class TemplateLearningAttempt extends Model
             'proposal' => 'array',
             'checks' => 'array',
             'findings' => 'array',
+            'project_details' => 'array',
             'resolved_at' => 'datetime',
+            'released_at' => 'datetime',
         ];
     }
 
@@ -118,6 +123,20 @@ class TemplateLearningAttempt extends Model
     public function hasSample(): bool
     {
         return filled($this->sample_path) && Storage::disk(self::DISK)->exists($this->sample_path);
+    }
+
+    /**
+     * A customer is waiting on this: their upload has not become a project, and it still can.
+     *
+     * What distinguishes it from an attempt that is only a bug report is that somebody was told it
+     * would be finished for them. A snapshot of what they asked for and the file are what that needs.
+     */
+    public function awaitsRelease(): bool
+    {
+        return $this->resolved_at === null
+            && $this->released_at === null
+            && $this->project_details !== null
+            && $this->hasSample();
     }
 
     //Methods

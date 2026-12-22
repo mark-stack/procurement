@@ -651,6 +651,12 @@ class TemplateProposalService
           cells, in reading order, from the first row of data - and give "compound_description_prefix"
           and "compound_description_suffix" if a letter or a unit has to be added, e.g. prefix "M"
           and suffix "mm". Leave the array empty whenever there IS a description column.
+          A column that holds only a diameter ("M16", "M20"), a grade ("8.8") or a length is NOT a
+          description column, whatever else the sheet calls it: a bare "M16" does not say which of
+          a dozen different bolts the row is, and nothing downstream can price it. When the
+          headings are like "Bolt Dia", "Bolt Grade" and "Length(mm)", with no column naming the
+          item itself, leave first_description_cell null and build the description from those
+          cells in compound_description_cells - diameter, then grade, then length, suffix "mm".
         - "assembly_mark_rule" and "assembly_mark_cell": the assembly or drawing mark the row
           belongs to, which is how a cut piece is traced back to the job. "COLUMN" if every row has
           its own mark in a column - give the mark cell on the first row of data. "FIXED" if one

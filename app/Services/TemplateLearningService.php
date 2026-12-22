@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\TemplateLearnedEmail;
 use App\Notifications\TemplateLearningFailedEmail;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -159,7 +160,7 @@ class TemplateLearningService
         $resolved = 0;
 
         foreach ($business->templateLearningAttempts()->unresolved()->get() as $attempt) {
-            if (! $attempt->hasSample()) {
+            if (! $attempt->hasSample() || ($attempt->template_id !== null && $attempt->awaitsRelease())) {
                 continue;
             }
 
@@ -171,7 +172,19 @@ class TemplateLearningService
                 continue;
             }
 
-            $attempt->resolve($template, $by);
+            /*
+             * Not closed when somebody is still waiting on it. Closing deletes the stored file, and
+             * for an attempt that never became a project that file is the customer's upload: the
+             * template now exists, but they have been told it will be finished for them and nothing
+             * has finished it. It is marked as answered and left open for TemplateAttemptReleaser,
+             * which closes it once the project is made.
+             */
+            if ($attempt->awaitsRelease()) {
+                $attempt->forceFill(['template_id' => $template->id])->save();
+            } else {
+                $attempt->resolve($template, $by);
+            }
+
             $resolved++;
         }
 
@@ -305,6 +318,19 @@ class TemplateLearningService
         $attempt = $project->user->business->templateLearningAttempts()->create([
             'user_id' => $project->user_id,
             'project_id' => $project->id,
+            /*
+             * What the customer asked for, because the project is about to be deleted if nothing
+             * imports, and with it the only record of the name and dates they typed. Releasing the
+             * attempt creates the project from this - see TemplateAttemptReleaser.
+             */
+            'project_details' => [
+                'name' => $project->name,
+                'reference' => $project->reference,
+                'date_materials_required' => filled($project->date_materials_required) ? Carbon::parse($project->date_materials_required)->toDateString() : null,
+                'date_fabrication_begins' => filled($project->date_fabrication_begins) ? Carbon::parse($project->date_fabrication_begins)->toDateString() : null,
+                'tentative' => (bool) $project->tentative,
+                'created_by_user_id' => $project->created_by_user_id,
+            ],
             'file_name' => $file->getClientOriginalName(),
             'outcome' => $outcome,
             //255 characters: a column headline, not the report. The checks carry the report
@@ -315,17 +341,16 @@ class TemplateLearningService
         ]);
 
         /*
-         * The file itself, so the failure can be reproduced rather than reasoned about. Stored after
-         * the row and under the row's id: a file on disk that no row points at is litter nothing will
-         * ever clean up, and this way the only orphan possible is the harmless direction.
+         * The file itself, so the failure can be reproduced and the customer's upload finished
+         * rather than reasoned about. Stored after the row and under the row's id: a file on disk
+         * that no row points at is litter nothing will ever clean up, and this way the only orphan
+         * possible is the harmless direction.
          *
-         * Not kept for a THROTTLED attempt. Nothing was read, so there is nothing to reproduce, and
-         * the shape that produces those is a customer retrying the same file - which would store the
-         * same spreadsheet five more times for no reason.
+         * Kept for a THROTTLED attempt too. It used to be skipped - nothing was read, so nothing to
+         * reproduce - but this file is now the upload itself, held until an admin releases it, and
+         * without it the customer has been promised an import there is nothing to run.
          */
-        if ($outcome !== TemplateLearningEnums::THROTTLED) {
-            $attempt->update(['sample_path' => $this->storeSample($file, $attempt)]);
-        }
+        $attempt->update(['sample_path' => $this->storeSample($file, $attempt)]);
 
         return $attempt;
     }
