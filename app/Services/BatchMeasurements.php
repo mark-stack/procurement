@@ -156,7 +156,7 @@ class BatchMeasurements
          * job's steel is delivered or cut. A delivery measured by looking the date up later would
          * report a fortnight's slip as a delivery that was always going to be on time.
          */
-        $requiredOn = Project::earliestMaterialsRequiredDate($batch->projectDates())?->startOfDay();
+        $requiredOn = Project::earliestMaterialsRequiredDate($batch->projectDates(), $business)?->startOfDay();
 
         $measurement->fill([
             'required_on' => $requiredOn,

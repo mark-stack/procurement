@@ -1005,11 +1005,14 @@ class CsvService
      */
     private function inMillimetres(float $figure, ?string $cellUnits): float
     {
-        return match ($cellUnits) {
+        $millimetres = match ($cellUnits) {
             'mm' => $figure,
             'm' => $figure * 1000,
             default => $figure < 20 ? $figure * 1000 : $figure,
         };
+
+        //Whole millimetres: 867.36 is cut as 867, and 0.8675m (867.5mm) as 868. Steel is not cut finer, and it keeps float dust out of the totals.
+        return round($millimetres);
     }
 
     /**

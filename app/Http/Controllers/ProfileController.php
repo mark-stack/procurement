@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\Business;
+use App\Support\WorkingCalendar;
 use App\Models\User;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
@@ -40,7 +41,11 @@ class ProfileController extends Controller
             'businessPreferences' => [
                 'quoting_days' => (int) ($business->quoting_days ?? Business::DEFAULT_QUOTING_DAYS),
                 'delivery_days' => (int) ($business->delivery_days ?? Business::DEFAULT_DELIVERY_DAYS),
+                'country' => $business?->country,
+                'region' => $business?->region,
             ],
+            //For the country and region pickers - see WorkingCalendar
+            'holidayCountries' => WorkingCalendar::countries(),
             //Whether there is a business to save them against at all - the form says so if there is not
             'canEditBusinessPreferences' => $business !== null,
         ]);

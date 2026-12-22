@@ -154,7 +154,7 @@ class ProjectController extends Controller
             ->get();
 
         $datesBefore = $liveBatches->mapWithKeys(fn (Batch $batch) => [
-            $batch->id => Project::earliestMaterialsRequiredDate($batch->projectDates())?->toDateString(),
+            $batch->id => Project::earliestMaterialsRequiredDate($batch->projectDates(), $project->user?->business)?->toDateString(),
         ]);
 
         $project->update($validated);
@@ -164,7 +164,7 @@ class ProjectController extends Controller
         foreach ($liveBatches as $batch) {
             //Re-read: projectDates() is deliberately not memoised, so this sees the date just saved
             $projectsOnBatch = $batch->projectDates();
-            $requiredBy = Project::earliestMaterialsRequiredDate($projectsOnBatch);
+            $requiredBy = Project::earliestMaterialsRequiredDate($projectsOnBatch, $project->user?->business);
 
             //A rename, or a move that the earlier date of some other job on the batch absorbs
             if (($datesBefore[$batch->id] ?? null) === $requiredBy?->toDateString()) {

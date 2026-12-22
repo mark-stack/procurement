@@ -19,6 +19,7 @@
         "laravel/tinker": "^3.0",
         "lorisleiva/laravel-actions": "^2.8",
         "maatwebsite/excel": "^4.0",
+        "spatie/holidays": "^2.10",
         "tightenco/ziggy": "^2.0"
     },
     "require-dev": {

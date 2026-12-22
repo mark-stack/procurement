@@ -13,6 +13,7 @@ use App\Models\Piece;
 use App\Models\Project;
 use App\Models\Quote;
 use App\Models\User;
+use App\Support\WorkingCalendar;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\BatchStages;
 use Illuminate\Support\Carbon;
@@ -146,7 +147,7 @@ class NestingIndexController extends Controller
          * Empty means empty, not zeroed by hand: the helpers below answer 0 for no projects, and the
          * dates are null the way they are for projects with no fabrication date.
          */
-        $pendingRequiredDate = $this->materialsRequiredDate($pendingProjects);
+        $pendingRequiredDate = $this->materialsRequiredDate($pendingProjects, $business);
         $pendingCriticalPathDeadline = $this->criticalPathDeadline($pendingRequiredDate, 'NESTING', $business);
 
         $batches[] = [
@@ -157,7 +158,7 @@ class NestingIndexController extends Controller
             //And the day this card, where it has got to, has to move on by - see criticalPathDeadline()
             'criticalPathDeadline' => $pendingCriticalPathDeadline,
             //And how far past it the card already is, which is what it is coloured and footed off
-            'daysBehindCriticalPath' => $this->daysBehindCriticalPath($pendingCriticalPathDeadline),
+            'daysBehindCriticalPath' => $this->daysBehindCriticalPath($pendingCriticalPathDeadline, $business),
             /*
              * And the day it has to stop waiting and be quoted, which only this card has - a batch
              * that has been nested has spent that deadline.
@@ -167,7 +168,7 @@ class NestingIndexController extends Controller
              * because the "Start quoting" dialog argues off it - whether waiting for a bigger batch
              * is still advice or is now late (see startQuotingDialog).
              */
-            'orderingTriggerDate' => (new KanbanFormatter)->orderingTriggerDate($pendingProjects),
+            'orderingTriggerDate' => (new KanbanFormatter)->orderingTriggerDate($pendingProjects, $business),
             //What "Start quoting" would sweep in, which is what this card stands for
             'projects' => $this->projectCards($pendingProjects, $user->id, $staffNames),
             'cutCount' => $this->pendingCutCount($pendingProjects->pluck('id')->all()),
@@ -452,7 +453,7 @@ class NestingIndexController extends Controller
             $batchProjects = $projects->whereIn('id', $projectIdsByBatch->get($batch['id'], []));
 
             $batches[$index]['projects'] = $this->projectCards($batchProjects, $user->id, $staffNames);
-            $batches[$index]['materialsRequiredDate'] = $this->materialsRequiredDate($batchProjects);
+            $batches[$index]['materialsRequiredDate'] = $this->materialsRequiredDate($batchProjects, $business);
             /*
              * Read off the card's own pill rather than off the column it came out of, because the
              * pill is the step the work has actually reached: a batch somebody marked "All ordered"
@@ -469,6 +470,7 @@ class NestingIndexController extends Controller
             );
             $batches[$index]['daysBehindCriticalPath'] = $this->daysBehindCriticalPath(
                 $batches[$index]['criticalPathDeadline'],
+                $business,
             );
             $batches[$index]['cutCount'] = (int) round((float) ($cuts->get($batch['id'])->cuts ?? 0));
             $batches[$index]['categoryCount'] = $this->supplierGroupCount(
@@ -515,11 +517,11 @@ class NestingIndexController extends Controller
      *
      * @param  Collection<int, Project>  $projects
      */
-    private function materialsRequiredDate(Collection $projects): ?string
+    private function materialsRequiredDate(Collection $projects, ?Business $business = null): ?string
     {
         //The subtraction and the "earliest of them" are both the model's - see
         //Project::earliestMaterialsRequiredDate for why this stopped being a second copy of it
-        return Project::earliestMaterialsRequiredDate($projects)?->toDateString();
+        return Project::earliestMaterialsRequiredDate($projects, $business)?->toDateString();
     }
 
     /**
@@ -602,8 +604,8 @@ class NestingIndexController extends Controller
             return null;
         }
 
-        return Carbon::parse($requiredDate)
-            ->subWeekdays($daysStillToSpend)
+        return WorkingCalendar::for($business)
+            ->subDays(Carbon::parse($requiredDate), $daysStillToSpend)
             ->toDateString();
     }
 
@@ -627,13 +629,13 @@ class NestingIndexController extends Controller
      * draw a card that is green and tells you to do something about it. It is also the one of these
      * numbers that cannot be had honestly in the browser: Moment has no notion of a working day.
      */
-    private function daysBehindCriticalPath(?string $deadline): int
+    private function daysBehindCriticalPath(?string $deadline, ?Business $business = null): int
     {
         if ($deadline === null) {
             return 0;
         }
 
-        return (int) Carbon::parse($deadline)->diffInWeekdays(Carbon::today(), false);
+        return WorkingCalendar::for($business)->diffInDays(Carbon::parse($deadline), Carbon::today());
     }
 
     /**

@@ -80,6 +80,15 @@
         return Number.isInteger(quantity) ? quantity.toLocaleString() : quantity.toFixed(2);
     }
 
+    //First 15 characters and "..." after, for the Source column
+    function sourceLabel(source){
+        if(!source){
+            return '';
+        }
+
+        return source.length > 15 ? source.substring(0, 15) + '...' : source;
+    }
+
     function unitDisplay(row){
         return (row.nesting_algo === "METERAGE" || row.nesting_algo === "AREA") ? "mm" : "";
     }
@@ -320,11 +329,9 @@
                                 <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
                                     Description
                                 </th>
+                                <!-- Quantity and length read as one thing: "2x 3,368mm" -->
                                 <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
-                                    Length
-                                </th>
-                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
-                                    Quantity
+                                    Quantity x Length
                                 </th>
                                 <!--
                                     And whose job it is. The project name alone does not say that on a
@@ -338,6 +345,9 @@
                                 -->
                                 <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
                                     Project Manager
+                                </th>
+                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
+                                    Source
                                 </th>
                             </tr>
                         </thead>
@@ -356,13 +366,10 @@
                                     <span class="block text-gray-500">({{ productLabel(row) }})</span>
                                 </td>
                                 <td class="px-4 py-4 text-sm font-medium text-gray-800 whitespace-nowrap">
-                                    <span v-if="row.nesting_algo === 'AREA'">L: </span>{{ displayLength(row) }}<span class="text-xs">{{ unitDisplay(row) }}</span>
+                                    {{ displayQuantity(row) }}x <span v-if="row.nesting_algo === 'AREA'">L: </span>{{ displayLength(row) }}<span class="text-xs">{{ unitDisplay(row) }}</span>
                                     <span v-if="row.nesting_algo === 'AREA'" class="block">
                                         W: {{ parseFloat(row.width_required).toLocaleString() }}<span class="text-xs">{{ unitDisplay(row) }}</span>
                                     </span>
-                                </td>
-                                <td class="px-4 py-4 text-sm font-medium text-gray-800 whitespace-nowrap">
-                                    {{ displayQuantity(row) }}
                                 </td>
                                 <!--
                                     Capitalised the way the uploader's name is in the files list
@@ -372,6 +379,10 @@
                                 -->
                                 <td class="px-4 py-4 text-sm font-medium text-gray-800 whitespace-nowrap">
                                     {{ row.project_manager ? shared.capitalizeWords(row.project_manager) : '' }}
+                                </td>
+                                <!-- The file the row came off, cropped for the column; whole name on hover -->
+                                <td class="px-4 py-4 text-sm font-medium text-gray-800 whitespace-nowrap">
+                                    <span :title="row.source ?? ''">{{ sourceLabel(row.source) }}</span>
                                 </td>
                             </tr>
                         </tbody>
