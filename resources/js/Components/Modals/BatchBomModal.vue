@@ -370,6 +370,13 @@
                                     <span :title="row.project" class="text-gray-800">
                                         {{ shared.cropText(row.project) }}
                                     </span>
+                                    <span
+                                        v-if="row.client"
+                                        :title="row.client"
+                                        class="block text-xs font-normal text-gray-400"
+                                    >
+                                        {{ shared.cropText(row.client) }}
+                                    </span>
                                 </td>
                                 <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                     <!-- Cropped for the column, so the whole description stays on hover -->

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Formatters\NestingFormatter;
 use App\Models\Batch;
 use App\Models\Business;
+use App\Models\Client;
 use App\Models\MaterialListFile;
 use App\Models\Project;
 use App\Models\RawMaterialQuote;
@@ -76,6 +77,15 @@ class DownloadBatchBomController extends Controller
             fn (Project $project) => [$project->id => $project->user?->name]
         );
 
+        //The client each job is for, shown as subtext under the project's name. Null where it has none.
+        $clientNames = Client::query()
+            ->whereIn('id', $projects->pluck('client_id')->filter()->unique())
+            ->pluck('name', 'id');
+
+        $projectClients = $projects->mapWithKeys(
+            fn (Project $project) => [$project->id => $clientNames->get($project->client_id)]
+        );
+
         $rawMaterialQuotes = RawMaterialQuote::query()
             ->with('piece.order', 'piece.quotes')
             ->whereIn('project_id', $projectNames->keys())
@@ -97,6 +107,7 @@ class DownloadBatchBomController extends Controller
                 $rawMaterialQuote,
                 $business,
                 $sourceNames->get($rawMaterialQuote->material_list_file_id),
+                $projectClients->get($rawMaterialQuote->project_id),
             );
         }
 
@@ -260,6 +271,7 @@ class DownloadBatchBomController extends Controller
         RawMaterialQuote $rawMaterialQuote,
         Business $business,
         ?string $source = null,
+        ?string $client = null,
     ): array {
         $nestingFormatter = new NestingFormatter;
 
@@ -281,6 +293,7 @@ class DownloadBatchBomController extends Controller
         return [
             'id' => $rawMaterialQuote->id,
             'project' => $projectName,
+            'client' => $client,
             //Null where the manager's account has gone; the table draws that as an empty cell
             'project_manager' => $projectManager,
             'description' => $rawMaterialQuote->description,
