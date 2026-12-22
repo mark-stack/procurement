@@ -168,7 +168,11 @@ class NestingIndexController extends Controller
              * because the "Start quoting" dialog argues off it - whether waiting for a bigger batch
              * is still advice or is now late (see startQuotingDialog).
              */
-            'orderingTriggerDate' => (new KanbanFormatter)->orderingTriggerDate($pendingProjects, $business),
+            'orderingTriggerDate' => $orderingTriggerDate = (new KanbanFormatter)->orderingTriggerDate($pendingProjects, $business),
+            //Business days left to it, counted over the same calendar the date was - see WorkingCalendar
+            'businessDaysToOrderingTrigger' => $orderingTriggerDate
+                ? WorkingCalendar::for($business)->diffInDays(now(), Carbon::parse($orderingTriggerDate))
+                : null,
             //What "Start quoting" would sweep in, which is what this card stands for
             'projects' => $this->projectCards($pendingProjects, $user->id, $staffNames),
             'cutCount' => $this->pendingCutCount($pendingProjects->pluck('id')->all()),
@@ -331,6 +335,7 @@ class NestingIndexController extends Controller
                     'daysBehindCriticalPath' => 0,
                     //Nothing to order by: this batch has been nested, so the deadline it had is spent
                     'orderingTriggerDate' => null,
+                    'businessDaysToOrderingTrigger' => null,
                     'projects' => [],
                     'cutCount' => 0,
                     'categoryCount' => 0,

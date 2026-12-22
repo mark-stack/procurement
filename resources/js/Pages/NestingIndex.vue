@@ -1683,6 +1683,7 @@
                         <WaitingToQuoteFooter
                             v-if="waitingToQuote(batch)"
                             :deadline="batch.orderingTriggerDate"
+                            :business-days="batch.businessDaysToOrderingTrigger"
                         />
                     </div>
                 </template>

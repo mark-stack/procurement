@@ -41,18 +41,18 @@
          * not drawn at all.
          */
         deadline: String,
+
+        //Working days left to it, counted server-side over the business's own calendar (WorkingCalendar)
+        businessDays: Number,
     });
 
     //Variables
     /*
-     * How much longer it is allowed to sit there, counted the way the "Start quoting" dialog counts
-     * it (startQuotingDialog) - calendar days to the deadline, which is what the sweep that sends the
-     * email measures too. Deliberately not the working days the critical path is counted in: this is
-     * not a card's progress against the work it owes, it is the date a schedule fires on.
+     * How much longer it is allowed to sit there, in business days - weekends and the business's
+     * public holidays do not count, the same calendar the deadline itself was counted back over.
+     * The server does the counting because the holidays are its to know.
      */
-    const daysToDeadline = computed(() => props.deadline
-        ? moment(props.deadline).startOf('day').diff(moment().startOf('day'), 'days')
-        : null);
+    const daysToDeadline = computed(() => props.deadline ? props.businessDays : null);
 
     const deadlineLabel = computed(() => props.deadline
         ? moment(props.deadline).format('D MMM')
@@ -60,7 +60,7 @@
 
     const daysLabel = computed(() => daysToDeadline.value === 1
         ? 'tomorrow'
-        : `${daysToDeadline.value} days away`);
+        : `${daysToDeadline.value} business days away`);
 </script>
 
 <template>
@@ -80,7 +80,7 @@
             it is there for somebody who wants to argue with the card.
         -->
         <span class="opacity-80">
-            &middot; quote it by {{ deadlineLabel }}, {{ daysLabel }}. Jobs nested together share bars
+            Quote it by {{ deadlineLabel }}, {{ daysLabel }}. Jobs nested together share bars
             and offcuts, so each one costs less in material - and everyone with work waiting here is
             emailed when the batch has to go out.
         </span>
