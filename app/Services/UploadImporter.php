@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\UploadImport;
 use App\Models\User;
 use App\PrerequisiteConditions\PrerequisiteConditions;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -298,7 +299,12 @@ class UploadImporter
             $detectedTables = $this->tableEnds->extend($detectedTables, $sheet);
         }
 
-        $materialListFile = MaterialListFile::record($file, $project, $user);
+        try {
+            $materialListFile = MaterialListFile::record($file, $project, $user);
+        } catch (UniqueConstraintViolationException) {
+            //Another upload of the same bytes to this project got in first; it is theirs to import
+            return true;
+        }
 
         try {
             DB::transaction(fn () => $this->csv->processTemplate($detectedTables, $project, $materialListFile));

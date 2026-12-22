@@ -121,6 +121,33 @@
 
         return smallCuts;
     }
+
+    /*
+     * Thirty identical 100mm cuts are one instruction to the saw, not thirty. Group by length and
+     * letter so the list reads "30 x 100 (A)" and stays a line or two long however many there are.
+     */
+    function groupedSmallCuts(bar){
+        let groups = [];
+        smallCuts(bar).forEach(piece => {
+            let group = groups.find(g => g.length === piece.length && g.letter === piece.letter);
+            if(group){
+                group.count++;
+            }else{
+                groups.push({length: piece.length, letter: piece.letter, count: 1});
+            }
+        });
+
+        return groups;
+    }
+
+    /*
+     * Pieces too narrow to label share one "*" per run, on the first piece of the run, instead of
+     * one star each, which ran on past the bar as a row of asterisks.
+     */
+    function showsStar(pieces, index){
+        return pieces[index].lengthPercentage < 3
+            && (index === 0 || pieces[index - 1].lengthPercentage >= 3);
+    }
 </script>
 
 <template>
@@ -130,13 +157,13 @@
                 <span class="font-bold">{{row.count}} off {{ parseFloat(row.bar.result['bar_length']).toLocaleString() }}{{ displayUnits() }}:</span> <span>Unused: {{row.bar.result.unused.toLocaleString()}}{{ displayUnits() }} <small class="ml-2">used {{getEfficiencyPct(row.bar.result['bar_length'],row.bar.result.unused)}}%</small></span>
             </div>
             <div v-if="smallCuts(row.bar).length > 0" class="text-right">
-                <span class="font-semibold">Small cuts* </span>
-                <span v-for="(piece,index) in smallCuts(row.bar)">{{index > 0 ? ', ' : ''}}<b>{{piece.length}}</b> {{'('+piece.letter+')'}}</span>
+                <span class="font-semibold">* Small cuts ({{smallCuts(row.bar).length}}): </span>
+                <span v-for="(group,index) in groupedSmallCuts(row.bar)">{{index > 0 ? ', ' : ''}}<b>{{group.count}} x {{group.length}}</b> {{'('+group.letter+')'}}</span>
             </div>
         </div>
         <div class="shadow w-full bg-red-200 flex flex-row border-2 border-black" style="height:30px">
             <div
-                v-for="piece in getPieces(row.bar)"
+                v-for="(piece, pieceIndex) in getPieces(row.bar)"
                 class="font-bold bg-blue-100 text-xs leading-none py-2 text-center border-r-4 border-black"
                 :style="'width: '+piece.lengthPercentage+'%'"
             >
@@ -153,7 +180,7 @@
                     {{piece.length}} {{'('+piece.letter+')'}}
                 </p>
                 <p
-                    v-else-if="piece.lengthPercentage < 3"
+                    v-else-if="showsStar(getPieces(row.bar), pieceIndex)"
                     class="relative top-7 right-1 text-black"
                 >
                     *

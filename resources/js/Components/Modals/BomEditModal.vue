@@ -41,7 +41,7 @@
     const hasUserCustomProducts = computed(() => (bom.value?.requiresCustom?.length ?? 0) > 0);
     const hasMaterialList = computed(() => (bom.value?.materialListRows?.length ?? 0) > 0);
     const materialListRows = computed(() => bom.value?.materialListRows ?? []);
-    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: [], extended: []});
+    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: [], extended: [], assumedUnits: [], zeroQuantity: []});
 
     //Forms
     const formStore = useForm({
@@ -695,6 +695,26 @@
                         >
                             <p class="font-sans text-xs">
                                 {{unimportedItems.extended.join("; ")}} - worth a glance that nothing below it was left out.
+                            </p>
+                        </div>
+
+                        <!-- The sheet itself says 0 of these, so none was imported -->
+                        <div
+                            v-if="(unimportedItems.zeroQuantity ?? []).length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#e8f1ff] text-[#1d3f72] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                The sheet gives a quantity of 0 for these, so none were imported: {{unimportedItems.zeroQuantity.join(", ")}}
+                            </p>
+                        </div>
+
+                        <!-- A bare length under 20 was read as metres: right nearly always, a thousand times out when not -->
+                        <div
+                            v-if="(unimportedItems.assumedUnits ?? []).length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff4e0] text-[#6b4a10] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                {{unimportedItems.assumedUnits.join("; ")}} - the sheet gave no unit, so these were read as metres. If any are millimetres, fix the sheet and upload again.
                             </p>
                         </div>
 

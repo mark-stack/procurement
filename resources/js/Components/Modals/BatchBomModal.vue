@@ -52,6 +52,9 @@
     const rows = computed(() => props.bom?.rows ?? []);
     const loading = computed(() => !props.bom && !props.loadFailed);
     const files = computed(() => props.bom?.files ?? []);
+    //null until the person toggles it: up to 3 files show, a long list starts folded away
+    const filesToggled = ref(null);
+    const filesOpen = computed(() => filesToggled.value ?? files.value.length <= 3);
     //Rows no file accounts for: imported before uploads were kept, or from an example list
     const rowsWithoutFile = computed(() => props.bom?.rowsWithoutFile ?? 0);
 
@@ -173,7 +176,7 @@
 
 <template>
     <Modal @closeModal="$emit('closeModal')">
-        <div class="px-4 sm:px-6 w-[90vw] max-w-5xl">
+        <div class="flex flex-col px-4 sm:px-6 w-[90vw] max-w-5xl max-h-[calc(100dvh-14rem)]">
             <h3 id="modal-title" class="text-2xl font-bold text-center text-gray-900">
                 Bill of Materials
             </h3>
@@ -210,17 +213,23 @@
                 should be visible.
             -->
             <section v-if="files.length > 0" class="mt-5">
-                <h4 class="text-xs font-semibold tracking-wide text-gray-500 uppercase">
-                    Uploaded files
-                </h4>
+                <button
+                    type="button"
+                    @click="filesToggled = !filesOpen"
+                    :aria-expanded="filesOpen"
+                    class="flex items-center gap-2 text-xs font-semibold tracking-wide text-gray-500 uppercase hover:text-gray-700"
+                >
+                    <i class="fa-solid" :class="filesOpen ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                    Uploaded files ({{ files.length }})
+                </button>
 
                 <!--
-                    Two across, because a batch gathers a file per job and this list sits above the
+                    Two to three across, because a batch gathers a file per job and this list sits above the
                     table it explains - a dozen uploads stacked one per row push the materials off
                     the screen. One column on a narrow window, where the name and the line under it
                     need the width.
                 -->
-                <ul class="grid gap-1.5 mt-2 sm:grid-cols-2">
+                <ul v-show="filesOpen" class="grid gap-1.5 mt-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3 max-h-[30vh]">
                     <li
                         v-for="file in files"
                         :key="file.id"
@@ -272,10 +281,14 @@
                                 type="button"
                                 @click="removeFile(file)"
                                 :disabled="deletingId === file.id"
-                                class="flex-none rounded px-1.5 py-0.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                                class="flex-none rounded px-2 py-1 text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-400"
                                 :title="'Remove ' + file.filename + ' and its materials'"
+                                :aria-label="'Remove ' + file.filename"
                             >
-                                {{ deletingId === file.id ? 'Removing...' : 'Remove' }}
+                                <i
+                                    class="fa-solid"
+                                    :class="deletingId === file.id ? 'fa-circle-notch fa-spin' : 'fa-xmark'"
+                                ></i>
                             </button>
                         </div>
 
@@ -295,7 +308,7 @@
                     say when the two do not add up. Everything imported before uploads started being
                     kept is in here, and so are the example lists.
                 -->
-                <p v-if="rowsWithoutFile > 0" class="mt-2 text-xs text-gray-500">
+                <p v-if="filesOpen && rowsWithoutFile > 0" class="mt-2 text-xs text-gray-500">
                     {{ rowsWithoutFile.toLocaleString() }}
                     {{ rowsWithoutFile === 1 ? 'material was' : 'materials were' }}
                     imported before uploaded files were kept, so
@@ -314,8 +327,8 @@
                 There are no materials on this batch.
             </p>
 
-            <div v-else class="mt-5 overflow-hidden border border-gray-200 rounded-lg">
-                <div class="relative overflow-auto max-h-[55vh]">
+            <div v-else class="flex flex-col flex-1 min-h-[160px] mt-5 overflow-hidden border border-gray-200 rounded-lg">
+                <div class="relative flex-1 min-h-0 overflow-auto">
                     <table class="min-w-full text-left divide-y divide-gray-200">
                         <thead class="sticky top-0 bg-gray-50">
                             <tr>

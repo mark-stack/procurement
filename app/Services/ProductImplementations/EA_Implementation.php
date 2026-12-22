@@ -41,6 +41,8 @@ class EA_Implementation extends ProductBaseImplementation
                 "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*EA\b",     //100x100x10 EA
                 "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*EA\b",                          //100 x 100mm EA
                 "equal+\s+angle",
+                //The word written before its legs, equal ones only: "Angle 75x75x6". The backreference is what separates it from UA
+                "\bangle\s+(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]\s*\d",
                 /*
                  * The AISC angle, which is what SDS2 exports, and the Advance Steel one. Both
                  * write an equal and an unequal angle identically, so the backreference is

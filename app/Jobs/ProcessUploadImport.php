@@ -8,6 +8,7 @@ use App\Services\UploadImporter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
 
@@ -29,6 +30,15 @@ class ProcessUploadImport implements ShouldQueue
     public int $tries = 1;
 
     public function __construct(public readonly int $uploadImportId) {}
+
+    /**
+     * One import of an upload at a time, whatever the queue believes about a slow one.
+     * A second copy is dropped, not retried: the first is still writing the project.
+     */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping('upload-import-'.$this->uploadImportId))->expireAfter($this->timeout + 60)->dontRelease()];
+    }
 
     public function handle(UploadImporter $importer): void
     {
