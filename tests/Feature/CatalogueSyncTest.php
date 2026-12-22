@@ -207,3 +207,46 @@ it('refuses to overwrite the committed catalogue with an empty database', functi
 
     expect(MasterMaterials::rows())->not->toBeEmpty();
 });
+
+it('would be a disaster if a row an upload proposed were retired because the file does not list it yet', function () {
+    /**
+     * A proposed row exists in the database and nowhere else until somebody dumps it. Used by the
+     * customer's project, it would be deprecated by the next deploy; unused, deleted. Either way the
+     * size the customer asked for disappears.
+     */
+    seedMasterMaterials();
+
+    $proposed = strandedProduct(['proposed_at' => now()]);
+    $used = strandedProduct(['nominal_height' => '4321', 'proposed_at' => now(), 'reviewed_at' => now()]);
+
+    DB::table('keywords')->insert([
+        'keyword' => 'in use', 'type' => 'positive', 'product_id' => $used->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    test()->artisan('catalogue:sync --apply')->assertSuccessful();
+
+    expect($proposed->fresh())->not->toBeNull()
+        ->and($proposed->fresh()->deprecated)->toBeFalse()
+        ->and($used->fresh()->deprecated)->toBeFalse();
+});
+
+it('would be a disaster if a bad file could deprecate the catalogue in one run', function () {
+    seedMasterMaterials();
+
+    foreach ([1, 2, 3, 4] as $i) {
+        $product = strandedProduct(['nominal_height' => (string) (7000 + $i)]);
+        DB::table('keywords')->insert([
+            'keyword' => "in use $i", 'type' => 'positive', 'product_id' => $product->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    test()->artisan('catalogue:sync --apply --max-deprecations=3')->assertFailed();
+
+    expect(Product::query()->where('deprecated', true)->count())->toBe(0);
+
+    test()->artisan('catalogue:sync --apply --max-deprecations=4')->assertSuccessful();
+
+    expect(Product::query()->where('deprecated', true)->count())->toBe(4);
+});

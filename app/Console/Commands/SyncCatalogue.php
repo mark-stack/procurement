@@ -49,7 +49,8 @@ class SyncCatalogue extends Command
 {
     protected $signature = 'catalogue:sync
                             {--apply : Write the changes. Without this nothing is written}
-                            {--max-deletes=25 : Refuse a plan that would delete more than this}';
+                            {--max-deletes=25 : Refuse a plan that would delete more than this}
+                            {--max-deprecations=25 : Refuse a plan that would deprecate more than this}';
 
     protected $description = 'Reconcile the platform catalogue to database/seeders/Data/MasterMaterials.php';
 
@@ -100,11 +101,14 @@ class SyncCatalogue extends Command
          * and a deletion is not, so a deploy log that ran them together would be the one place
          * somebody could not tell what had happened.
          */
+        $this->reportUpdates($plan['update']);
+        $this->report('Left alone (proposed by an upload, not in the file - run catalogue:dump to keep them)', $plan['kept']);
         $this->report('Deleting (nothing refers to these)', $plan['delete']);
         $this->report('Deprecating (still in use here)', $plan['deprecate']);
 
         $cap = (int) $this->option('max-deletes');
-        $overCap = count($plan['delete']) > $cap;
+        $deprecationCap = (int) $this->option('max-deprecations');
+        $overCap = count($plan['delete']) > $cap || count($plan['deprecate']) > $deprecationCap;
 
         /*
          * A dry run WARNS about the cap and still succeeds, where an apply refuses.
@@ -116,10 +120,12 @@ class SyncCatalogue extends Command
          */
         if ($overCap && ! $this->option('apply')) {
             $this->warn(sprintf(
-                'This plan would delete %d products, over the cap of %d. It would be refused with '
-                .'--apply; raise --max-deletes if that is really the intention.',
+                'This plan is over the cap: it would delete %d products (cap %d) and deprecate %d (cap %d). It would be '
+                .'refused with --apply; raise --max-deletes / --max-deprecations if that is really the intention.',
                 count($plan['delete']),
                 $cap,
+                count($plan['deprecate']),
+                $deprecationCap,
             ));
         }
 
@@ -131,10 +137,12 @@ class SyncCatalogue extends Command
 
         if ($overCap) {
             $this->error(sprintf(
-                'Refusing to delete %d products in one run; the cap is %d. Raise it with '
-                .'--max-deletes if that is really the intention.',
+                'Refusing to delete %d products (cap %d) and deprecate %d (cap %d) in one run. Raise '
+                .'--max-deletes / --max-deprecations if that is really the intention.',
                 count($plan['delete']),
                 $cap,
+                count($plan['deprecate']),
+                $deprecationCap,
             ));
 
             return self::FAILURE;
@@ -151,6 +159,32 @@ class SyncCatalogue extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Every update with the values it changes. The file wins over the database, so a value someone
+     * corrected in the admin screen is put back here - and a count alone would hide that.
+     *
+     * @param  array<int, array<string, mixed>>  $updates
+     */
+    private function reportUpdates(array $updates): void
+    {
+        if ($updates === []) {
+            return;
+        }
+
+        $this->line('');
+        $this->line('Updating (the file overwrites the database):');
+
+        foreach ($updates as $update) {
+            $changes = [];
+
+            foreach ($update['changes'] as $column => $change) {
+                $changes[] = sprintf('%s %s -> %s', $column, json_encode($change['from']), json_encode($change['to']));
+            }
+
+            $this->line(sprintf('  #%d %s  - %s', $update['id'], $update['label'], implode(', ', $changes)));
+        }
     }
 
     /**

@@ -261,9 +261,29 @@ class MaterialsJsonImport
          */
         $deprecate = [];
         $delete = [];
+        $kept = [];
 
         if ($payload['mode'] === 'replace' && $errors === []) {
             $absent = $existing->reject(fn (Product $product) => isset($matchedIds[$product->id]));
+
+            /*
+             * A row a customer's upload proposed is not in the file because no one has put it there
+             * yet, not because the file dropped it. Retiring it would take a size out from under the
+             * very project that asked for it - and the proposals flag would turn its own review queue
+             * into a deprecation list on the next deploy. It stays until a person dumps it into the
+             * file (catalogue:dump), at which point it is matched like any other row.
+             */
+            $kept = $absent
+                ->filter(fn (Product $product) => $product->proposed_at !== null)
+                ->map(fn (Product $product) => [
+                    'id' => $product->id,
+                    'label' => $this->label($product->toArray()),
+                    'description' => $product->description,
+                ])
+                ->values()
+                ->all();
+
+            $absent = $absent->filter(fn (Product $product) => $product->proposed_at === null);
             $usage = $deleteUnused ? (new ProductUsage)->forMany($absent) : [];
 
             foreach ($absent as $product) {
@@ -293,6 +313,7 @@ class MaterialsJsonImport
             'update' => $update,
             'deprecate' => $deprecate,
             'delete' => $delete,
+            'kept' => $kept,
             'unchanged' => $unchanged,
             'errors' => $errors,
             'counts' => [
