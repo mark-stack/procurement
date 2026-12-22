@@ -3,6 +3,7 @@
 namespace App\Actions\Bar;
 
 use App\Enums\NestingEnums;
+use App\Exceptions\UnorderableNestException;
 use App\Formatters\UniqueLetterIDGenerator;
 use App\Models\Bar;
 use App\Models\Batch;
@@ -191,11 +192,10 @@ class CreateBarsAndOffcuts
                         if ($offcut) {
                             /*
                              * Somebody took this piece out of inventory between the nest being
-                             * suggested and it being saved - see Offcut::removeFromInventory. The nest
-                             * is a cut plan built around it, so unpicking it here would leave the
-                             * batch's totals unbalanced; it is consumed as planned and the
-                             * contradiction is said out loud instead, because the yard is about to go
-                             * looking for steel somebody has already reported gone.
+                             * suggested and it being saved - see Offcut::removeFromInventory. The plan
+                             * counts on steel the yard has reported gone, so the order list would buy
+                             * too little. Refused rather than consumed as planned: the throw rolls the
+                             * lock back, and the next press nests without it.
                              */
                             if ($offcut->isRemoved()) {
                                 Log::warning('A nest consumed an offcut that had been removed from inventory', [
@@ -204,6 +204,12 @@ class CreateBarsAndOffcuts
                                     'batch_id' => $batch->id,
                                     'removed_reason' => $offcut->removed_reason,
                                 ]);
+
+                                throw new UnorderableNestException(
+                                    'Offcut '.$offcut->unique_mark.' was removed from inventory after this nest'
+                                    .' was suggested, so the plan counted on steel that is not there. Nothing'
+                                    .' was locked - press again to nest without it.'
+                                );
                             }
 
                             $offcut->batch_to_id = $batch->id;

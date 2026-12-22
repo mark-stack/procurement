@@ -927,9 +927,12 @@ class NestingFormatter
                 $productCategoryOfPiece = $pieceData['product_category'];
                 $pieceIsAssignedToBatch = false;
                 foreach ($supplierGroupsWithIncludedProducts as $supplierGroup => $includedProducts) {
-                    if (in_array($productCategoryOfPiece, $includedProducts)) {
+                    if (in_array($productCategoryOfPiece, $includedProducts, true)) {
                         $resultAssigned[$supplierGroup][] = $pieceData;
                         $pieceIsAssignedToBatch = true;
+
+                        //One merchant per material: a category listed under two groups was ordered twice
+                        break;
                     }
                 }
 
@@ -2072,6 +2075,23 @@ class NestingFormatter
      * direction that matters, so a bar could be packed past its own length and every piece came up
      * short. Rounding up is the only safe direction for a cut list.
      */
+    /**
+     * How many of a part to cut or buy, as a whole number.
+     *
+     * pieces.actual_qty is a string column, and a bare (int) cast truncated "2.5" to 2 and read a null
+     * as 0 - both ways of ordering less than the sheet asked for. A fraction rounds UP (a part cannot
+     * be half cut, and short steel costs more than spare steel), and a missing quantity is one, the
+     * same reading the importer gives a blank cell (CsvService::getSubQty).
+     */
+    private function wholeQuantity(string|int|float|null $quantity): int
+    {
+        if ($quantity === null || trim((string) $quantity) === '') {
+            return 1;
+        }
+
+        return max(0, (int) ceil((float) $quantity));
+    }
+
     private function cutLength(string|int|float|null $length): int
     {
         return (int) ceil((float) $length);
@@ -2696,8 +2716,9 @@ class NestingFormatter
         /*
          * Get pieces that match spec
          */
+        //Strict: the spec was read off these same pieces, and a loose match merges null, '' and 0
         foreach ($uniquePieceSpec as $field => $value) {
-            $pieces = $pieces->where($field, $value);
+            $pieces = $pieces->where($field, '===', $value);
         }
         $pieces = $pieces->sortBy('actual_length');
 
@@ -2742,7 +2763,7 @@ class NestingFormatter
         foreach ($pieces as $piece) {
             $projectId = $piece->project->id;
 
-            for ($i = 0; $i < (int) $piece->actual_qty; $i++) {
+            for ($i = 0; $i < $this->wholeQuantity($piece->actual_qty); $i++) {
                 $cutLengthsRequired[] = [
                     'project' => $projectId,
                     "piece_id" => $piece->id,
@@ -2793,7 +2814,7 @@ class NestingFormatter
                  */
                 $pieces = $allPieces;
                 foreach ($uniquePieceSpec as $field => $value) {
-                    $pieces = $pieces->where($field, $value);
+                    $pieces = $pieces->where($field, '===', $value);
                 }
                 $pieces = $pieces->sortBy('product_category'); //todo something more useful
 
@@ -2857,7 +2878,7 @@ class NestingFormatter
                  */
                 $pieces = $allPieces;
                 foreach ($uniquePieceSpec as $field => $value) {
-                    $pieces = $pieces->where($field, $value);
+                    $pieces = $pieces->where($field, '===', $value);
                 }
                 $pieces = $pieces->sortBy('product_category'); //todo something more useful
 
@@ -2881,7 +2902,7 @@ class NestingFormatter
                         'nominal_units' => $piece->nominal_units,
                         'quantity' => $piece->actual_qty,
                     ];
-                    $totalQty = $totalQty + $piece->actual_qty;
+                    $totalQty = $totalQty + $this->wholeQuantity($piece->actual_qty);
                 }
 
                 $appended->pieces = $piecesArray;

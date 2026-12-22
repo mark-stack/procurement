@@ -965,6 +965,11 @@ class CsvService
                 $maxQuantity = (int) config('templates.import.max_plausible_quantity');
                 $maxLength = (int) config('templates.import.max_plausible_length_mm');
 
+                //A part is cut whole: the nest rounds this up, so say it rather than let 2.5 become 3 unseen
+                if (floor((float) $subQty) !== (float) $subQty) {
+                    $implausible[] = $row['description'].' (quantity '.$subQty.' is not a whole number, ordered as '.(int) ceil((float) $subQty).')';
+                }
+
                 if ($maxQuantity > 0 && $subQty > $maxQuantity) {
                     $implausible[] = $row['description'].' (quantity '.$subQty.')';
                 }

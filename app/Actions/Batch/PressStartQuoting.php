@@ -4,6 +4,7 @@ namespace App\Actions\Batch;
 
 use App\Formatters\NestingFormatter;
 use App\Models\Batch;
+use App\Exceptions\UnorderableNestException;
 use App\Models\User;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\NotificationImplementations\NotificationColleagueQuotedImplementation;
@@ -101,6 +102,28 @@ class PressStartQuoting
             ];
         }
 
+        /*
+         * A project with rows still waiting on a clarification is not ready, and its already-matched
+         * pieces are in piecesReadyForBatching all the same - the pieces are what the nest reads, and a
+         * row with no answer yet has none. Locking would buy part of the project and leave the rest to
+         * be bought later as a second order. Refused with the names, so the presser knows whose
+         * clarification it is waiting on.
+         */
+        $waiting = $business->projectsRequiringClarification()
+            ->whereIn('id', $piecesReadyForBatching->pluck('project_id')->unique())
+            ->pluck('name')
+            ->all();
+
+        if ($waiting !== []) {
+            return [
+                'allowed' => true,
+                'batch' => null,
+                'refusal' => 'Some material is still waiting on a clarification, so locking now would order'
+                    .' only part of it: '.implode(', ', $waiting).'. Answer the clarification (or remove'
+                    .' those rows) first.',
+            ];
+        }
+
         try {
             /*
              * The locking, the batch, the nesting and the order approvals all live in the action. The
@@ -109,6 +132,9 @@ class PressStartQuoting
              * all arrive here holding the same list of unbatched pieces.
              */
             $batch = StartQuoting::run($user, $business, $piecesReadyForBatching);
+        } catch (UnorderableNestException $e) {
+            //Rolled back like any other throw, but the reason is the user's to act on
+            return ['allowed' => true, 'batch' => null, 'refusal' => $e->getMessage()];
         } catch (Throwable $e) {
             /*
              * The transaction rolled back, so no batch exists. Said out loud: a silent redirect made

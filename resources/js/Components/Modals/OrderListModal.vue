@@ -56,10 +56,14 @@
             return {
                 ...group,
                 lines,
+                warnings: shared.orderListWarnings(group.batchGroup),
                 tabs: tabsFor(group),
             };
         })
-        .filter(group => group.lines.length > 0));
+        .filter(group => group.lines.length > 0 || group.warnings.length > 0));
+
+    //Material in no supplier group: in no block above, so in no order unless somebody buys it another way
+    const unassigned = computed(() => props.orderList?.unassigned ?? []);
 
     /*
      * The card with no batch row behind it - the one everything waiting is sitting on. Its nest is a
@@ -311,11 +315,16 @@
                 Nothing to buy. On a nested batch that means no nest was saved against it; on the
                 pending card it means nothing in the Nesting column is cut from stock lengths yet.
             -->
-            <p v-else-if="groups.length === 0" class="py-16 text-center text-gray-600">
+            <p v-else-if="groups.length === 0 && unassigned.length === 0" class="py-16 text-center text-gray-600">
                 There is nothing to order on this batch.
             </p>
 
             <div v-else class="mt-5 space-y-4">
+                <div v-if="unassigned.length > 0" class="p-3 text-sm text-amber-900 border-2 border-amber-400 rounded-xl bg-amber-50">
+                    <p class="font-semibold">Not on any order below - buy these another way:</p>
+                    <p>{{ unassigned.join(', ') }}</p>
+                </div>
+
                 <div
                     v-for="group in groups"
                     :key="group.supplierGroup"
@@ -524,7 +533,11 @@
                             <pre
                                 :class="isOpenBatch ? 'min-h-[5.5rem] sm:min-h-[6.5rem]' : null"
                                 class="p-3 pr-24 overflow-x-auto text-sm text-gray-800 rounded-lg bg-gray-50"
-                            >{{ group.lines.join('\n') }}</pre>
+                            >{{ group.lines.length > 0 ? group.lines.join('\n') : 'Nothing on this list.' }}</pre>
+
+                            <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 rounded-lg bg-amber-50">
+                                <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>
+                            </ul>
 
                             <!--
                                 In the corner of the lines it copies, rather than under them or in
