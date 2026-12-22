@@ -869,8 +869,15 @@
                                         <template v-if="attempt.answered">A template now reads this file - it is ready to release.</template>
                                         <template v-else>Save a template that reads this file, then release it.</template>
                                     </p>
-                                    <div class="flex flex-wrap items-center mt-2 gap-x-3 gap-y-2">
+                                    <label :for="`release-name-${attempt.id}`" class="block mt-2 text-xs font-medium text-blue-900 dark:text-blue-100">
+                                        Project name to create for the customer
+                                    </label>
+                                    <p class="text-xs text-blue-800 dark:text-blue-200">
+                                        Optional. Leave blank to use "{{attempt.project_name}}", the name they typed. Fill it in only if that name is now taken in their account.
+                                    </p>
+                                    <div class="flex flex-wrap items-center mt-1 gap-x-3 gap-y-2">
                                         <input
+                                            :id="`release-name-${attempt.id}`"
                                             v-model="releaseNames[attempt.id]"
                                             type="text"
                                             :placeholder="attempt.project_name"
@@ -1810,9 +1817,7 @@
                                                     Name
                                                 </th>
 
-                                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left rtl:text-right text-gray-500 dark:text-gray-400">
-                                                    Detects
-                                                </th>
+                                                
 
                                                 <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left rtl:text-right text-gray-500 dark:text-gray-400">
                                                     Status
@@ -1870,19 +1875,8 @@
                                                                 >
                                                                     Written by an upload &middot; not reviewed
                                                                 </small>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td class="px-4 py-4 text-sm">
-                                                        <!-- The labels an upload has to carry to be read by this template -->
-                                                        <div v-if="template.expected_heading_labels?.length" class="max-w-md text-gray-700 whitespace-normal dark:text-gray-300">
-                                                            <code class="text-xs">{{template.expected_heading_labels.join(' · ')}}</code>
-                                                            <small class="block text-gray-500 dark:text-gray-400">
-                                                                from {{template.heading_cell}}
-                                                            </small>
-                                                        </div>
-
-                                                        <!--
+                                                                <!-- Why this row cannot detect, or reads oddly: kept from the old Detects column -->
+                                                                <!--
                                                             Recorded before templates drove detection, so it describes a
                                                             spreadsheet without being able to find one. Worth keeping and
                                                             worth saying, or an admin wonders why the file never imports.
@@ -1890,7 +1884,7 @@
                                                         <small
                                                             v-for="(reason,index) in template.detection.blocked_by"
                                                             :key="'blocked-'+index"
-                                                            class="block max-w-md text-red-700 whitespace-normal dark:text-red-400"
+                                                            class="block max-w-xs text-red-700 whitespace-normal dark:text-red-400"
                                                         >
                                                             &#10007; {{reason}}
                                                         </small>
@@ -1903,11 +1897,14 @@
                                                         <small
                                                             v-for="(warning,index) in template.detection.warnings"
                                                             :key="'warning-'+index"
-                                                            class="block max-w-md text-amber-700 whitespace-normal dark:text-amber-300"
+                                                            class="block max-w-xs text-amber-700 whitespace-normal dark:text-amber-300"
                                                         >
                                                             &#9888; {{warning}}
                                                         </small>
+                                                            </div>
+                                                        </div>
                                                     </td>
+                                                    
                                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                                         <div
                                                             :class="template.detection.detects ? 'bg-emerald-100/60' : 'bg-yellow-100/60'"

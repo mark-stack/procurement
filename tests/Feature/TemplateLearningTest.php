@@ -225,6 +225,45 @@ it('would be a disaster if a template that imports nothing were saved anyway', f
     expect($user->business->templates()->count())->toBe(0);
 });
 
+it('tells the customer plainly when nothing in the sheet is something we sell, and bothers nobody', function () {
+    /*
+     * A list of nothing but bolts used to end as "the template failed, our team has been sent it" - a
+     * promise nobody could keep, because the file was read perfectly and there is nothing to finish.
+     * Every row off the plan is a plain no: no attempt, no email, and the customer is told why.
+     */
+    seedMasterMaterials();
+    fakeLearningCalls([
+        'name' => 'Bolt Summary',
+        'heading_cell' => 'A7',
+        'expected_heading_labels' => ['Bolt Dia', 'Bolt Grade', 'Length(mm)', 'Qty', 'Comments'],
+        'first_grade_cell' => 'E8',
+        'first_length_required_cell' => 'M8',
+        'first_width_required_cell' => 'A8',
+        'first_sub_qty_cell' => 'P8',
+        'skip_or_finish_check_cell' => 'A8',
+        'is_last_data_row' => 'Bolt Dia',
+        'compound_description_prefix' => 'M',
+        'compound_description_suffix' => 'mm',
+        'compound_description_cells' => ['A8', 'E8', 'M8'],
+        'assembly_mark_rule' => 'FIXED',
+        'assembly_mark_cell' => 'F4',
+    ]);
+
+    Storage::fake('local');
+    Notification::fake();
+
+    createUser(1, createBusiness('platform'), true, true);
+    $user = customerWithNoTemplates();
+
+    uploadToNewProject($user, learningUpload('tekla_bolt_summary_top.xlsx'))
+        ->assertSessionHas('warning', TemplateLearningEnums::NOT_SOLD->customerMessage(['tekla_bolt_summary_top.xlsx']));
+
+    expect(TemplateLearningAttempt::count())->toBe(0)
+        ->and(Project::count())->toBe(0);
+
+    Notification::assertNothingSent();
+});
+
 it('keeps the file and the proposal when it gives up, and tells an admin', function () {
     /*
      * What used to be a sentence asking the customer to email the file to support, which meant the
@@ -790,6 +829,39 @@ function recordAssemblyListTemplate(App\Models\Business $business): Template
         ...collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List'),
     ]);
 }
+
+it('would be a disaster if an upload were released through a template that finds the table but cannot read it', function () {
+    /*
+     * Finding the heading row is all "a template reads this file" used to mean, so a template with its
+     * description column pointing at nothing still let the release through - and the customer got an
+     * email saying their project was ready, over an empty one.
+     */
+    seedMasterMaterials();
+    config(['anthropic.key' => null]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+    $admin = createUser(1, createBusiness('platform'), true, true);
+
+    uploadToNewProject($user, learningUpload(), 'Warehouse 4');
+    $attempt = TemplateLearningAttempt::query()->sole();
+
+    $template = recordAssemblyListTemplate($user->business);
+    $template->update(['first_description_cell' => 'Z7']);
+
+    $response = $this->actingAs($admin)
+        ->post(route('admin.businesses.template.attempts.release', [$user->business->id, $attempt->id]))
+        ->assertSessionHasErrors('release');
+
+    //The test's own refusal, not "no template reads this file"
+    expect(session('errors')->first('release'))->toContain('does not pass its test');
+
+    expect(Project::count())->toBe(0)
+        ->and($attempt->fresh()->released_at)->toBeNull()
+        ->and($attempt->fresh()->hasSample())->toBeTrue();
+
+    Notification::assertNotSentTo($user, App\Notifications\UploadReleasedEmail::class);
+});
 
 it('finishes a failed upload for the customer once a template reads it, and emails them', function () {
     seedMasterMaterials();

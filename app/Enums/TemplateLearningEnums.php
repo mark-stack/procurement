@@ -31,6 +31,15 @@ enum TemplateLearningEnums: string
     case THROTTLED = 'THROTTLED';
 
     /**
+     * The sheet was read perfectly and every row of it is something this business is not sold on its
+     * plan - a list of nothing but bolts, say, for a business that buys steel sections.
+     *
+     * Never recorded and nobody is emailed: there is no template to write and no admin to ask,
+     * because nothing is wrong with the file. It is the one outcome here that is a plain "no".
+     */
+    case NOT_SOLD = 'NOT_SOLD';
+
+    /**
      * What the customer is told.
      *
      * The same sentence for the two failures that are ours to fix, and its own for the throttle:
@@ -47,6 +56,16 @@ enum TemplateLearningEnums: string
     {
         $many = count($names) > 1;
         $it = $many ? 'them' : 'it';
+
+        if ($this === self::NOT_SOLD) {
+            $what = match (true) {
+                $names === [] => 'every item in this spreadsheet',
+                $many => 'every item in '.implode(', ', $names),
+                default => "every item in {$names[0]}",
+            };
+
+            return "We could not import anything from this upload: {$what} is outside what we supply. We only quote and nest steel sections (beams, channels, angles, tubes, plate and the like), so fasteners and other items are left out. Please upload a list that includes steel sections. There is no need to email it to anyone.";
+        }
 
         if ($this === self::THROTTLED) {
             $what = match (true) {
