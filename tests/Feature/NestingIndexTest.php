@@ -2019,7 +2019,8 @@ it('does not unpack every nest again for a second look at the same page', functi
 
     $readNests = 0;
     DB::listen(function ($query) use (&$readNests) {
-        if (str_contains($query->sql, 'nested_state')) {
+        //The fingerprint asks for the nest's length, which decodes nothing - it is the blob itself that costs
+        if (str_contains(str_replace('length(nested_state)', '', $query->sql), 'nested_state')) {
             $readNests++;
         }
     });

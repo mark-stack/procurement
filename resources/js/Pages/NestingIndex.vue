@@ -78,6 +78,8 @@
      */
     const batchEfficiency = ref(null);
     const pendingUsage = ref(null);
+    //A failed request has to read as failed, not as an endless "calculating..."
+    const efficiencyFailed = ref(false);
 
     //Computed
     /*
@@ -295,6 +297,10 @@
     }
 
     function efficiencyLoading(batch) {
+        if (efficiencyFailed.value) {
+            return false;
+        }
+
         if (batch.stage === 'NESTING') {
             //Nothing waiting, so no figure was asked for and none is coming - see onMounted()
             return !isEmptyOpenBatch(batch) && pendingUsage.value === null;
@@ -315,6 +321,10 @@
 
         if (efficiency > 0) {
             return efficiency + '% usage';
+        }
+
+        if (efficiencyFailed.value) {
+            return 'usage unavailable';
         }
 
         return efficiencyLoading(batch) ? 'calculating...' : null;
@@ -822,6 +832,7 @@
     function downloadEfficiencies() {
         batchEfficiency.value = null;
         pendingUsage.value = null;
+        efficiencyFailed.value = false;
 
         downloadEfficiency();
 
@@ -842,6 +853,7 @@
             batchEfficiency.value = response.data.efficiency ?? {};
         } catch (error) {
             console.error('Error fetching batch efficiency:', error);
+            efficiencyFailed.value = true;
         }
     }
 
@@ -852,6 +864,7 @@
             pendingUsage.value = response.data.usageData ?? {};
         } catch (error) {
             console.error('Error fetching usage data:', error);
+            efficiencyFailed.value = true;
         }
     }
 
