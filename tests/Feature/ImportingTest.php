@@ -407,7 +407,7 @@ it('would be a disaster if the figure in a cell was not the figure that was writ
         ->and($length('1 250'))->toBe(1250.0)
         //Feet and inches are a measurement, so they settle their own units
         ->and(round((float) $length('3\'-6"')))->toBe(1067.0)
-        ->and(round((float) $length('48"')))->toBe(1219.0)
+        ->and(round((float) $length('48"')))->toBe(1220.0)
         //A fraction with no inch mark is a fraction of whatever the column is in
         ->and($length('1 1/2'))->toBe(1500.0)
         //A cell that names its own unit is believed, which is what settles a genuine 15mm part
@@ -761,12 +761,13 @@ it('would be a disaster if a table that read everything cried wolf about its own
     expect($tables[0]['possibly_missed'])->toBe([]);
 });
 
-it('rounds a length with decimal places to the nearest whole millimetre', function () {
+it('rounds a length with decimal places UP to the next whole millimetre, never short', function () {
     $csvService = new CsvService;
     $algo = NestingEnums::METERAGE->value;
 
-    expect($csvService->normalisedLength($algo, 867.36))->toBe(867.0)
-        ->and($csvService->normalisedLength($algo, 894.39, 'mm'))->toBe(894.0)
+    expect($csvService->normalisedLength($algo, 867.36))->toBe(868.0)
+        ->and($csvService->normalisedLength($algo, 894.39, 'mm'))->toBe(895.0)
+        ->and($csvService->normalisedLength($algo, 0.867, 'm'))->toBe(867.0)
         ->and($csvService->normalisedLength($algo, 895.56))->toBe(896.0)
         ->and($csvService->normalisedLength($algo, 0.8675, 'm'))->toBe(868.0);
 });

@@ -1193,8 +1193,8 @@ class CsvService
             default => $figure < 20 ? $figure * 1000 : $figure,
         };
 
-        //Whole millimetres: 867.36 is cut as 867, and 0.8675m (867.5mm) as 868. Steel is not cut finer, and it keeps float dust out of the totals.
-        return round($millimetres);
+        //Whole millimetres, rounded UP: 867.36 is cut as 868. A part cut a fraction short is scrap and a part a fraction long is trimmed, so this is the only safe direction. The inner round keeps float dust (0.867 * 1000 = 867.0000000001) from costing a whole millimetre.
+        return ceil(round($millimetres, 3));
     }
 
     /**

@@ -32,7 +32,9 @@
     }
 
     function displayArea(piece){
-        return ""; //todo
+        //"2 off 1,200 x 600 mm"
+        const size = parseInt(piece.length).toLocaleString() + (piece.width ? " x " + parseInt(piece.width).toLocaleString() : "");
+        return piece.quantity + " off " + size + " mm";
     }
 
     function displayBundle(piece){
@@ -70,7 +72,10 @@
 
     <!-- AREA -->
     <div v-if="nestingAlgo === 'AREA'" class="text-sm">
-
+        <p v-for="piece in pieces">
+            {{ displayArea(piece) }} ({{lettersProjectArray[piece.project.id]}})
+        </p>
+        <p class="italic">Not nested yet - order by hand.</p>
     </div>
 
     <!-- BUNDLE -->

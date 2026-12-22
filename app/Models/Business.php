@@ -524,8 +524,24 @@ class Business extends Model
                         $query->whereIn('product_category', $productCategories)
                             ->where(function (Builder $query) use ($supplierCategory) {
                                 $query
-                                    //Cut from new stock: it is only in the yard once that order lands
+                                    /*
+                                     * Cut from new stock that somebody marked delivered by hand. The
+                                     * supplier-free marks (the whole batch, or this merchant's block)
+                                     * write the batch and no order at all, and nothing creates quotes or
+                                     * orders any more - so keying on orders alone kept every such
+                                     * offcut out of inventory for good.
+                                     */
                                     ->whereExists(function ($query) use ($supplierCategory) {
+                                        $query->selectRaw('1')
+                                            ->from('batches as delivered_batches')
+                                            ->whereColumn('delivered_batches.id', 'offcuts.batch_from_id')
+                                            ->where(function ($query) use ($supplierCategory) {
+                                                $query->whereNotNull('delivered_batches.delivered_at')
+                                                    ->orWhereJsonContains('delivered_batches.delivered_supplier_groups', $supplierCategory);
+                                            });
+                                    })
+                                    //Cut from new stock: it is only in the yard once that order lands
+                                    ->orWhereExists(function ($query) use ($supplierCategory) {
                                         $query->selectRaw('1')
                                             ->from('orders')
                                             ->whereColumn('orders.batch_id', 'offcuts.batch_from_id')

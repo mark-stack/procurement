@@ -1058,9 +1058,16 @@ class NestingFormatter
      */
     private function wherePieceSpecField(Builder $query, string $field, mixed $value): Builder
     {
-        return $value === null
-            ? $query->whereNull($field)
-            : $query->where($field, $value);
+        if ($value !== null) {
+            return $query->where($field, $value);
+        }
+
+        //Blank text columns are '' in the catalogue and null on a custom product - one spec, so match both
+        if (in_array($field, ['material', 'grade', 'surface'], true)) {
+            return $query->where(fn (Builder $blank) => $blank->whereNull($field)->orWhere($field, ''));
+        }
+
+        return $query->whereNull($field);
     }
 
     public function meterageAlgorithm(
@@ -2564,7 +2571,36 @@ class NestingFormatter
             "checks" => $checks,
             'type' => $type,
             "lettersProjectArray" => $lettersProjectArray,
+            'warnings' => $this->warnings($piecesNested ?? [], $business),
         ];
+    }
+
+    /**
+     * What a nest cannot promise, said in words on the screen that shows it.
+     *
+     * None of these fails a check - the plan is internally consistent - but each one means the figures
+     * are not the whole truth about what to buy or cut.
+     *
+     * @param  array<string, mixed>  $piecesNested
+     * @return array<int, string>
+     */
+    public function warnings(array $piecesNested, Business $business): array
+    {
+        $warnings = [];
+
+        $areaItems = $piecesNested[NestingEnums::AREA->value] ?? [];
+        if (count($areaItems) > 0) {
+            $warnings[] = 'Plate and sheet material is not nested yet. It is listed with its sizes but is not'
+                .' in the order list, the totals or the efficiency figures - order it by hand.';
+        }
+
+        if (count($piecesNested[NestingEnums::METERAGE->value] ?? []) > 0 && $this->kerf($business) === 0) {
+            $warnings[] = 'No saw cut width is set, so every bar is planned as if the blade removed nothing. On the'
+                .' saw each cut loses a few millimetres and the last piece of a full bar comes up short.'
+                .' Set the kerf in the nesting settings.';
+        }
+
+        return $warnings;
     }
 
     /**
@@ -2572,7 +2608,15 @@ class NestingFormatter
      */
     public function piecesReadyForBatching(Business $business): Collection
     {
+        /*
+         * Not the projects still waiting on a clarification. Their already-matched lines used to be
+         * swept into the batch anyway, so half a project was ordered and the rest became a second
+         * batch with a second order once it was answered.
+         */
+        $awaitingClarification = $business->projectsRequiringClarification()->pluck('id')->all();
+
         return Piece::query()
+            ->whereNotIn('project_id', $awaitingClarification)
             //Every nesting algo reads $piece->project, once per piece and once per cut
             ->with("project")
             ->whereRelation("project.user.business","id","=",$business->id)
@@ -2625,7 +2669,7 @@ class NestingFormatter
         foreach ($pieces as $piece) {
             $spec = [];
             foreach ($fieldLabels as $field) {
-                $spec[$field] = $piece->{$field};
+                $spec[$field] = $this->specValue($piece->{$field});
             }
 
             //Keyed so the same spec collapses, however many pieces share it
@@ -2635,6 +2679,37 @@ class NestingFormatter
         ksort($specs);
 
         return array_values($specs);
+    }
+
+    /**
+     * A spec value with blank and absent read as one thing.
+     *
+     * The catalogue stores a blank column as '' while a piece written from a custom product can carry
+     * null, and the two are the same spec. Left apart they made two groups that Collection::where() -
+     * loose, so '' == null - then each matched BOTH sets of pieces, and every one of them was nested
+     * twice with the checks, which count the same doubled list, still passing.
+     */
+    private function specValue(mixed $value): mixed
+    {
+        return $value === '' ? null : $value;
+    }
+
+    /**
+     * The pieces of a collection that are exactly this spec. Strict, for the reason specValue() gives.
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    private function piecesMatchingSpec(Collection $pieces, array $spec): Collection
+    {
+        return $pieces->filter(function ($piece) use ($spec) {
+            foreach ($spec as $field => $value) {
+                if ($this->specValue($piece->{$field}) !== $value) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
     }
 
     private function nestingMeterageAlgo(Collection $allPieces, array $lettersProjectArray, Business $business): array
@@ -2696,9 +2771,7 @@ class NestingFormatter
         /*
          * Get pieces that match spec
          */
-        foreach ($uniquePieceSpec as $field => $value) {
-            $pieces = $pieces->where($field, $value);
-        }
+        $pieces = $this->piecesMatchingSpec($pieces, $uniquePieceSpec);
         $pieces = $pieces->sortBy('actual_length');
 
         $piecesArray = [];
@@ -2791,10 +2864,7 @@ class NestingFormatter
                 /*
                  * Get pieces that match spec
                  */
-                $pieces = $allPieces;
-                foreach ($uniquePieceSpec as $field => $value) {
-                    $pieces = $pieces->where($field, $value);
-                }
+                $pieces = $this->piecesMatchingSpec($allPieces, $uniquePieceSpec);
                 $pieces = $pieces->sortBy('product_category'); //todo something more useful
 
                 //Material spec
@@ -2807,9 +2877,22 @@ class NestingFormatter
                 $appended->algo = NestingEnums::AREA->value;
 
                 $stockLengths = [];
-                $piecesArray = [];
 
-                //todo loop
+                /*
+                 * Nothing is nested for an area material yet, but what was asked for is still listed.
+                 * The list used to be empty, so a plate line sat in the batch with no size and no
+                 * quantity anywhere on it and nobody was told it had to be ordered by hand.
+                 */
+                $piecesArray = [];
+                foreach ($pieces as $piece) {
+                    $piecesArray[] = [
+                        'project' => $piece->project,
+                        'length' => $piece->actual_length,
+                        'width' => $piece->actual_width,
+                        'nominal_units' => $piece->nominal_units,
+                        'quantity' => $piece->actual_qty,
+                    ];
+                }
 
                 $appended->pieces = $piecesArray;
                 $appended->purchasable = $stockLengths;
@@ -2855,10 +2938,7 @@ class NestingFormatter
                  * Reassigning is what keeps each spec's quantity to its own pieces; without it every
                  * spec was nested against every bundle piece and the order quantity multiplied.
                  */
-                $pieces = $allPieces;
-                foreach ($uniquePieceSpec as $field => $value) {
-                    $pieces = $pieces->where($field, $value);
-                }
+                $pieces = $this->piecesMatchingSpec($allPieces, $uniquePieceSpec);
                 $pieces = $pieces->sortBy('product_category'); //todo something more useful
 
                 //Material spec
