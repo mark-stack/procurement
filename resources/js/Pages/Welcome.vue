@@ -169,54 +169,56 @@
 </script>
 
 <template>
+  <div class="graph-paper min-h-screen">
     <Head title="Halve your steel cutting waste | SteelNesting.com.au" />
 
     <!-- Nav -->
     <LandingNav/>
 
     <!-- Hero -->
-    <div class="p-5 lg:p-20 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl lg:py-20">
-        <div class="flex flex-col items-center justify-between lg:flex-row">
-            <div class="mb-10 lg:max-w-lg lg:pr-5 lg:mb-0">
-                <div class="max-w-xl mb-16">
-                    <h2 class="max-w-lg mb-6 font-sans text-5xl font-bold tracking-tight text-gray-900 sm:leading-none">
-                        {{calculatorInputs.wasteReductionPct}}% less cutting <u>waste</u>, so you spend
-                        <span class="inline-block text-orange-900">${{savingsDisplay}} less on steel {{termDisplay}}</span>
-                    </h2>
-                    <p class="max-w-lg text-base text-gray-700 md:text-lg">
-                        Steel nesting for Australian fabricators.
+    <div class="relative border-b-2 border-[#0e3b4a]">
+        <!-- A plotted curve on the hero: decorative, the page is graph paper -->
+        <svg class="absolute inset-0 w-full h-full" viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true"><line x1="6" y1="0" x2="6" y2="100" stroke="#0e3b4a" stroke-width=".3" vector-effect="non-scaling-stroke" opacity=".35"/><line x1="0" y1="92" x2="160" y2="92" stroke="#0e3b4a" stroke-width=".3" vector-effect="non-scaling-stroke" opacity=".35"/><path d="M6 92 C60 92 105 70 158 8" fill="none" stroke="#e8541e" stroke-width="2" vector-effect="non-scaling-stroke" opacity=".45"/></svg>
+        <div class="relative px-5 py-14 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl lg:px-8 lg:py-20">
+            <div class="flex flex-col items-center justify-between gap-12 lg:flex-row">
+                <div class="lg:max-w-xl lg:pr-5">
+                    <p class="inline-block px-3 py-1 mb-6 text-xs font-bold tracking-widest text-[#0e3b4a] uppercase bg-white border-2 border-[#0e3b4a]">
+                        Steel nesting for Australian fabricators
                     </p>
+                    <h1 class="mb-6 text-3xl leading-tight tracking-tight text-[#0e3b4a] sm:text-4xl sm:leading-tight">
+                        {{calculatorInputs.wasteReductionPct}}% less cutting waste, so you spend
+                        <span class="inline-block text-[#e8541e]">${{savingsDisplay}} less on steel {{termDisplay}}</span>
+                    </h1>
+                    <div class="w-40 h-1 mb-6 bg-[#e8541e]" aria-hidden="true"></div>
+                    <p class="mb-8 text-base text-gray-700 md:text-lg">
+                        Nest every live project against the offcuts already on your rack, priced in dollars,
+                        not just millimetres.
+                    </p>
+                    <div class="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+                        <Link v-if="loginAvailable" :href="route('register')" class="inline-flex items-center justify-center w-full h-14 px-8 font-bold tracking-wide text-white uppercase transition duration-200 sm:w-auto bg-[#0e3b4a] shadow-[5px_5px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[3px_3px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50">
+                            {{trialLabel}} free trial
+                        </Link>
+                        <Link v-else :href="route('guest.onboarding')" class="inline-flex items-center justify-center w-full h-14 px-8 font-bold tracking-wide text-white uppercase transition duration-200 sm:w-auto bg-[#0e3b4a] shadow-[5px_5px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[3px_3px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50">
+                            {{trialLabel}} free trial
+                        </Link>
+                        <Link :href="route('try.nesting')" class="font-semibold text-[#0e3b4a] underline underline-offset-4 hover:text-[#e8541e]">
+                            See a worked example
+                        </Link>
+                    </div>
+                    <ul class="flex flex-wrap mt-8 text-sm text-gray-800 gap-x-6 gap-y-2">
+                        <li class="flex items-center"><span class="w-3 h-3 mr-2 bg-[#e8541e]"></span>Built in Australia</li>
+                        <li class="flex items-center"><span class="w-3 h-3 mr-2 bg-[#5aa6b8]"></span>Australian Standards catalogue</li>
+                        <li class="flex items-center"><span class="w-3 h-3 mr-2 bg-[#5aa6b8]"></span>Melbourne support</li>
+                    </ul>
                 </div>
-                <div class="flex flex-col items-center md:flex-row">
-                    <Link
-                        v-if="loginAvailable"
-                        :href="route('register')"
-                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-3 font-medium tracking-wide text-white transition duration-200 rounded shadow-md md:w-auto md:mr-4 md:mb-0 bg-deep-purple-accent-400 hover:bg-deep-purple-accent-700 focus:shadow-outline focus:outline-none"
-                    >
-                        <span class="mr-3">{{trialLabel}} FREE TRIAL</span>
-                    </Link>
-                    <Link
-                        v-else
-                        :href="route('guest.onboarding')"
-                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-3 font-medium tracking-wide text-white transition duration-200 rounded shadow-md md:w-auto md:mr-4 md:mb-0 bg-deep-purple-accent-400 hover:bg-deep-purple-accent-700 focus:shadow-outline focus:outline-none"
-                    >
-                        <span class="mr-3">{{trialLabel}} FREE TRIAL</span>
-                    </Link>
-                </div>
-            </div>
-            <div class="lg:w-1/2">
-                <div class="relative">
-
-                    <img
-                        src="https://framerusercontent.com/images/7c1DajeRRBT7lYlrLnWW397U.png"
-                        style="width:120px"
-                        class="mx-auto"
-                    >
-                    <!-- Pricing slider -->
-                    <SavingsCalculator
-                        :inputs="calculatorInputs"
-                        :plan="plan"
-                    />
+                <div class="w-full max-w-md lg:w-5/12">
+                    <div class="p-4 bg-white border-2 border-[#0e3b4a] shadow-[8px_8px_0_#5aa6b8]">
+                        <!-- Pricing slider -->
+                        <SavingsCalculator
+                            :inputs="calculatorInputs"
+                            :plan="plan"
+                        />
+                    </div>
                 </div>
             </div>
         </div>
@@ -230,16 +232,16 @@
         own sliders, so moving one moves this block too - a reader who tells the page their yield is
         already good sees a smaller claim, not ours repeated at them.
     -->
-    <div class="bg-gray-900">
+    <div class="bg-[#0e3b4a] border-y-4 border-[#e8541e]">
         <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
             <div class="max-w-3xl mb-10 md:mx-auto sm:text-center">
-                <h2 class="mb-6 font-sans text-4xl font-bold leading-none tracking-tight text-white md:mx-auto">
+                <h2 class="mb-6 font-sans text-3xl leading-tight tracking-tight text-white md:mx-auto">
                     Where the {{calculatorInputs.wasteReductionPct}}% comes from
                 </h2>
             </div>
             <div class="grid max-w-screen-lg gap-8 mx-auto text-gray-300 md:grid-cols-3">
                 <div>
-                    <p class="mb-2 text-3xl font-extrabold text-white">{{100 - calculatorInputs.currentWastePct}}%</p>
+                    <p class="mb-2 text-3xl font-display" style="color:#a9d6cb">{{100 - calculatorInputs.currentWastePct}}%</p>
                     <h6 class="mb-2 text-lg font-bold text-white">Nesting a cut list by hand</h6>
                     <p class="text-sm">
                         Yield on sections lands somewhere near here. The other
@@ -248,7 +250,7 @@
                     </p>
                 </div>
                 <div>
-                    <p class="mb-2 text-3xl font-extrabold text-white">{{100 - nestedWastePct}}%</p>
+                    <p class="mb-2 text-3xl font-display" style="color:#f2a07b">{{100 - nestedWastePct}}%</p>
                     <h6 class="mb-2 text-lg font-bold text-white">The same list, nested here</h6>
                     <p class="text-sm">
                         {{nestedWastePct}}% waste instead of {{calculatorInputs.currentWastePct}}%,
@@ -257,7 +259,7 @@
                     </p>
                 </div>
                 <div>
-                    <p class="mb-2 text-3xl font-extrabold text-white">{{materialRecoveredPct}}%</p>
+                    <p class="mb-2 text-3xl font-display" style="color:#8fd0e0">{{materialRecoveredPct}}%</p>
                     <h6 class="mb-2 text-lg font-bold text-white">Off your steel bill</h6>
                     <p class="text-sm">
                         {{calculatorInputs.wasteReductionPct}}% of the waste gone, which is
@@ -281,19 +283,19 @@
 
     <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="mb-16 md:mx-auto sm:text-center">
-            <h2 class="text-center max-w-3xl mb-6 font-sans text-5xl font-bold leading-none tracking-tight text-gray-900 md:mx-auto">
+            <h2 class="text-center max-w-3xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
                 How that waste comes out
             </h2>
         </div>
         <div class="grid gap-8 row-gap-0 lg:grid-cols-3">
             <div class="relative text-center">
-                <div class="flex items-center justify-center w-16 h-16 mx-auto mb-4 rounded-full bg-indigo-50 sm:w-20 sm:h-20">
-                    <svg class="w-12 h-12 text-deep-purple-accent-400 sm:w-16 sm:h-16" stroke="currentColor" viewBox="0 0 52 52">
+                <div class="flex items-center justify-center w-16 h-16 mx-auto mb-4 rounded-full bg-white border-2 border-[#0e3b4a] sm:w-20 sm:h-20">
+                    <svg class="w-12 h-12 text-[#0e3b4a] sm:w-16 sm:h-16" stroke="currentColor" viewBox="0 0 52 52">
                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                     </svg>
                 </div>
                 <h6 class="mb-2 text-2xl font-extrabold">Cross-project nesting</h6>
-                <p class="max-w-md mb-3 text-sm text-gray-900 sm:mx-auto">
+                <p class="max-w-md mb-3 text-sm text-gray-700 sm:mx-auto">
                     Multiple concurrent projects drive up material yield with no extra effort. The tool manages crystal clear distinction between cuts.
                 </p>
                 <div class="top-0 right-0 flex items-center justify-center h-24 lg:-mr-8 lg:absolute">
@@ -304,13 +306,13 @@
                 </div>
             </div>
             <div class="relative text-center">
-                <div class="flex items-center justify-center w-16 h-16 mx-auto mb-4 rounded-full bg-indigo-50 sm:w-20 sm:h-20">
-                    <svg class="w-12 h-12 text-deep-purple-accent-400 sm:w-16 sm:h-16" stroke="currentColor" viewBox="0 0 52 52">
+                <div class="flex items-center justify-center w-16 h-16 mx-auto mb-4 rounded-full bg-white border-2 border-[#0e3b4a] sm:w-20 sm:h-20">
+                    <svg class="w-12 h-12 text-[#0e3b4a] sm:w-16 sm:h-16" stroke="currentColor" viewBox="0 0 52 52">
                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                     </svg>
                 </div>
                 <h6 class="mb-2 text-2xl font-extrabold">Auto nest offcut inventory</h6>
-                <p class="max-w-md mb-3 text-sm text-gray-900 sm:mx-auto">
+                <p class="max-w-md mb-3 text-sm text-gray-700 sm:mx-auto">
                     Real time offcut tracking & placement. No stocktaking necessary as the tool knows it's own history so knows exactly what offcuts you have in stock.
                 </p>
                 <div class="top-0 right-0 flex items-center justify-center h-24 lg:-mr-8 lg:absolute">
@@ -321,13 +323,13 @@
                 </div>
             </div>
             <div class="relative text-center">
-                <div class="flex items-center justify-center w-16 h-16 mx-auto mb-4 rounded-full bg-indigo-50 sm:w-20 sm:h-20">
-                    <svg class="w-12 h-12 text-deep-purple-accent-400 sm:w-16 sm:h-16" stroke="currentColor" viewBox="0 0 52 52">
+                <div class="flex items-center justify-center w-16 h-16 mx-auto mb-4 rounded-full bg-white border-2 border-[#0e3b4a] sm:w-20 sm:h-20">
+                    <svg class="w-12 h-12 text-[#0e3b4a] sm:w-16 sm:h-16" stroke="currentColor" viewBox="0 0 52 52">
                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                     </svg>
                 </div>
                 <h6 class="mb-2 text-2xl font-extrabold">Iterative algorithms</h6>
-                <p class="max-w-md mb-3 text-sm text-gray-900 sm:mx-auto">
+                <p class="max-w-md mb-3 text-sm text-gray-700 sm:mx-auto">
                     The tool tries multiple algorithms and iterates to find best of 1000 nesting combinations.
                 </p>
             </div>
@@ -335,10 +337,10 @@
     </div>
 
     <!-- Cost model -->
-    <div class="bg-gray-50">
+    <div class="bg-[#e4efec] border-y-2 border-[#0e3b4a]">
         <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
             <div class="max-w-4xl mb-12 md:mx-auto sm:text-center">
-                <h2 class="max-w-4xl mb-6 font-sans text-5xl font-bold leading-none tracking-tight text-gray-900 md:mx-auto">
+                <h2 class="max-w-4xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
                     Cutting the waste means cutting the dollars
                 </h2>
                 <p class="text-base text-gray-700 md:text-lg">
@@ -358,15 +360,15 @@
 
             <div class="grid max-w-screen-lg gap-8 mx-auto lg:grid-cols-2">
                 <!-- Material -->
-                <div class="p-6 bg-white border rounded shadow-sm sm:p-8">
-                    <h3 class="pb-4 mb-6 text-2xl font-extrabold text-gray-900 border-b">
+                <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#0e3b4a] sm:p-8">
+                    <h3 class="pb-4 mb-6 text-2xl font-extrabold text-[#0e3b4a] border-b">
                         Material it consumes
                     </h3>
                     <ul class="space-y-6">
                         <li v-for="factor in materialFactors" :key="factor.title" class="flex">
                             <div class="mt-1 mr-4 shrink-0">
-                                <div class="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-50">
-                                    <svg class="w-5 h-5 text-deep-purple-accent-400" stroke="currentColor" viewBox="0 0 52 52">
+                                <div class="flex items-center justify-center w-8 h-8 rounded-full bg-white border-2 border-[#0e3b4a]">
+                                    <svg class="w-5 h-5 text-[#0e3b4a]" stroke="currentColor" viewBox="0 0 52 52">
                                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                                     </svg>
                                 </div>
@@ -380,15 +382,15 @@
                 </div>
 
                 <!-- Labour -->
-                <div class="p-6 bg-white border rounded shadow-sm sm:p-8">
-                    <h3 class="pb-4 mb-6 text-2xl font-extrabold text-gray-900 border-b">
+                <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#0e3b4a] sm:p-8">
+                    <h3 class="pb-4 mb-6 text-2xl font-extrabold text-[#0e3b4a] border-b">
                         Time it takes
                     </h3>
                     <ul class="space-y-6">
                         <li v-for="factor in labourFactors" :key="factor.title" class="flex">
                             <div class="mt-1 mr-4 shrink-0">
-                                <div class="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-50">
-                                    <svg class="w-5 h-5 text-deep-purple-accent-400" stroke="currentColor" viewBox="0 0 52 52">
+                                <div class="flex items-center justify-center w-8 h-8 rounded-full bg-white border-2 border-[#0e3b4a]">
+                                    <svg class="w-5 h-5 text-[#0e3b4a]" stroke="currentColor" viewBox="0 0 52 52">
                                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                                     </svg>
                                 </div>
@@ -410,12 +412,12 @@
 
             <!-- Rules that override the arithmetic -->
             <div class="max-w-screen-lg mx-auto mt-16">
-                <h3 class="mb-8 text-2xl font-extrabold text-center text-gray-900">
+                <h3 class="mb-8 text-2xl font-extrabold text-center text-[#0e3b4a]">
                     Three rules the arithmetic never gets to overrule
                 </h3>
                 <div class="grid gap-8 md:grid-cols-3">
                     <div v-for="rule in costModelRules" :key="rule.title">
-                        <h6 class="mb-2 text-lg font-bold leading-6 text-gray-900">{{ rule.title }}</h6>
+                        <h6 class="mb-2 text-lg font-bold leading-6 text-[#0e3b4a]">{{ rule.title }}</h6>
                         <p class="text-sm text-gray-700">{{ rule.body }}</p>
                     </div>
                 </div>
@@ -428,8 +430,8 @@
             <table class="min-w-full table-fixed border-separate border-spacing-y-2 text-sm text-left">
                 <thead>
                     <tr>
-                        <th class="w-48 font-semibold text-gray-700"></th>
-                        <th class="text-center">SteelNesting<small>.com.au</small></th>
+                        <th class="w-48 font-semibold text-gray-700"></th><!--row labels-->
+                        <th class="px-2 py-3 text-center text-white bg-[#0e3b4a]">SteelNesting<small>.com.au</small></th>
                         <th class="text-center">StruMIS<small>.com</small></th>
                         <th class="text-center">Tekla PowerFab</th>
                         <th class="text-center">1d-solutions<small>.com</small></th>
@@ -560,13 +562,13 @@
                             the cheap end would not survive a reader checking the numbers.
                         -->
                         <td class="py-3 font-medium text-gray-800">$AUD/month</td>
-                        <td class="text-center text-gray-900 font-bold">{{ costPerMonth === null ? '—' : '$' + costPerMonth }}</td><!--SteelNesting.com.au-->
-                        <td class="text-center text-gray-900 font-bold">$2,000+</td><!--StruMIS-->
-                        <td class="text-center text-gray-900 font-bold">$2,000+</td><!--Tekla PowerFab-->
-                        <td class="text-center text-gray-900 font-bold">$88</td><!--1d-solutions-->
-                        <td class="text-center text-gray-900 font-bold">$26</td><!--smartcut-->
-                        <td class="text-center text-gray-900 font-bold">$48</td><!--astrokettle-->
-                        <td class="text-center text-gray-900 font-bold">$34</td><!--opticutter-->
+                        <td class="text-center text-[#0e3b4a] font-bold">{{ costPerMonth === null ? '—' : '$' + costPerMonth }}</td><!--SteelNesting.com.au-->
+                        <td class="text-center text-[#0e3b4a] font-bold">$2,000+</td><!--StruMIS-->
+                        <td class="text-center text-[#0e3b4a] font-bold">$2,000+</td><!--Tekla PowerFab-->
+                        <td class="text-center text-[#0e3b4a] font-bold">$88</td><!--1d-solutions-->
+                        <td class="text-center text-[#0e3b4a] font-bold">$26</td><!--smartcut-->
+                        <td class="text-center text-[#0e3b4a] font-bold">$48</td><!--astrokettle-->
+                        <td class="text-center text-[#0e3b4a] font-bold">$34</td><!--opticutter-->
                     </tr>
                 </tbody>
             </table>
@@ -574,9 +576,10 @@
     </div>
 
 
+    <div class="bg-white border-y-2 border-[#0e3b4a]">
     <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="mb-16 md:mx-auto sm:text-center">
-            <h2 class="text-center max-w-4xl mb-6 font-sans text-5xl font-bold leading-none tracking-tight text-gray-900 md:mx-auto">
+            <h2 class="text-center max-w-4xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
                 The <u>waste</u> is the point. The rest just has to work.
             </h2>
         </div>
@@ -584,8 +587,8 @@
             <div class="space-y-6 sm:px-16">
                 <div class="flex flex-col max-w-md sm:flex-row">
                     <div class="mb-4 mr-4">
-                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-indigo-50">
-                            <svg class="w-8 h-8 text-deep-purple-accent-400 sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
+                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-white border-2 border-[#0e3b4a]">
+                            <svg class="w-8 h-8 text-[#0e3b4a] sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
                                 <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                             </svg>
                         </div>
@@ -594,15 +597,15 @@
                         <h6 class="mb-3 text-xl font-bold leading-5">
                             Automatically import cut lists from any source
                         </h6>
-                        <p class="text-sm text-gray-900">
+                        <p class="text-sm text-[#0e3b4a]">
                             Import BOMs from Tekla, Inventor, Advance Steel, or any CAD that exports to Excel — manual spreadsheets supported too.
                         </p>
                     </div>
                 </div>
                 <div class="flex flex-col max-w-md sm:flex-row">
                     <div class="mb-4 mr-4">
-                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-indigo-50">
-                            <svg class="w-8 h-8 text-deep-purple-accent-400 sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
+                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-white border-2 border-[#0e3b4a]">
+                            <svg class="w-8 h-8 text-[#0e3b4a] sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
                                 <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                             </svg>
                         </div>
@@ -611,15 +614,15 @@
                         <h6 class="mb-3 text-xl font-bold leading-5">
                             100% Material traceability
                         </h6>
-                        <p class="text-sm text-gray-900">
+                        <p class="text-sm text-[#0e3b4a]">
                             Attach material certificates from steel orders so that every single cut is traceable. Every cut ties to exact project when cross-project nesting is used.
                         </p>
                     </div>
                 </div>
                 <div class="flex flex-col max-w-md sm:flex-row">
                     <div class="mb-4 mr-4">
-                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-indigo-50">
-                            <svg class="w-8 h-8 text-deep-purple-accent-400 sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
+                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-white border-2 border-[#0e3b4a]">
+                            <svg class="w-8 h-8 text-[#0e3b4a] sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
                                 <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                             </svg>
                         </div>
@@ -628,7 +631,7 @@
                         <h6 class="mb-3 text-xl font-bold leading-5">
                             Built 100% in Australia for Australian Fabricators
                         </h6>
-                        <p class="text-sm text-gray-900">
+                        <p class="text-sm text-[#0e3b4a]">
                             Thousands of Australian-standard products from major steel catalogs. Local support from Melbourne
                         </p>
                     </div>
@@ -643,8 +646,8 @@
             <div class="space-y-6 sm:px-16">
                 <div class="flex flex-col max-w-md sm:flex-row">
                     <div class="mb-4 mr-4">
-                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-indigo-50">
-                            <svg class="w-8 h-8 text-deep-purple-accent-400 sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
+                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-white border-2 border-[#0e3b4a]">
+                            <svg class="w-8 h-8 text-[#0e3b4a] sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
                                 <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                             </svg>
                         </div>
@@ -653,7 +656,7 @@
                         <h6 class="mb-3 text-xl font-bold leading-5">
                            1-click BOM to Email
                         </h6>
-                        <p class="text-sm text-gray-900">
+                        <p class="text-sm text-[#0e3b4a]">
                             Instantly launch an email with table of materials ready to send for quoting and ordering.
                         </p>
                     </div>
@@ -662,8 +665,8 @@
 
                 <div class="flex flex-col max-w-md sm:flex-row">
                     <div class="mb-4 mr-4">
-                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-indigo-50">
-                            <svg class="w-8 h-8 text-deep-purple-accent-400 sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
+                        <div class="flex items-center justify-center w-12 h-12 rounded-full bg-white border-2 border-[#0e3b4a]">
+                            <svg class="w-8 h-8 text-[#0e3b4a] sm:w-10 sm:h-10" stroke="currentColor" viewBox="0 0 52 52">
                                 <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                             </svg>
                         </div>
@@ -672,7 +675,7 @@
                         <h6 class="mb-3 text-xl font-bold leading-5">
                             The simplest interface your grandma could use
                         </h6>
-                        <p class="text-sm text-gray-900">
+                        <p class="text-sm text-[#0e3b4a]">
                             Software shouldn't have a learning curve and 50 buttons. Just bare minimum what you need to get the job done.
                         </p>
                     </div>
@@ -681,8 +684,10 @@
         </div>
     </div>
 
-    <div class="mb-5 mt-5 mx-auto text-center">
-        <h2 class="max-w-4xl font-sans text-3xl font-bold leading-none tracking-tight text-gray-900 md:mx-auto">
+    </div>
+
+    <div class="mb-5 mt-12 mx-auto text-center">
+        <h2 class="max-w-4xl font-sans text-3xl font-bold leading-none tracking-tight text-[#0e3b4a] md:mx-auto">
             Auto Import BOM lists from:
         </h2>
     </div>
@@ -694,7 +699,7 @@
 
     <div class="px-4 pb-16 pt-28 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8">
         <div class="max-w-5xl mb-10 md:mx-auto sm:text-center md:mb-12">
-            <h2 class="max-w-5xl mb-6 font-sans text-3xl font-bold leading-none tracking-tight text-gray-900 sm:text-4xl md:mx-auto">
+            <h2 class="max-w-5xl mb-6 font-sans text-2xl leading-tight tracking-tight text-[#0e3b4a] sm:text-3xl md:mx-auto">
                 See what cutting your waste is worth
             </h2>
         </div>
@@ -713,7 +718,7 @@
 
     <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="max-w-5xl mb-10 md:mx-auto sm:text-center md:mb-12">
-            <h2 class="max-w-5xl mb-6 font-sans text-3xl font-bold leading-none tracking-tight text-gray-900 sm:text-4xl md:mx-auto">
+            <h2 class="max-w-5xl mb-6 font-sans text-2xl leading-tight tracking-tight text-[#0e3b4a] sm:text-3xl md:mx-auto">
                 A4 Printer friendly cutting lists
             </h2>
         </div>
@@ -732,12 +737,12 @@
     -->
     <div class="px-4 py-16 mx-auto sm:max-w-7xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="max-w-7xl mb-10 md:mx-auto sm:text-center lg:max-w-7xl md:mb-12">
-            <h2 id="pricing" class="max-w-7xl mb-6 font-sans text-3xl font-bold leading-none tracking-tight text-gray-900 sm:text-4xl md:mx-auto">
+            <h2 id="pricing" class="max-w-7xl mb-6 font-sans text-2xl leading-tight tracking-tight text-[#0e3b4a] sm:text-3xl md:mx-auto">
                 Start reducing annual spend on steel...
             </h2>
         </div>
         <div class="grid max-w-md gap-10 row-gap-5 sm:row-gap-10 lg:max-w-screen-md lg:grid-cols-2 sm:mx-auto">
-            <div class="flex flex-col justify-between p-5 bg-white border rounded shadow-sm">
+            <div class="flex flex-col justify-between p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
                 <div class="mb-6">
                     <div class="flex items-center justify-between pb-6 mb-6 border-b">
                         <div>
@@ -752,7 +757,7 @@
                         <ul class="space-y-2">
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -761,7 +766,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -770,7 +775,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -779,7 +784,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -793,20 +798,20 @@
                     <Link
                         v-if="loginAvailable"
                         :href="route('register')"
-                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-4 font-medium tracking-wide text-white transition duration-200 bg-green-600 rounded shadow-md hover:bg-green-700 focus:shadow-outline focus:outline-none"
+                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-4 font-bold tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                     >
                         Start {{trialLabel}} Free Trial
                     </Link>
                     <Link
                         v-else
                         :href="route('guest.onboarding')"
-                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-4 font-medium tracking-wide text-white transition duration-200 bg-green-600 rounded shadow-md hover:bg-green-700 focus:shadow-outline focus:outline-none"
+                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-4 font-bold tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                     >
                         Start {{trialLabel}} Free Trial
                     </Link>
                 </div>
             </div>
-            <div class="flex flex-col justify-between p-5 bg-white border rounded shadow-sm">
+            <div class="flex flex-col justify-between p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#5aa6b8]">
                 <div class="mb-6">
                     <div class="flex items-center justify-between pb-6 mb-6 border-b">
                         <!-- Multi year -->
@@ -881,7 +886,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -890,7 +895,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -899,7 +904,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -908,7 +913,7 @@
                             </li>
                             <li class="flex items-center">
                                 <div class="mr-2">
-                                    <svg class="w-4 h-4 text-deep-purple-accent-400" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
+                                    <svg class="w-4 h-4 text-[#0e3b4a]" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2">
                                         <polyline fill="none" stroke="currentColor" points="6,12 10,16 18,8"></polyline>
                                         <circle cx="12" cy="12" fill="none" r="11" stroke="currentColor"></circle>
                                     </svg>
@@ -921,7 +926,7 @@
                 <div v-if="user">
                     <a
                         href="mailto:mark@steelnesting.com.au?subject=Request%20an%20invoice%20for%20SteelNesting.com.au"
-                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-4 font-medium tracking-wide text-white transition duration-200 bg-deep-purple-accent-400 rounded shadow-md hover:bg-deep-purple-accent-500 focus:shadow-outline focus:outline-none"
+                        class="inline-flex items-center justify-center w-full h-12 px-6 mb-4 font-medium tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                     >
                         Request invoice by email
                     </a>
@@ -930,9 +935,23 @@
         </div>
     </div>
 
+  </div>
 </template>
 
 <style scoped>
+    /* "Graph paper": squared paper, ink-teal lines, one orange for the plotted line. */
+    .graph-paper{
+        background-color:#f3f8f3;
+        background-image:
+            linear-gradient(rgba(90,166,184,.16) 1px,transparent 1px),
+            linear-gradient(90deg,rgba(90,166,184,.16) 1px,transparent 1px),
+            linear-gradient(rgba(90,166,184,.32) 1.5px,transparent 1.5px),
+            linear-gradient(90deg,rgba(90,166,184,.32) 1.5px,transparent 1.5px);
+        background-size:24px 24px,24px 24px,120px 120px,120px 120px;
+    }
+    h1,h2{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:700;letter-spacing:-.02em;text-wrap:balance;}
+    /* Section headings are boxed labels, as on a drawn sheet */
+    h2:not(.text-white){display:inline-block;background:#f3f8f3;border:2px solid #0e3b4a;padding:.35em .7em;}
     s, strike{text-decoration:none;position:relative;}
     s::before, strike::before {
         top: 50%; /*tweak this to adjust the vertical position if it's off a bit due to your font family */
