@@ -46,7 +46,13 @@ class UploadImporter
         $supportEmail = config('env.admin_email');
         $learner = app(TemplateLearningService::class);
 
-        $read = (new TemplateService)->readFiles($files);
+        /*
+         * Matched against the templates of whoever the project belongs to, named here rather than left
+         * to the signed-in user: this runs in a queue worker, where nobody is signed in, and a null
+         * user matched no template at all - so a layout the business already had was "learned" again
+         * and refused as a duplicate of itself.
+         */
+        $read = (new TemplateService)->readFiles($files, $project->user);
 
         //Refused before the project was created, in the request; reached only if a file changed under us
         $unreadable = array_values($read['unreadable']);

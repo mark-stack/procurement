@@ -371,6 +371,36 @@ it('imports when the worker runs, tells the page, and tidies up after itself', f
         ->and(Illuminate\Support\Facades\Storage::disk('local')->exists($import->files[0]['path']))->toBeFalse();
 });
 
+it('would be a disaster if a new project, imported by a worker nobody is signed in to, ignored the business\'s own templates', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+
+    $this->actingAs($user)->from('/dashboard')->post(route('projects.store'), [
+        'name' => 'Worker project',
+        'reference' => null,
+        'date_materials_required' => null,
+        'date_fabrication_begins' => now()->addMonth()->toDateString(),
+        'tentative' => false,
+        'excel' => [$upload()],
+    ]);
+
+    $import = App\Models\UploadImport::query()->sole();
+
+    //A queue worker has no session: whose templates to read with has to come from the project, not the guard
+    Illuminate\Support\Facades\Auth::forgetGuards();
+    $this->app['auth']->shouldUse('web');
+    expect(auth()->user())->toBeNull();
+
+    $learned = Mockery::mock(App\Services\TemplateLearningService::class);
+    $learned->shouldNotReceive('learn');
+    $this->app->instance(App\Services\TemplateLearningService::class, $learned);
+
+    (new App\Jobs\ProcessUploadImport($import->id))->handle(app(App\Services\UploadImporter::class));
+
+    expect($import->fresh()->succeeded)->toBeTrue()
+        ->and(App\Models\Project::query()->where('name', 'Worker project')->sole()->rawMaterialQuotes()->count())->toBeGreaterThan(0);
+});
+
 it('would be a disaster if anyone but the uploader could read what an upload came to', function () {
     Illuminate\Support\Facades\Queue::fake();
     [$user, $upload] = importer();
