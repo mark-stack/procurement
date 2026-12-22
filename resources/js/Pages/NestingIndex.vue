@@ -41,6 +41,14 @@
          * NestingIndexController.
          */
         prerequisiteStartQuoting: Boolean,
+        /*
+         * Jobs left half imported, awaiting the user's answer at a price book clarification. Deferred
+         * by the server, so it is undefined until a moment after the page draws.
+         */
+        awaitingClarification: {
+            type: Array,
+            default: () => [],
+        },
     });
 
     //Forms
@@ -897,6 +905,22 @@
      * NestingIndexController::projectCards(). Saving lands back on this page, so the heading, the
      * hover list and the "Required by" date all redraw with the new values; there is nothing to reload.
      */
+    /**
+     * Reopen the clarify step of a job left at "Decide later".
+     *
+     * Through the same handshake an upload uses: the modal is handed the job's BOM and shows its
+     * clarifications, and closes itself if there turn out to be none left.
+     */
+    function clarifyProject(project) {
+        newProjectBomData.value = null;
+        downloadNewProjectBom(project);
+    }
+
+    /** What the banner shows depends on the answers, so ask again once the modal is put away */
+    function refreshAwaitingClarification() {
+        router.reload({only: ["awaitingClarification", "batches", "prerequisiteStartQuoting"], preserveScroll: true, preserveState: true});
+    }
+
     function editProjectMode(project) {
         newProjectBomData.value = null;
         projectAfterUpload.value = null;
@@ -1046,6 +1070,33 @@
                 >
                     <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
+            </div>
+
+            <!--
+                Jobs left at "Decide later". They are held out of batching until answered, and nothing
+                else says so - this is the way back in to the clarify step.
+            -->
+            <div
+                v-if="awaitingClarification.length > 0"
+                role="status"
+                class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+                <p class="font-semibold">
+                    {{ awaitingClarification.length === 1 ? '1 project needs' : awaitingClarification.length + ' projects need' }}
+                    a material choice before it can be batched
+                </p>
+                <ul class="mt-1 space-y-1">
+                    <li v-for="project in awaitingClarification" :key="project.id" class="flex items-center justify-between gap-3">
+                        <span class="truncate">{{ project.name }}</span>
+                        <button
+                            type="button"
+                            @click="clarifyProject(project)"
+                            class="shrink-0 rounded border border-amber-400 bg-white px-3 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        >
+                            Clarify materials
+                        </button>
+                    </li>
+                </ul>
             </div>
 
             <!-- Wraps rather than squeezes: the switch and the button do not fit a phone beside the title -->
@@ -1679,8 +1730,8 @@
         :refreshNewProject="refreshNewProject"
         :projectAfterUpload="projectAfterUpload"
         :colleagues="colleagues"
-        @closeModal="showNewProjectModal = false; newProjectBomData = null;"
-        @closeModalOnSuccess="showNewProjectModal = false;"
+        @closeModal="showNewProjectModal = false; newProjectBomData = null; refreshAwaitingClarification();"
+        @closeModalOnSuccess="showNewProjectModal = false; refreshAwaitingClarification();"
         @redownload="project => downloadNewProjectBom(project)"
     />
 </template>

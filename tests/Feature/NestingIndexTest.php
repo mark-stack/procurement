@@ -2600,3 +2600,40 @@ it('refuses a user with no business rather than failing with a server error', fu
 
     $this->actingAs($user)->get('/dashboard')->assertForbidden();
 });
+
+it('lists the jobs left at a clarification, and only the ones you can answer for', function () {
+    $business = createBusiness('biz1');
+    $me = createUser(1, $business, false, true);
+    $colleague = createUser(2, $business, false, true);
+
+    $candidates = fn () => serialize([
+        'supplierGroup' => 'STEEL_MERCHANT',
+        'results' => [
+            ['product_category' => 'PFC', 'nominal_height' => 200, 'grade' => 'GR300', 'surface' => 'NONE'],
+            ['product_category' => 'PFC', 'nominal_height' => 250, 'grade' => 'GR300', 'surface' => 'NONE'],
+        ],
+    ]);
+
+    $held = [];
+    foreach ([$me, $colleague] as $owner) {
+        $project = createProject($owner);
+        \App\Models\RawMaterialQuote::create([
+            'csv_index' => 1, 'description' => 'ambiguous', 'product_category' => 'PFC',
+            'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR300', 'surface' => 'NONE',
+            'nominal_units' => 'MILLIMETERS', 'length_required' => 6000, 'sub_qty' => 1,
+            'project_id' => $project->id, 'general_product_matches' => $candidates(), 'assembly_mark' => '',
+        ]);
+        $held[$owner->id] = $project;
+    }
+
+    $this->actingAs($me)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('awaitingClarification')
+            ->loadDeferredProps(fn (Assert $loaded) => $loaded
+                ->has('awaitingClarification', 1)
+                ->where('awaitingClarification.0.id', $held[$me->id]->id)
+            )
+        );
+});

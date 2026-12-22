@@ -366,3 +366,61 @@ it('would be a disaster if an unreadable items_not_found took down the whole mod
         ->assertJsonPath('downloadedBomData.data.unimportedItems.notRecognised', [])
         ->assertJsonPath('downloadedBomData.data.unimportedItems.otherPlan', []);
 });
+
+function ambiguousRow(Project $project): RawMaterialQuote
+{
+    return RawMaterialQuote::create([
+        'csv_index' => 1000,
+        'description' => 'something ambiguous',
+        'product_category' => ProductEnums::PFC->value,
+        'material' => MaterialEnums::PLAIN_CARBON_STEEL->value,
+        'grade' => GradeEnums::GR300->value,
+        'surface' => SurfaceEnums::NONE->value,
+        'nominal_units' => 'MILLIMETERS',
+        'length_required' => 6000,
+        'sub_qty' => 1,
+        'project_id' => $project->id,
+        'general_product_matches' => serialize([
+            'supplierGroup' => 'STEEL_MERCHANT',
+            'results' => [
+                ['product_category' => ProductEnums::PFC->value, 'material' => MaterialEnums::PLAIN_CARBON_STEEL->value, 'nominal_height' => 200, 'grade' => GradeEnums::GR300->value, 'surface' => SurfaceEnums::NONE->value],
+                ['product_category' => ProductEnums::PFC->value, 'material' => MaterialEnums::PLAIN_CARBON_STEEL->value, 'nominal_height' => 250, 'grade' => GradeEnums::GR300->value, 'surface' => SurfaceEnums::NONE->value],
+            ],
+        ]),
+        'assembly_mark' => '',
+    ]);
+}
+
+it('refuses a clarification with an unanswered item and changes nothing', function () {
+    $business = createBusiness('biz1');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+    $answered = ambiguousRow($project);
+    $toDelete = bomRowWithPiece($project);
+
+    $this->actingAs($user)
+        ->post(route('raw.material.quote.clarifications'), [
+            0 => ['selected' => null, 'data' => ['id' => $answered->id]],
+            'deletedIds' => [$toDelete->id],
+        ])
+        ->assertSessionHasErrors('clarifications');
+
+    expect(RawMaterialQuote::find($toDelete->id))->not->toBeNull();
+});
+
+it('does not fall over on an option index that is not there, and says the row is still waiting', function () {
+    $business = createBusiness('biz1');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+    $row = ambiguousRow($project);
+
+    $this->actingAs($user)
+        ->post(route('raw.material.quote.clarifications'), [
+            0 => ['selected' => '99', 'data' => ['id' => $row->id]],
+            'deletedIds' => [],
+        ])
+        ->assertRedirect();
+
+    expect(RawMaterialQuote::find($row->id))->not->toBeNull()
+        ->and(count(unserialize($row->fresh()->general_product_matches)['results']))->toBe(2);
+});

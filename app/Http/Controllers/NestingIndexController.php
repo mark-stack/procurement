@@ -508,9 +508,35 @@ class NestingIndexController extends Controller
              * for it, by a partial reload when it is opened.
              */
             'addableProjects' => Inertia::optional(fn () => $this->addableProjects($user)),
+            /*
+             * The jobs left half imported, for the banner that reopens their clarify step. Deferred:
+             * finding them is a price book match per material row of every job the business has, which
+             * the page - held flat at 29 queries - cannot carry on its first draw. It arrives a moment
+             * after, and the banner simply is not there until it does.
+             */
+            'awaitingClarification' => Inertia::defer(fn () => $this->awaitingClarification($user, $business)),
             //The business's clients, for the modal's "Client" suggestions - asked for with the list above
             'clientNames' => Inertia::optional(fn () => $user->business->clients()->orderBy('name')->pluck('name')->all()),
         ]);
+    }
+
+    /**
+     * The jobs this user left at a price book clarification - "Decide later" - or that are otherwise
+     * waiting on one, and that they are the one to answer for.
+     *
+     * Only their own, by the same test the clarify endpoint applies (Project::isManagedBy): a banner
+     * offering a colleague's unfinished import would open a form that can only answer 403. Jobs that
+     * are done, or already on a batch, are left out by Business::projectsWithUnfinishedImport().
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    private function awaitingClarification(User $user, Business $business): array
+    {
+        return $business->projectsWithUnfinishedImport()
+            ->filter(fn (Project $project) => $project->isManagedBy($user))
+            ->map(fn (Project $project) => ['id' => $project->id, 'name' => $project->name])
+            ->values()
+            ->all();
     }
 
     /**

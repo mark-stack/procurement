@@ -625,8 +625,23 @@ it('would be a disaster if re-posting a clarification cut the material row twice
     $user = createUser(1, $business, false, true);
     $project = createProject($user);
 
-    $product = Product::query()->where('product_category', ProductEnums::PFC->value)->firstOrFail();
+    $products = Product::query()->where('product_category', ProductEnums::PFC->value)->take(2)->get();
+    $product = $products->first();
 
+    $spec = fn ($p) => [
+        'product_category' => $p->product_category,
+        'material' => $p->material,
+        'grade' => $p->grade,
+        'surface' => $p->surface,
+        'nominal_units' => $p->nominal_units,
+        'nominal_length' => ($p->nominal_length === null || $p->nominal_length === '') ? null : (float) $p->nominal_length,
+        'nominal_width' => ($p->nominal_width === null || $p->nominal_width === '') ? null : (float) $p->nominal_width,
+        'nominal_height' => ($p->nominal_height === null || $p->nominal_height === '') ? null : (float) $p->nominal_height,
+        'wall' => ($p->wall === null || $p->wall === '') ? null : (float) $p->wall,
+        'kg_per_m' => ($p->kg_per_m === null || $p->kg_per_m === '') ? null : (float) $p->kg_per_m,
+    ];
+
+    //Two candidates: the row is genuinely awaiting a choice. The options the server offers are its own.
     $row = RawMaterialQuote::create([
         'csv_index' => 1,
         'description' => 'PFC',
@@ -638,7 +653,12 @@ it('would be a disaster if re-posting a clarification cut the material row twice
         'length_required' => 6000,
         'sub_qty' => 3,
         'project_id' => $project->id,
-        'general_product_matches' => serialize(['allFields' => false, 'allFieldsIndividual' => [], 'results' => []]),
+        'general_product_matches' => serialize([
+            'supplierGroup' => 'STEEL_MERCHANT',
+            'allFields' => false,
+            'allFieldsIndividual' => [],
+            'results' => $products->map($spec)->all(),
+        ]),
         'assembly_mark' => '',
     ]);
 
@@ -646,20 +666,7 @@ it('would be a disaster if re-posting a clarification cut the material row twice
         'deletedIds' => [],
         '0' => [
             'selected' => 0,
-            'custom' => false,
-            'data' => ['id' => $row->id, 'nesting_algo' => NestingEnums::METERAGE->value],
-            'options' => [[
-                'product_category' => $product->product_category,
-                'material' => $product->material,
-                'grade' => $product->grade,
-                'surface' => $product->surface,
-                'nominal_units' => $product->nominal_units,
-                'nominal_length' => $product->nominal_length,
-                'nominal_width' => $product->nominal_width,
-                'nominal_height' => $product->nominal_height,
-                'wall' => $product->wall,
-                'kg_per_m' => $product->kg_per_m,
-            ]],
+            'data' => ['id' => $row->id],
         ],
     ];
 
