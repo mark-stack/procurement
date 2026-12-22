@@ -19,6 +19,7 @@ return new class extends Migration
     public function up(): void
     {
         $clashes = DB::table('material_list_files')
+            ->select('project_id', 'content_hash')
             ->whereNotNull('content_hash')
             ->groupBy('project_id', 'content_hash')
             ->havingRaw('count(*) > 1')
