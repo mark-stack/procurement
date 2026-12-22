@@ -21,7 +21,7 @@ it('would be a disaster if a non-admin could read the proof page', function () {
         ->assertRedirect('/');
 });
 
-it('shows an admin three nesting lifecycles', function () {
+it('shows an admin five nesting lifecycles', function () {
     $business = createBusiness('Business A');
     $admin = createUser(1, $business, true, true);
 
@@ -29,7 +29,7 @@ it('shows an admin three nesting lifecycles', function () {
 
     $response->assertInertia(fn ($page) => $page
         ->component('Proof')
-        ->has('scenarios', 3)
+        ->has('scenarios', 5)
         ->where('settings.scrapThresholdMm', NestingProof::SCRAP_THRESHOLD_MM)
         ->where('settings.kerfMm', NestingProof::KERF_MM)
     );
@@ -38,7 +38,7 @@ it('shows an admin three nesting lifecycles', function () {
 it('passes every check it makes about the plans the algorithm produced', function () {
     $scenarios = (new NestingProof)->scenarios();
 
-    expect($scenarios)->toHaveCount(3);
+    expect($scenarios)->toHaveCount(5);
 
     foreach ($scenarios as $scenario) {
         expect($scenario['checks'])->not->toBeEmpty();
@@ -51,13 +51,18 @@ it('passes every check it makes about the plans the algorithm produced', functio
     }
 });
 
-it('cuts an offcut that was itself cut from an offcut, in all three', function () {
+it('cuts an offcut that was itself cut from an offcut, in every scenario that claims a chain', function () {
     /*
      * The one thing the page exists for. A scenario that merely banked a remnant and never came back for it
      * would still pass every balance check, and would be proving nothing about the lifecycle - so the depth
      * is asserted separately rather than left to the checks panel.
      */
     foreach ((new NestingProof)->scenarios() as $scenario) {
+        //The threshold scenario says it has no chain, and its checks panel omits the claim to match
+        if (! $scenario['chain']) {
+            continue;
+        }
+
         $deepest = max(array_column($scenario['lineage'], 'generation'));
 
         expect($deepest)->toBeGreaterThanOrEqual(2, $scenario['title'].' never produced an offcut-of-offcut');
@@ -106,4 +111,30 @@ it('answers the same way twice', function () {
     $second = (new NestingProof)->scenarios();
 
     expect($second)->toEqual($first);
+});
+
+it('gives every bar in a consolidated order its own mark', function () {
+    /*
+     * The ordering list says "2 off", the saw cuts two bars. Each leaves its own drop, and a mark shared
+     * by the pair - or a drop counted once for both - would make steel appear from nowhere.
+     */
+    $volume = collect((new NestingProof)->scenarios())->firstWhere('key', 'volume');
+    $bars = $volume['steps'][0]['bars'];
+
+    expect($bars)->toHaveCount(2)
+        ->and($bars[0]['lengthMm'])->toBe($bars[1]['lengthMm'])
+        ->and($bars[0]['bankedMark'])->not->toBeNull()
+        ->and($bars[0]['bankedMark'])->not->toBe($bars[1]['bankedMark']);
+});
+
+it('racks a remnant of exactly the threshold and bins one a millimetre under it', function () {
+    $threshold = collect((new NestingProof)->scenarios())->firstWhere('key', 'threshold');
+
+    $kept = $threshold['steps'][0]['bars'][0];
+    $binned = $threshold['steps'][1]['bars'][0];
+
+    expect($kept['dropMm'])->toBe(NestingProof::SCRAP_THRESHOLD_MM)
+        ->and($kept['banked'])->toBeTrue()
+        ->and($binned['dropMm'])->toBe(NestingProof::SCRAP_THRESHOLD_MM - 1)
+        ->and($binned['banked'])->toBeFalse();
 });
