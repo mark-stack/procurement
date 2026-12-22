@@ -80,255 +80,252 @@
     <Head title="Users" />
 
     <AuthenticatedLayout>
-        <div class="">
-            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 mt-8">
-                <section class="bg-white dark:bg-gray-900 rounded-xl">
-                    <div class="px-6 pt-8 pb-8 mx-auto">
-                        <h1 class="text-3xl font-semibold text-gray-800 dark:text-gray-100 mb-3">
-                            Users
-                        </h1>
-                        <p
-                            v-if="warning"
-                            role="alert"
-                            class="px-4 py-3 mb-3 text-sm border rounded-lg border-red-300 bg-red-50 text-red-900"
-                        >
-                            {{ warning }}
-                        </p>
-                        <table class="w-full text-left">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Name</th>
-                                    <th scope="col">Email</th>
-                                    <th scope="col">Business</th>
-                                    <th scope="col">Templates</th>
-                                    <th scope="col">Emails</th>
-                                    <th scope="col">Access</th>
-                                    <th scope="col">Created</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="user in users.data" :key="user.id">
-                                    <td>
-                                        <!--
-                                            POST: impersonating changes who the session is
-                                            authenticated as, so it must not be a link a prefetch
-                                            or a crawler can follow. It asks first because the
-                                            name column is the easiest thing on the page to
-                                            mis-click.
-                                        -->
-                                        <Link
-                                            v-if="!user.isAdmin"
-                                            :href="route('admin.impersonate',user.id)"
-                                            method="post"
-                                            as="button"
-                                            type="button"
-                                            class="underline text-blue-500"
-                                            :on-before="confirmImpersonate"
-                                        >
-                                            {{user.name}}
-                                        </Link>
-                                        <span v-else>{{user.name}}</span>
-                                    </td>
-                                    <td>
+        <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 mt-8 mb-12">
+            <section class="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800">
+                <div class="px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-800">
+                    <h1 class="text-2xl font-semibold text-gray-800 dark:text-gray-100">Users</h1>
+                    <p v-if="users.meta" class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        {{ users.meta.total }} on the platform, newest first
+                    </p>
+                </div>
+
+                <p
+                    v-if="warning"
+                    role="alert"
+                    class="mx-6 mt-4 px-4 py-3 text-sm border rounded-lg border-red-300 bg-red-50 text-red-900"
+                >
+                    {{ warning }}
+                </p>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-700 dark:text-gray-300">
+                        <thead class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 font-medium">User</th>
+                                <th scope="col" class="px-4 py-3 font-medium">Business</th>
+                                <th scope="col" class="px-4 py-3 font-medium text-right">Templates</th>
+                                <th scope="col" class="px-4 py-3 font-medium text-right">Emails</th>
+                                <th scope="col" class="px-4 py-3 font-medium">Access</th>
+                                <th scope="col" class="px-6 py-3 font-medium text-right">Created</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                            <tr v-for="user in users.data" :key="user.id" class="align-top hover:bg-gray-50 dark:hover:bg-gray-800/40">
+                                <td class="px-6 py-4">
+                                    <!--
+                                        POST: impersonating changes who the session is
+                                        authenticated as, so it must not be a link a prefetch
+                                        or a crawler can follow. It asks first because the
+                                        name is the easiest thing on the page to mis-click.
+                                    -->
+                                    <Link
+                                        v-if="!user.isAdmin"
+                                        :href="route('admin.impersonate',user.id)"
+                                        method="post"
+                                        as="button"
+                                        type="button"
+                                        class="font-medium text-blue-600 hover:underline"
+                                        title="Sign in as this user"
+                                        :on-before="confirmImpersonate"
+                                    >
+                                        {{user.name}}
+                                    </Link>
+                                    <span v-else class="font-medium text-gray-900 dark:text-gray-100">
+                                        {{user.name}}
+                                        <span class="ml-1 px-1.5 py-0.5 text-xs rounded bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">Admin</span>
+                                    </span>
+                                    <!--
+                                        Impersonating an unverified user lands on the
+                                        verification prompt rather than the dashboard, so the
+                                        row has to say so before it is clicked
+                                    -->
+                                    <div class="mt-0.5 text-gray-500 dark:text-gray-400 break-all">
                                         {{user.email}}
-                                        <!--
-                                            Impersonating an unverified user lands on the
-                                            verification prompt rather than the dashboard, so the
-                                            row has to say so before it is clicked
-                                        -->
-                                        <span
-                                            v-if="!user.isVerified"
-                                            class="ml-1 text-xs text-red-500 font-bold"
-                                        >
-                                            unverified
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <template v-if="user.business">
-                                            <div>{{user.business.domain}}</div>
-                                            <!--
-                                                Measures: what this yard's steel and deliveries came
-                                                to, month by month. Under the domain rather than in
-                                                a column of its own because it is about the business
-                                                and not about this row's user - two people in the
-                                                same business both link to the same figures.
+                                    </div>
+                                </td>
 
-                                                No number beside it, unlike Templates and Emails: a
-                                                yield percentage is only readable next to the months
-                                                either side of it, and a business with nothing
-                                                nested yet is not a problem to go and fix.
-                                            -->
-                                            <Link
-                                                class="text-xs underline text-blue-500"
-                                                :href="route('measures.index',user.business.id)"
-                                                title="Yield, scrap and on-time delivery by month for this business"
+                                <td class="px-4 py-4">
+                                    <template v-if="user.business">
+                                        <div class="font-medium text-gray-900 dark:text-gray-100">{{user.business.domain}}</div>
+                                        <!--
+                                            Under the domain rather than in a column of its own
+                                            because it is about the business, not this row's user.
+                                            No count beside it: a yield percentage is only readable
+                                            next to the months either side of it.
+                                        -->
+                                        <Link
+                                            class="text-xs text-blue-600 hover:underline"
+                                            :href="route('measures.index',user.business.id)"
+                                            title="Yield, scrap and on-time delivery by month for this business"
+                                        >
+                                            Measures
+                                        </Link>
+                                    </template>
+                                    <span v-else class="text-red-500 font-semibold">No business</span>
+                                </td>
+
+                                <td class="px-4 py-4 text-right tabular-nums">
+                                    <!--
+                                        Two numbers when they disagree: templates that are matched
+                                        against uploads, of templates recorded. A bare red "0"
+                                        beside a business with three templates recorded reads as
+                                        "nobody has recorded one", and it means "none of the three
+                                        is active" - a different problem, on a different screen.
+                                    -->
+                                    <Link
+                                        v-if="user.business"
+                                        class="hover:underline"
+                                        :class="user.templates_count > 0 ? 'text-blue-600' : 'text-red-600 font-semibold'"
+                                        :href="route('admin.businesses.templates.index',user.business.id)"
+                                        :title="user.templates_total > user.templates_count
+                                            ? user.templates_count + ' of ' + user.templates_total + ' recorded templates are active and able to find a table. The rest match no upload.'
+                                            : 'Templates this business\'s uploads are matched against'"
+                                    >
+                                        {{user.templates_count}}<span
+                                            v-if="user.templates_total > user.templates_count"
+                                            class="font-normal text-gray-500 dark:text-gray-400"
+                                        > of {{user.templates_total}}</span>
+                                    </Link>
+                                    <span v-else class="text-gray-400">&mdash;</span>
+                                </td>
+
+                                <td class="px-4 py-4 text-right tabular-nums">
+                                    <!--
+                                        Every email this person has been sent. Not coloured by its
+                                        value: nothing sent is an answer, not a problem. Still a link
+                                        at zero, so the log can say so.
+                                    -->
+                                    <Link
+                                        class="text-blue-600 hover:underline"
+                                        :href="route('admin.notifications.index',{channel:'mail',user:user.id})"
+                                        :title="`Every email sent to ${user.email}`"
+                                    >
+                                        {{user.emails_count}}
+                                    </Link>
+                                </td>
+
+                                <td class="px-4 py-4">
+                                    <!--
+                                        POST throughout: each of these writes, and two of them
+                                        send mail, so none must be reachable by a prefetch, a
+                                        crawler or the back button.
+                                    -->
+                                    <template v-if="user.business">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span
+                                                class="px-2 py-0.5 text-xs font-medium rounded-full"
+                                                :class="user.isVerified
+                                                    ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
+                                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'"
                                             >
-                                                Measures
-                                            </Link>
-                                        </template>
-                                        <span v-else class="text-red-500 font-bold">No business</span>
-                                    </td>
-                                    <td>
-                                        <!--
-                                            Two numbers when they disagree: templates that are matched
-                                            against uploads, of templates recorded. A bare red "0"
-                                            beside a business with three templates recorded reads as
-                                            "nobody has recorded one", and it means "none of the three
-                                            is active" - a different problem, on a different screen.
-                                        -->
-                                        <Link
-                                            v-if="user.business"
-                                            class="underline"
-                                            :class="user.templates_count > 0 ? 'text-blue-500' : 'text-red-500 font-bold'"
-                                            :href="route('admin.businesses.templates.index',user.business.id)"
-                                            :title="user.templates_total > user.templates_count
-                                                ? user.templates_count + ' of ' + user.templates_total + ' recorded templates are active and able to find a table. The rest match no upload.'
-                                                : 'Templates this business\'s uploads are matched against'"
+                                                {{ user.isVerified ? 'Verified' : 'Unverified' }}
+                                            </span>
+                                            <span
+                                                v-if="user.business.manual_active"
+                                                class="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                                            >
+                                                Paid: {{ user.business.manual_plan }}<template v-if="user.business.manual_access_until"> &middot; until {{ moment(user.business.manual_access_until).format('D MMM YYYY') }}</template><template v-else> &middot; no end date</template>
+                                            </span>
+                                            <span
+                                                v-else-if="user.business.manual_plan"
+                                                class="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                                            >
+                                                Paid grant expired
+                                            </span>
+                                        </div>
+
+                                        <!-- Paid is per business: the same figure on every user in it. -->
+                                        <form
+                                            v-if="paidDrafts[user.business.id]"
+                                            class="mt-3 p-3 space-y-3 rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/50"
+                                            @submit.prevent="savePaid(user.business)"
                                         >
-                                            {{user.templates_count}}<span
-                                                v-if="user.templates_total > user.templates_count"
-                                                class="font-normal text-gray-500 dark:text-gray-400"
-                                            > of {{user.templates_total}}</span>
-                                        </Link>
-                                        <span v-else>&mdash;</span>
-                                    </td>
-                                    <td>
-                                        <!--
-                                            Every email this person has been sent. Links to the
-                                            notifications log filtered to the mail channel, where
-                                            the pills widen it to the bell as well.
-
-                                            Not coloured by its value, unlike Templates: a user
-                                            who has needed nothing sent to them
-                                            is not a problem to go and fix, so a red 0 here would
-                                            be an alarm with nothing behind it. It is a link at
-                                            zero all the same - "nothing was sent" is an answer,
-                                            and the page says so where a missing link could not.
-                                        -->
-                                        <Link
-                                            class="underline text-blue-500"
-                                            :href="route('admin.notifications.index',{channel:'mail',user:user.id})"
-                                            :title="`Every email sent to ${user.email}`"
-                                        >
-                                            {{user.emails_count}}
-                                        </Link>
-                                    </td>
-                                    <td>
-                                        <!--
-                                            POST throughout: each of these writes, and two of them
-                                            send mail, so none must be reachable by a prefetch, a
-                                            crawler or the back button.
-                                        -->
-                                        <!--
-                                            There is nothing to switch on any more, so this column says
-                                            what it can still say: whether the address is confirmed,
-                                            which is the one thing between a signup and the board - and
-                                            offers the link that fixes it when it is not.
-                                        -->
-                                        <template v-if="user.business">
-                                            <div class="flex flex-wrap items-baseline gap-x-3">
-                                                <span :class="user.isVerified ? '' : 'text-amber-600 dark:text-amber-400'">
-                                                    {{ user.isVerified ? 'Verified' : 'Unverified' }}
-                                                </span>
-
-                                                <Link
-                                                    :href="route('admin.resend.welcome',user.id)"
-                                                    method="post"
-                                                    as="button"
-                                                    type="button"
-                                                    class="text-xs underline text-blue-500"
-                                                    :on-before="() => confirmResend(user)"
-                                                >
-                                                    Send login link
-                                                </Link>
-                                            </div>
-
-                                            <!--
-                                                Paid: the manual grant, per business. The same figure on
-                                                every user in it, because access belongs to the business.
-                                            -->
-                                            <div class="mt-1 text-xs">
-                                                <template v-if="user.business.manual_active">
-                                                    <span class="font-semibold text-green-700 dark:text-green-400">
-                                                        Paid ({{ user.business.manual_plan }}<template v-if="user.business.manual_access_until">, until {{ moment(user.business.manual_access_until).format('D MMM YYYY') }}</template>)
-                                                    </span>
-                                                    <button type="button" class="ml-2 underline text-red-600" @click="cancelPaid(user.business)">
-                                                        Cancel
-                                                    </button>
-                                                </template>
-                                                <span v-else-if="user.business.manual_plan" class="text-gray-500">Paid grant expired</span>
-
-                                                <form
-                                                    v-if="paidDrafts[user.business.id]"
-                                                    class="flex flex-wrap items-center gap-2 mt-1"
-                                                    @submit.prevent="savePaid(user.business)"
-                                                >
-                                                    <select v-model="paidDrafts[user.business.id].plan" class="text-xs py-0.5" aria-label="Plan">
+                                            <p class="text-xs text-gray-600 dark:text-gray-400">
+                                                Gives everyone at {{ user.business.domain }} full access without Stripe.
+                                            </p>
+                                            <div class="flex flex-wrap gap-3">
+                                                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                                                    Plan
+                                                    <select v-model="paidDrafts[user.business.id].plan" class="block mt-1 py-1 text-sm rounded-md border-gray-300">
                                                         <option v-for="plan in plans" :key="plan.key" :value="plan.key">{{ plan.name }}</option>
                                                     </select>
+                                                </label>
+                                                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                                                    Access ends on
                                                     <input
                                                         v-model="paidDrafts[user.business.id].until"
                                                         type="date"
-                                                        class="text-xs py-0.5"
-                                                        aria-label="Paid until (blank for no end date)"
-                                                        title="Paid until. Blank means no end date."
+                                                        class="block mt-1 py-1 text-sm rounded-md border-gray-300"
                                                     >
-                                                    <button type="submit" class="underline text-blue-500">Save</button>
-                                                    <button type="button" class="underline text-gray-500" @click="delete paidDrafts[user.business.id]">Close</button>
-                                                </form>
-                                                <button
-                                                    v-else
-                                                    type="button"
-                                                    class="underline text-blue-500"
-                                                    :class="{'ml-2': user.business.manual_active}"
-                                                    @click="openPaid(user.business)"
-                                                >
-                                                    {{ user.business.manual_active ? 'Change' : 'Mark paid' }}
+                                                    <span class="block mt-1 font-normal text-gray-500 dark:text-gray-400">
+                                                        Optional. Leave blank to keep access until you cancel.
+                                                    </span>
+                                                </label>
+                                            </div>
+                                            <div class="flex items-center gap-3">
+                                                <button type="submit" class="px-3 py-1 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700">
+                                                    Save
+                                                </button>
+                                                <button type="button" class="text-xs text-gray-600 hover:underline" @click="delete paidDrafts[user.business.id]">
+                                                    Close
                                                 </button>
                                             </div>
-                                        </template>
-                                        <span v-else>&mdash;</span>
-                                    </td>
-                                    <td>{{ moment(user.created_at).fromNow() }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                                        </form>
 
-                        <!--
-                            The list used to return every user on the platform in one response.
-                            Newest first, so page 1 is the one an admin actually wants.
-                        -->
-                        <div
-                            v-if="users.meta.last_page > 1"
-                            class="flex items-center justify-between mt-6"
-                        >
-                            <Link
-                                v-if="users.links.prev"
-                                :href="users.links.prev"
-                                preserve-scroll
-                                class="underline text-blue-500"
-                            >
-                                Previous
-                            </Link>
-                            <span v-else class="text-gray-400">Previous</span>
+                                        <div v-else class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs">
+                                            <button type="button" class="text-blue-600 hover:underline" @click="openPaid(user.business)">
+                                                {{ user.business.manual_active ? 'Change plan or end date' : 'Mark as paid' }}
+                                            </button>
+                                            <button
+                                                v-if="user.business.manual_active"
+                                                type="button"
+                                                class="text-red-600 hover:underline"
+                                                @click="cancelPaid(user.business)"
+                                            >
+                                                Cancel paid
+                                            </button>
+                                            <Link
+                                                :href="route('admin.resend.welcome',user.id)"
+                                                method="post"
+                                                as="button"
+                                                type="button"
+                                                class="text-blue-600 hover:underline"
+                                                :on-before="() => confirmResend(user)"
+                                            >
+                                                Send login link
+                                            </Link>
+                                        </div>
+                                    </template>
+                                    <span v-else class="text-gray-400">&mdash;</span>
+                                </td>
 
-                            <span class="text-sm text-gray-600 dark:text-gray-400">
-                                {{ users.meta.from }}&ndash;{{ users.meta.to }} of {{ users.meta.total }}
-                            </span>
+                                <td class="px-6 py-4 text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                    {{ moment(user.created_at).fromNow() }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
 
-                            <Link
-                                v-if="users.links.next"
-                                :href="users.links.next"
-                                preserve-scroll
-                                class="underline text-blue-500"
-                            >
-                                Next
-                            </Link>
-                            <span v-else class="text-gray-400">Next</span>
-                        </div>
-                    </div>
-                </section>
-            </div>
+                <!--
+                    The list used to return every user on the platform in one response.
+                    Newest first, so page 1 is the one an admin actually wants.
+                -->
+                <div
+                    v-if="users.meta.last_page > 1"
+                    class="flex items-center justify-between px-6 py-4 border-t border-gray-200 dark:border-gray-800 text-sm"
+                >
+                    <Link v-if="users.links.prev" :href="users.links.prev" preserve-scroll class="text-blue-600 hover:underline">Previous</Link>
+                    <span v-else class="text-gray-400">Previous</span>
+
+                    <span class="text-gray-600 dark:text-gray-400">
+                        {{ users.meta.from }}&ndash;{{ users.meta.to }} of {{ users.meta.total }}
+                    </span>
+
+                    <Link v-if="users.links.next" :href="users.links.next" preserve-scroll class="text-blue-600 hover:underline">Next</Link>
+                    <span v-else class="text-gray-400">Next</span>
+                </div>
+            </section>
         </div>
     </AuthenticatedLayout>
 </template>
