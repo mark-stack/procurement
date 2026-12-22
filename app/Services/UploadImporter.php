@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\SuggestReadingsForUnclassifiedLines;
 use App\Models\MaterialListFile;
 use App\Models\Project;
+use App\Models\UploadImport;
 use App\Models\User;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use Illuminate\Http\UploadedFile;
@@ -35,9 +36,13 @@ class UploadImporter
      *
      * @param  array<int, UploadedFile>  $files
      * @param  Project|null  $retires  The finished job whose name this one took, retired once this one has earned it
+     * @param  (callable(string, ?string): void)|null  $progress  Told which stage the import has reached
      */
-    public function intoNewProject(Project $project, array $files, User $user, ?Project $retires = null): UploadOutcome
+    public function intoNewProject(Project $project, array $files, User $user, ?Project $retires = null, ?callable $progress = null): UploadOutcome
     {
+        $progress ??= fn () => null;
+        $progress(UploadImport::STAGE_READING, count($files) > 1 ? count($files).' files' : $files[0]->getClientOriginalName());
+
         $supportEmail = config('env.admin_email');
         $learner = app(TemplateLearningService::class);
 
@@ -73,6 +78,8 @@ class UploadImporter
 
                 continue;
             }
+
+            $progress(UploadImport::STAGE_LEARNING, $name);
 
             $learning = $learner->learn($files[$index], $project);
 
@@ -110,7 +117,13 @@ class UploadImporter
         //The same file twice in one upload: an earlier file of this upload that is byte for byte this one
         $seenHashes = [];
 
+        $position = 0;
+        $total = count($read['tables']);
+
         foreach ($read['tables'] as $index => $detectedTables) {
+            $position++;
+            $progress(UploadImport::STAGE_IMPORTING, $files[$index]->getClientOriginalName().($total > 1 ? " ({$position} of {$total})" : ''));
+
             $hash = MaterialListFile::hashOf($files[$index]);
 
             if ($hash !== null && in_array($hash, $seenHashes, true)) {
@@ -168,6 +181,8 @@ class UploadImporter
             $project->recordUnimportedItems([], [], $notImported);
         }
 
+        $progress(UploadImport::STAGE_FINISHING, null);
+
         SuggestReadingsForUnclassifiedLines::dispatch($project->id);
 
         /*
@@ -189,8 +204,11 @@ class UploadImporter
     /**
      * Import one more list onto a project that already has materials, or none.
      */
-    public function ontoProject(Project $project, UploadedFile $file, User $user): UploadOutcome
+    public function ontoProject(Project $project, UploadedFile $file, User $user, ?callable $progress = null): UploadOutcome
     {
+        $progress ??= fn () => null;
+        $progress(UploadImport::STAGE_READING, $file->getClientOriginalName());
+
         $learner = app(TemplateLearningService::class);
 
         /*
@@ -216,6 +234,10 @@ class UploadImporter
         $sheet = $read['sheets'][0] ?? null;
 
         //Learning happens outside any transaction: two model calls and a full extraction, tens of seconds
+        if ($detected === []) {
+            $progress(UploadImport::STAGE_LEARNING, $file->getClientOriginalName());
+        }
+
         $learning = $detected === [] ? $learner->learn($file, $project) : null;
 
         if ($learning?->learned()) {
@@ -232,9 +254,13 @@ class UploadImporter
             return UploadOutcome::refused($learning === null ? $this->supportMessage() : $learning->message);
         }
 
+        $progress(UploadImport::STAGE_IMPORTING, $file->getClientOriginalName());
+
         if ($this->importFile($file, $detected, $sheet, $project, $user)) {
             return UploadOutcome::refused($this->supportMessage());
         }
+
+        $progress(UploadImport::STAGE_FINISHING, null);
 
         SuggestReadingsForUnclassifiedLines::dispatch($project->id);
 
