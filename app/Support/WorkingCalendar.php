@@ -44,6 +44,48 @@ class WorkingCalendar
         return new self($business?->country, $business?->region);
     }
 
+    /**
+     * The business's own idea of today, at the start of the day.
+     *
+     * The server clock is UTC, which for an Australian business is still yesterday until about
+     * 10-11am: a deadline tomorrow was counted as two working days away. Every "days to go" and
+     * "days behind" has to be counted from the day the person reading it is living in.
+     *
+     * The zone is read off the country (and state where one country spans several, as Australia
+     * does). A country with more than one zone and no map here, or no country at all, keeps the
+     * app's own clock, which is what this used to be.
+     */
+    public function today(): Carbon
+    {
+        $zone = $this->timezone();
+
+        return ($zone ? Carbon::now($zone) : Carbon::now())->startOfDay();
+    }
+
+    private function timezone(): ?string
+    {
+        if ($this->country === null) {
+            return null;
+        }
+
+        if (strtolower($this->country) === 'au') {
+            return match (strtolower((string) $this->region)) {
+                'nsw', 'act' => 'Australia/Sydney',
+                'vic' => 'Australia/Melbourne',
+                'qld' => 'Australia/Brisbane',
+                'sa' => 'Australia/Adelaide',
+                'wa' => 'Australia/Perth',
+                'tas' => 'Australia/Hobart',
+                'nt' => 'Australia/Darwin',
+                default => 'Australia/Sydney',
+            };
+        }
+
+        $zones = \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, strtoupper(substr($this->country, 0, 2)));
+
+        return count($zones) === 1 ? $zones[0] : null;
+    }
+
     public function isWorkingDay(Carbon $date): bool
     {
         return $date->isWeekday() && ! $this->isHoliday($date);

@@ -13,6 +13,7 @@
     import RequiredByPill from "@/Components/RequiredByPill.vue";
     import ActionRequiredFooter from "@/Components/ActionRequiredFooter.vue";
     import WaitingToQuoteFooter from "@/Components/WaitingToQuoteFooter.vue";
+    import moment from "moment";
     import PageLoadingOverlay from "@/Components/PageLoadingOverlay.vue";
     import BatchBomModal from "@/Components/Modals/BatchBomModal.vue";
     import BatchCertificatesModal from "@/Components/Modals/BatchCertificatesModal.vue";
@@ -78,68 +79,12 @@
     const batchEfficiency = ref(null);
     const pendingUsage = ref(null);
 
-    /*
-     * Whether to show only the batches carrying your own jobs, on by default.
-     *
-     * On, because this is a list that only grows - a business that has been running a year has every
-     * batch it ever bought on this page, most of them somebody else's. Your own work is what you came
-     * for, and the switch is there for the times you want the shop's whole picture.
-     *
-     * A batch is yours when one of the projects on it is yours: a job you manage, or one you uploaded
-     * for a colleague. The server says so per card - see NestingIndexController::mineOf().
-     *
-     * Remembered, because it is a view somebody chooses rather than a value they fill in: a shop
-     * foreman who works off the whole business's list was turning the switch off on every visit, and
-     * every press on a card redraws this page. Per browser, which is where a preference about how one
-     * screen is read belongs, and it fails quiet - a locked-down browser throws on localStorage and
-     * the page is still the page, opened on the default.
-     */
-    const ONLY_MINE_KEY = 'nesting.onlyMine';
-
-    const onlyMine = ref(readOnlyMinePreference());
-
-    function readOnlyMinePreference() {
-        try {
-            return window.localStorage.getItem(ONLY_MINE_KEY) !== 'false';
-        } catch (error) {
-            return true;
-        }
-    }
-
-    function toggleOnlyMine(value) {
-        onlyMine.value = value;
-
-        try {
-            window.localStorage.setItem(ONLY_MINE_KEY, value ? 'true' : 'false');
-        } catch (error) {
-            //A browser that will not keep it still has the switch; it is just back on next visit
-        }
-    }
-
     //Computed
     /*
      * The open batch, which the server always sends and always sends first - see
      * NestingIndexController. The one card on this page that is not a batch row.
      */
     const openBatch = computed(() => props.batches.find(batch => batch.id === null) ?? null);
-
-    /*
-     * The switch never hides the open batch.
-     *
-     * It is the only batch an upload can join, and the "+ Materials" button above the list puts work
-     * on it - a switch that took it off the page would be hiding the card somebody is about to use,
-     * and hiding it exactly when they have nothing on it yet. Everything else on the page is a closed
-     * batch, which the switch is for: those are a colleague's work or they are yours.
-     */
-    const visibleBatches = computed(() => onlyMine.value
-        ? props.batches.filter(batch => batch.mine || batch.id === null)
-        : props.batches);
-
-    /*
-     * How many cards the switch is holding back, so turning it off is an offer rather than a guess.
-     * Named for what the user would see, which is why it counts against the whole list.
-     */
-    const hiddenCount = computed(() => props.batches.length - visibleBatches.value.length);
 
     /*
      * Whether the open batch can be closed and quoted from here. The server's gate, and the two
@@ -328,12 +273,12 @@
      */
     function dividerAbove(index) {
         //The pending card, which the server always sends first - the one batch still taking material
-        if (visibleBatches.value[index].id === null) {
+        if (props.batches[index].id === null) {
             return 'OPEN';
         }
 
         //And the first card below it, pending card or no pending card
-        return index === 0 || visibleBatches.value[index - 1].id === null ? 'CLOSED' : null;
+        return index === 0 || props.batches[index - 1].id === null ? 'CLOSED' : null;
     }
 
     /**
@@ -1111,32 +1056,6 @@
 
                 <div class="flex items-center gap-3">
                     <!--
-                        Your own jobs only, on by default - see onlyMine. A switch rather than a
-                        checkbox because it is a view the page is held in, not a value being filled in.
-                    -->
-                    <button
-                        type="button"
-                        role="switch"
-                        :aria-checked="onlyMine"
-                        :title="onlyMine
-                            ? 'Showing only batches carrying your own projects'
-                            : 'Showing every batch in the business'"
-                        @click="toggleOnlyMine(!onlyMine)"
-                        class="inline-flex items-center gap-2 text-sm font-medium text-gray-600 transition-colors duration-150 hover:text-gray-800"
-                    >
-                        <span
-                            class="relative inline-flex items-center h-5 transition-colors duration-150 rounded-full w-9 shrink-0"
-                            :class="onlyMine ? 'bg-blue-600' : 'bg-gray-300'"
-                        >
-                            <span
-                                class="inline-block w-4 h-4 transition-transform duration-150 bg-white rounded-full shadow"
-                                :class="onlyMine ? 'translate-x-[1.125rem]' : 'translate-x-0.5'"
-                            ></span>
-                        </span>
-                        Only my materials
-                    </button>
-
-                    <!--
                         Whatever this creates joins the card at the top of the page, so the button
                         belongs to the page and not to any one card: a batch that has been quoted cannot
                         take new material. See addProject().
@@ -1154,7 +1073,7 @@
 
             <!-- One card per batch, full width, stacked in the order the board's columns run -->
             <div class="flex flex-col gap-3 mt-4">
-                <template v-for="(batch, index) in visibleBatches" :key="cardKey(batch)">
+                <template v-for="(batch, index) in batches" :key="cardKey(batch)">
                     <!--
                         The two halves of the list, labelled - see dividerAbove(). The rule runs out to the
                         right of the words so the label reads as a line drawn across the page rather than as
@@ -1379,6 +1298,19 @@
                                         on. The date is history on those cards rather than a deadline, and
                                         the step pill beside it is already the whole of the news.
                                     -->
+                                    <!--
+                                        The open batch's own deadline, beside the steel's: the day it
+                                        has to stop filling. Same date the green footer prints in
+                                        prose, put where the other dates are.
+                                    -->
+                                    <span
+                                        v-if="waitingToQuote(batch) && batch.orderingTriggerDate"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full shrink-0 bg-emerald-50 border-emerald-200 text-emerald-800"
+                                        title="The day this batch has to stop filling and be quoted"
+                                    >
+                                        <i class="fa-solid fa-hourglass-half text-[11px]"></i>
+                                        Quote by {{ moment(batch.orderingTriggerDate).format('D MMM') }}
+                                    </span>
                                     <RequiredByPill
                                         v-if="! ['DELIVERED', 'CUT'].includes(batch.stage)"
                                         :date="batch.materialsRequiredDate"
@@ -1691,52 +1623,8 @@
                     </div>
                 </template>
 
-                <!--
-                    The business has live batches and none of them are yours. The page is not empty -
-                    the switch is holding the rest back - so this offers the way out rather than
-                    leaving the switch to be found.
-
-                    One card visible means the open batch and nothing else, that card never being
-                    filtered - so this is the switch having hidden every closed batch there is.
-                -->
-                <div
-                    v-if="onlyMine && visibleBatches.length === 1 && hiddenCount > 0"
-                    class="px-4 py-6 text-sm text-center text-gray-500 bg-white border border-gray-200 border-dashed rounded-xl"
-                >
-                    <p>
-                        None of your projects are on a live batch.
-                    </p>
-                    <button
-                        type="button"
-                        @click="toggleOnlyMine(false)"
-                        class="mt-2 font-semibold text-blue-700 underline hover:text-blue-900"
-                    >
-                        Show the business's {{ hiddenCount }}
-                        {{ hiddenCount === 1 ? 'batch' : 'batches' }}
-                    </button>
-                </div>
             </div>
 
-            <!--
-                And when the switch is hiding some but not all of them, it says so under the list: a
-                page that quietly drops a colleague's batch is how two people end up buying the same
-                steel. Nothing to say when the switch is off, or when it happens to be hiding nothing -
-                and nothing here when it has hidden every closed batch, which the box above says at
-                more length.
-            -->
-            <p
-                v-if="onlyMine && hiddenCount > 0 && visibleBatches.length > 1"
-                class="mt-3 text-xs text-center text-gray-500"
-            >
-                {{ hiddenCount }} {{ hiddenCount === 1 ? 'other batch' : 'other batches' }} in the business
-                <button
-                    type="button"
-                    @click="toggleOnlyMine(false)"
-                    class="font-semibold text-blue-700 underline hover:text-blue-900"
-                >
-                    Show {{ hiddenCount === 1 ? 'it' : 'them' }}
-                </button>
-            </p>
         </section>
     </AuthenticatedLayout>
 
