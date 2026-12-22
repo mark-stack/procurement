@@ -28,12 +28,22 @@ class FailStuckUploadImports extends Command
          * seconds, so twenty minutes unclaimed means nobody is working. Running ones are measured
          * from when they started - waiting behind other imports is not the import being stuck.
          */
+        /*
+         * A worker that started something inside the window is alive, so what is queued behind it is
+         * waiting its turn, not abandoned. Closing those told a customer their upload had failed and
+         * undid it, minutes before the worker reached it.
+         */
+        $workerAlive = UploadImport::query()
+            ->where('status', UploadImport::RUNNING)
+            ->where('started_at', '>=', $cutoff)
+            ->exists();
+
         UploadImport::query()
             ->with(['project', 'user'])
             ->where('status', '!=', UploadImport::FINISHED)
             ->where(fn ($q) => $q
                 ->where(fn ($q) => $q->where('status', UploadImport::RUNNING)->where('started_at', '<', $cutoff))
-                ->orWhere(fn ($q) => $q->where('status', '!=', UploadImport::RUNNING)->where('created_at', '<', $cutoff)))
+                ->when(! $workerAlive, fn ($q) => $q->orWhere(fn ($q) => $q->where('status', '!=', UploadImport::RUNNING)->where('created_at', '<', $cutoff))))
             ->each(function (UploadImport $upload) use (&$count) {
                 logger()->error('An upload import was stuck and has been closed', [
                     'upload_import_id' => $upload->id,

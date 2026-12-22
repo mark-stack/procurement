@@ -79,14 +79,27 @@ class UploadImport extends Model
 
         $kept = [];
 
-        foreach ($files as $i => $file) {
-            $path = Storage::disk(self::DISK)->putFileAs(
-                'upload-imports/'.$upload->id,
-                $file,
-                $i.'.'.(strtolower(pathinfo($file->getClientOriginalName(), PATHINFO_EXTENSION)) === 'xls' ? 'xls' : 'xlsx'),
-            );
+        try {
+            foreach ($files as $i => $file) {
+                $path = Storage::disk(self::DISK)->putFileAs(
+                    'upload-imports/'.$upload->id,
+                    $file,
+                    $i.'.'.(strtolower(pathinfo($file->getClientOriginalName(), PATHINFO_EXTENSION)) === 'xls' ? 'xls' : 'xlsx'),
+                );
 
-            $kept[] = ['path' => $path, 'name' => $file->getClientOriginalName(), 'mime' => $file->getClientMimeType()];
+                //false is the disk refusing quietly; kept as a path it would fail later, somewhere nobody is looking
+                if ($path === false) {
+                    throw new \RuntimeException('The upload could not be written to disk.');
+                }
+
+                $kept[] = ['path' => $path, 'name' => $file->getClientOriginalName(), 'mime' => $file->getClientMimeType()];
+            }
+        } catch (\Throwable $e) {
+            //Nothing will ever pick this row up, and a half-kept upload is litter
+            $upload->discardFiles();
+            $upload->delete();
+
+            throw $e;
         }
 
         $upload->update(['files' => $kept]);

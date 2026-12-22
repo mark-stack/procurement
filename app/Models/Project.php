@@ -24,6 +24,27 @@ use Illuminate\Support\Facades\Auth;
 #[ObservedBy([ProjectObserver::class])]
 class Project extends Model
 {
+
+    /**
+     * The copies of the uploaded spreadsheets go with the project.
+     *
+     * The rows cascade in the database and the files do not: without this a deleted project leaves
+     * customers' bills of materials on the disk with nothing pointing at them. Taken off after the
+     * commit, so a delete that rolls back does not leave rows pointing at files that are gone.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Project $project): void {
+            $paths = $project->materialListFiles()->whereNotNull('path')->pluck('path')->all();
+
+            if ($paths !== []) {
+                \Illuminate\Support\Facades\DB::afterCommit(
+                    fn () => \Illuminate\Support\Facades\Storage::disk(MaterialListFile::DISK)->delete($paths),
+                );
+            }
+        });
+    }
+
     /**
      * @use HasFactory<\Database\Factories\ProjectFactory>
      *

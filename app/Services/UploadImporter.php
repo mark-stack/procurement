@@ -301,7 +301,7 @@ class UploadImporter
     {
         //Outside the transaction: it may make a model call, and the answer is only ever a longer table
         if ($sheet !== null) {
-            $detectedTables = $this->tableEnds->extend($detectedTables, $sheet);
+            $detectedTables = $this->tableEnds->extend($detectedTables, $sheet, $project->user->business_id);
         }
 
         //Said, not guessed at: nothing past the first sheet is read

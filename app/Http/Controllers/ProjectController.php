@@ -58,7 +58,7 @@ class ProjectController extends Controller
                 SheetReader::isOpenable($file);
             } catch (SheetTooLargeException $e) {
                 $unreadable[] = $file->getClientOriginalName();
-                $tooLarge[] = $file->getClientOriginalName().' ('.$e->rows.' rows; the limit is '.$e->limit.')';
+                $tooLarge[] = $file->getClientOriginalName().' ('.$e->figures().')';
             } catch (\Throwable) {
                 $unreadable[] = $file->getClientOriginalName();
             }
@@ -106,13 +106,45 @@ class ProjectController extends Controller
             'tentative' => $validated['tentative'],
         ]);
 
-        $upload = UploadImport::accept(
-            UploadImport::KIND_NEW_PROJECT,
-            $user,
-            $project,
-            $files,
-            $request->finishedProjectHoldingTheName(),
-        );
+        /*
+         * Two presses of the button at once both pass the name rule, which reads before either writes.
+         * The lowest id keeps the name and the other is taken back, so the answer does not depend on
+         * which request got to look last. The finished job this one is taking the name from is not a
+         * rival, and is retired by the import.
+         */
+        $rivalIds = Project::query()
+            ->whereRelation('user', 'business_id', $user->business_id)
+            ->where('done', false)
+            ->where('name', $project->name)
+            ->where('id', '!=', $project->id)
+            ->when($request->finishedProjectHoldingTheName(), fn ($q, $finished) => $q->where('id', '!=', $finished->id))
+            ->pluck('id');
+
+        if ($rivalIds->contains(fn (int $id) => $id < $project->id)) {
+            $project->delete();
+
+            throw ValidationException::withMessages([
+                'name' => 'Pick a name different to your other live projects - a name comes free once its job is finished or marked done',
+            ]);
+        }
+
+        /*
+         * The project exists from here, holding its name. If keeping the files fails - a full disk -
+         * nothing else would ever remove it, and the customer could not retry the name they just used.
+         */
+        try {
+            $upload = UploadImport::accept(
+                UploadImport::KIND_NEW_PROJECT,
+                $user,
+                $project,
+                $files,
+                $request->finishedProjectHoldingTheName(),
+            );
+        } catch (\Throwable $e) {
+            $project->delete();
+
+            throw $e;
+        }
 
         return $this->answer($upload);
     }

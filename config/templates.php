@@ -30,6 +30,16 @@ return [
          * is refused with a number rather than run out of memory halfway through. 0 turns it off.
          */
         'max_rows' => (int) env('IMPORT_MAX_ROWS', 5000),
+
+        /*
+         * The most cells (declared rows x columns) one sheet may hold, checked from its header before
+         * anything is loaded. Memory follows this, not the file's size: a 2MB .xlsx is compressed.
+         * 0 turns it off.
+         */
+        'max_cells' => (int) env('IMPORT_MAX_CELLS', 500000),
+
+        //Upload requests one business may make an hour, across both upload routes
+        'uploads_per_hour' => (int) env('IMPORT_UPLOADS_PER_HOUR', 60),
     ],
 
     /*

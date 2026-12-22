@@ -12,8 +12,14 @@ use RuntimeException;
  */
 class SheetTooLargeException extends RuntimeException
 {
-    public function __construct(public readonly int $rows, public readonly int $limit)
+    public function __construct(public readonly int $rows, public readonly int $limit, public readonly ?string $because = null)
     {
-        parent::__construct("The sheet has {$rows} rows and the limit is {$limit}.");
+        parent::__construct($because ?? "The sheet has {$rows} rows and the limit is {$limit}.");
+    }
+
+    /** What goes in the brackets after the file's name: the numbers a customer can act on */
+    public function figures(): string
+    {
+        return $this->because ?? $this->rows.' rows; the limit is '.$this->limit;
     }
 }

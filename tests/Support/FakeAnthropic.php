@@ -61,13 +61,13 @@ class FakeAnthropic extends AnthropicService
         return $fake;
     }
 
-    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input, ?int $timeout = null): array
+    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input, ?int $timeout = null, ?string $model = null): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('ANTHROPIC_API_KEY is not set, so nothing was asked of Anthropic.');
         }
 
-        $this->calls[] = compact('schemaName', 'schema', 'instructions', 'input');
+        $this->calls[] = compact('schemaName', 'schema', 'instructions', 'input', 'model');
 
         if ($this->queue === []) {
             throw new RuntimeException('Anthropic refused the request (429): asked more times than the test queued answers for');

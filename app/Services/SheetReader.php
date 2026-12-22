@@ -88,6 +88,23 @@ class SheetReader
         if ($declared > $limit * 20) {
             throw new SheetTooLargeException($declared, $limit);
         }
+
+        /*
+         * Cells, not just rows: memory is rows times columns, and a sheet declaring a modest number of
+         * rows across thousands of columns is as heavy as a tall one. The load holds every cell and
+         * evaluates every formula, in a worker whose death says nothing to the customer.
+         */
+        $cells = $declared * (int) ($sheets[0]['totalColumns'] ?? 0);
+        $cellLimit = (int) config('templates.import.max_cells');
+
+        if ($cellLimit > 0 && $cells > $cellLimit) {
+            throw new SheetTooLargeException($declared, $limit, sprintf(
+                'The sheet is %d rows by %d columns, which is more than the %d cells the importer will read.',
+                $declared,
+                $sheets[0]['totalColumns'],
+                $cellLimit,
+            ));
+        }
     }
 
     /**
