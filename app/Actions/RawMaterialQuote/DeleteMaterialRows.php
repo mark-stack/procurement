@@ -6,6 +6,7 @@ use App\Actions\Batch\DeleteBatchesWithoutPieces;
 use App\Actions\Quote\DeleteQuotesWithoutPieces;
 use App\Models\Business;
 use App\Models\Piece;
+use App\Models\Project;
 use App\Models\RawMaterialQuote;
 use Illuminate\Support\Collection;
 use Lorisleiva\Actions\Concerns\AsAction;
@@ -41,6 +42,7 @@ class DeleteMaterialRows
         }
 
         $ids = $rawMaterialQuotes->pluck('id')->all();
+        $projectIds = $rawMaterialQuotes->pluck('project_id')->unique()->all();
 
         //Detach pieces from quote
         $allAssociatedQuotes = [];
@@ -72,5 +74,42 @@ class DeleteMaterialRows
         //Delete any left-over batches with no materials (and associated order approvals). Scoped to
         //this business - it used to walk every batch in the table
         DeleteBatchesWithoutPieces::run($business);
+
+        $this->deleteProjectsLeftEmpty($projectIds);
+    }
+
+    /**
+     * A project whose last material has just gone is not left behind.
+     *
+     * The Nesting page draws a project only through its material rows, so one with none appears
+     * nowhere - yet it is still not done, so it holds its name against the uniqueness rule and
+     * nobody can see it to remove it. This is the same call ProcessUploadImport::undo makes for a new
+     * project that imported nothing: no materials, no project. Only when nothing at all is left on it -
+     * no rows and no pieces - so a project still on a quote or a batch is kept. (Project::quotes() reads
+     * a column quotes does not have, so quotes are reached through pieces.)
+     *
+     * @param  array<int, int>  $projectIds
+     */
+    private function deleteProjectsLeftEmpty(array $projectIds): void
+    {
+        $emptied = Project::query()
+            ->whereIn('id', $projectIds)
+            ->doesntHave('rawMaterialQuotes')
+            ->doesntHave('pieces')
+            ->get();
+
+        foreach ($emptied as $project) {
+            /** @var Project $project */
+            //The file rows cascade with the project, which would leave their spreadsheets on disk
+            $files = $project->materialListFiles()->get();
+
+            $project->delete();
+
+            foreach ($files as $file) {
+                if ($file->path !== null && $file->id !== null) {
+                    $file->disk()->delete($file->path);
+                }
+            }
+        }
     }
 }

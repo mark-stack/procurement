@@ -585,6 +585,28 @@ it('still lets a project manager clear rows from their own material list', funct
         ->assertRedirect();
 
     expect($myRow->fresh())->toBeNull();
+    //Its last material is gone, so the project is too: it would be drawn nowhere and hold its name
+    expect($project->fresh())->toBeNull();
+});
+
+it('keeps a project that still has materials when some of its rows are cleared', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+
+    $project = createProject($user);
+    $gone = createRawMaterialQuote200Pfc($project, MaterialEnums::PLAIN_CARBON_STEEL, GradeEnums::GR300, 6000);
+    $kept = createRawMaterialQuote200Pfc($project, MaterialEnums::PLAIN_CARBON_STEEL, GradeEnums::GR300, 3000);
+
+    $this->actingAs($user)
+        ->from('/dashboard')
+        ->post(route('raw.material.quote.bulk.destroy'), [
+            'selectedRawMaterialQuoteIds' => [$gone->id],
+        ])
+        ->assertRedirect();
+
+    expect($gone->fresh())->toBeNull()
+        ->and($kept->fresh())->not->toBeNull()
+        ->and($project->fresh())->not->toBeNull();
 });
 
 it('would be a disaster if importing misses tables and does not notify the user', function () {});
