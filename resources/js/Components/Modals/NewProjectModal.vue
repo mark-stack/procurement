@@ -10,6 +10,7 @@
     import waitForUploadImport from "@/Shared/waitForUploadImport.js";
     import useImportProgress from "@/Shared/useImportProgress.js";
     import ImportProgress from "@/Components/ImportProgress.vue";
+    import ImportAnimation from "@/Components/ImportAnimation.vue";
     import {computed, ref, toRefs, watch} from "vue";
 
     //Props
@@ -156,6 +157,8 @@
         () => addableProjects.value.find(project => project.id === existingProjectId.value) ?? null
     );
     const addingToExisting = computed(() => mode.value === "existing");
+    //Nothing to add to: the tab is disabled rather than opening onto an empty list
+    const noProjectsYet = computed(() => !loadingProjects.value && addableProjects.value.length === 0);
 
     function loadAddableProjects(){
         loadingProjects.value = true;
@@ -888,7 +891,8 @@
                     role="status"
                     aria-live="polite"
                 >
-                    <div class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
+                    <ImportAnimation v-if="importing" class="mb-2" />
+                    <div v-else class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
                     <span>{{ importing ? "Reading your material list..." : "Processing..." }}</span>
                     <ImportProgress v-if="importing" :progress="importProgress" />
                 </div>
@@ -1044,16 +1048,18 @@
                                 >
                                     New project
                                 </button>
-                                <button
-                                    type="button"
-                                    class="px-3 py-2 transition-colors rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400"
-                                    :class="addingToExisting ? 'bg-white text-blue-700 shadow dark:bg-gray-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'"
-                                    :aria-pressed="addingToExisting"
-                                    :disabled="formProjectCreate.processing || freezeView"
-                                    @click="mode = 'existing'"
-                                >
-                                    Existing project
-                                </button>
+                                <span :title="noProjectsYet ? 'There\'s no projects yet' : null" class="block">
+                                    <button
+                                        type="button"
+                                        class="w-full px-3 py-2 transition-colors rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
+                                        :class="addingToExisting ? 'bg-white text-blue-700 shadow dark:bg-gray-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'"
+                                        :aria-pressed="addingToExisting"
+                                        :disabled="formProjectCreate.processing || freezeView || noProjectsYet"
+                                        @click="mode = 'existing'"
+                                    >
+                                        Existing project
+                                    </button>
+                                </span>
                             </div>
 
                             <div class="grid grid-cols-1 gap-6 mt-4">

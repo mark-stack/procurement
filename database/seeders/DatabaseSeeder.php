@@ -51,7 +51,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'Mark',
             'email' => config('env.admin_email'),
             'is_admin' => true,
-            "password" => bcrypt("Password123#")
+            "password" => bcrypt("secret")
         ]);
         //Business
         $adminBusiness = Business::create([

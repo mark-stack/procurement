@@ -997,7 +997,7 @@ class DataClassificationService
     {
         /**
          * 1) Mx or bolt or chemset etc
-         * 2) [Xmm or X mm] AND [bolt or chemset etc]
+         * 2) [Xmm or X mm] AND [bolt or chemset etc] - implied by the bolt term alone
          */
         $fastenerTerms = [
             'hex', 'bolt', 'eye bolt', 'u bolt',
@@ -1012,7 +1012,6 @@ class DataClassificationService
         ];
 
         $resultMx = preg_match("/M\d+/i", $text) === 1;
-        $resultXmm = preg_match("/\d+mm|\d+\s+mm/i", $text) === 1;
 
         //Pattern like  '/M\d+|\d+mm|mark|john|david/i'
         $regexTerms = '/'; // Use 'i' flag for case-insensitivity
@@ -1022,10 +1021,8 @@ class DataClassificationService
         $regexTerms = $regexTerms.'/i';
         $resultTerms = preg_match($regexTerms, $text) === 1;
 
-        $cond1 = $resultMx || $resultTerms;
-        $cond2 = $resultXmm && $resultTerms;
-
-        return $cond1 || $cond2;
+        //"[Xmm] AND [a term]" can never be true without "[a term]" alone, so the term is enough
+        return $resultMx || $resultTerms;
     }
 
     private function containsSubstring(string $haystack, string $needle): bool

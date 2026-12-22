@@ -16,7 +16,7 @@ class UserFactory extends Factory
      * Tests that need to authenticate as a factory user should reference this
      * rather than repeating the literal - that drift is what broke the auth tests.
      */
-    public const PASSWORD = 'Password123#';
+    public const PASSWORD = 'secret';
 
     /**
      * The current password being used by the factory.
