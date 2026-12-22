@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -179,7 +180,7 @@ class Project extends Model
      * line below where a table ended that reads as a material and that nothing imported; noDescription
      * is a line inside the table with a length and nothing in the description column.
      */
-    private const UNIMPORTED_CAUSES = ['notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended', 'assumedUnits', 'zeroQuantity'];
+    private const UNIMPORTED_CAUSES = ['notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended', 'assumedUnits', 'zeroQuantity', 'implausible'];
 
     //Unimported BOM lines
     public function unimportedItems(): array
@@ -202,23 +203,43 @@ class Project extends Model
         return $items;
     }
 
-    public function recordUnimportedItems(array $notRecognised, array $otherPlan, array $couldNotBeRead = [], array $unclassified = [], array $possiblyMissed = [], array $noDescription = [], array $suggested = [], array $extended = [], array $assumedUnits = [], array $zeroQuantity = []): void
+    public function recordUnimportedItems(array $notRecognised, array $otherPlan, array $couldNotBeRead = [], array $unclassified = [], array $possiblyMissed = [], array $noDescription = [], array $suggested = [], array $extended = [], array $assumedUnits = [], array $zeroQuantity = [], array $implausible = []): void
     {
         /**
          * Uploads are cumulative, so these are merged with what earlier uploads left behind.
          */
-        $existing = $this->unimportedItems();
-        $incoming = compact('notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended', 'assumedUnits', 'zeroQuantity');
+        $incoming = compact('notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended', 'assumedUnits', 'zeroQuantity', 'implausible');
 
-        $merged = [];
+        /*
+         * Read, merged and written under a lock on the project's row. Two uploads to one project, or
+         * an upload and the queued rescue, each used to read the list, add to it in PHP and save it
+         * whole - and the second save wrote over the first's additions.
+         */
+        DB::transaction(function () use ($incoming): void {
+            $this->readItemsLocked();
 
-        foreach (self::UNIMPORTED_CAUSES as $cause) {
-            $merged[$cause] = array_values(array_unique(array_merge($existing[$cause], $incoming[$cause])));
-        }
+            $existing = $this->unimportedItems();
+            $merged = [];
 
-        $this->items_not_found = $merged;
+            foreach (self::UNIMPORTED_CAUSES as $cause) {
+                $merged[$cause] = array_values(array_unique(array_merge($existing[$cause], $incoming[$cause])));
+            }
 
-        $this->save();
+            $this->items_not_found = $merged;
+
+            $this->save();
+        });
+    }
+
+    /**
+     * Bring the stored list up to date and hold the row until the surrounding transaction ends.
+     */
+    private function readItemsLocked(): void
+    {
+        //The raw column: the model's own query would hand back the cast array
+        $stored = DB::table($this->getTable())->where($this->getKeyName(), $this->getKey())->lockForUpdate()->value('items_not_found');
+
+        $this->setRawAttributes([...$this->getAttributes(), 'items_not_found' => $stored], true);
     }
 
     public function forgetImportedItems(): void
@@ -227,6 +248,15 @@ class Project extends Model
          * Drop anything that now has a material row. Without this the warning is
          * append-only: a line the user fixed and re-uploaded stays listed forever.
          */
+        DB::transaction(function (): void {
+            $this->readItemsLocked();
+
+            $this->forgetImportedItemsFromLockedList();
+        });
+    }
+
+    private function forgetImportedItemsFromLockedList(): void
+    {
         $existing = $this->unimportedItems();
 
         if (array_filter($existing) === []) {

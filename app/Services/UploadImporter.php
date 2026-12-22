@@ -28,6 +28,9 @@ use Throwable;
  */
 class UploadImporter
 {
+    /** The record kept for the file importFile() last imported, so a caller can ask what came of it */
+    private ?MaterialListFile $lastImported = null;
+
     public function __construct(
         private readonly CsvService $csv = new CsvService,
         private readonly TableEndReader $tableEnds = new TableEndReader,
@@ -273,6 +276,21 @@ class UploadImporter
             return UploadOutcome::refused($this->supportMessage());
         }
 
+        /*
+         * A file that read, matched a template and added nothing - every line unclassified, unmatched
+         * or unreadable. Told as a success it sends the customer off believing the steel is on the
+         * job. Taken off again, so the same file can be uploaded once it is fixed (an identical copy
+         * is refused), and the lines it could not use stay listed on the project.
+         */
+        if ($this->lastImported !== null && $this->lastImported->rawMaterialQuotes()->doesntExist()) {
+            $this->lastImported->deleteWithRows($user->business);
+
+            //The skipped lines are the ones worth a suggested reading
+            SuggestReadingsForUnclassifiedLines::dispatch($project->id);
+
+            return UploadOutcome::refused($file->getClientOriginalName().' was read, but none of its lines could be added to this project. The lines that were skipped, and why, are listed on the project - fix them in the sheet and upload it again.');
+        }
+
         $progress(UploadImport::STAGE_FINISHING, null);
 
         SuggestReadingsForUnclassifiedLines::dispatch($project->id);
@@ -307,8 +325,11 @@ class UploadImporter
         //Said, not guessed at: nothing past the first sheet is read
         $ignoredSheets = SheetReader::otherSheetsWithData($file);
 
+        $this->lastImported = null;
+
         try {
             $materialListFile = MaterialListFile::record($file, $project, $user);
+            $this->lastImported = $materialListFile;
         } catch (UniqueConstraintViolationException) {
             //Another upload of the same bytes to this project got in first; it is theirs to import
             return true;

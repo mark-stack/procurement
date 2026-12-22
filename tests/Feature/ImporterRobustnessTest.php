@@ -87,7 +87,7 @@ it('would be a disaster if a sheet over the row limit was reported as a corrupt 
     $read = (new App\Services\TemplateService)->readFiles([$file]);
 
     expect($read['unreadable'])->toBe(['big.xlsx'])
-        ->and($read['tooLarge'][0])->toContain('4 rows')->toContain('limit is 2');
+        ->and($read['tooLarge'][0])->toContain('more than 2 rows')->toContain('limit is 2');
 });
 
 it('would be a disaster if a row with a length and no description vanished without a word', function () {
@@ -538,4 +538,29 @@ it('checks the queue is being worked', function () {
         ->forceFill(['created_at' => now()->subMinutes(30)])->save();
 
     $this->artisan('imports:check')->assertFailed();
+});
+
+it('would be a disaster if a sheet wider than the column ceiling was read, or silently cut short', function () {
+    config(['templates.import.max_columns' => 3]);
+
+    $path = workbook([[['a', 'b', 'c', 'd', 'e'], ['1', '2', '3', '4', '5']]]);
+
+    expect(fn () => SheetReader::firstSheet($path))->toThrow(SheetTooLargeException::class);
+
+    //Wide but empty past the ceiling is only formatting
+    expect(SheetReader::firstSheet(workbook([[['a', 'b', 'c'], ['1', '2', '3']]])))->toHaveCount(2);
+});
+
+it('would be a disaster if a workbook that unzips to far more than it weighs was loaded', function () {
+    config(['templates.import.max_uncompressed_mb' => 1]);
+
+    $rows = [['Profile']];
+    for ($i = 0; $i < 4000; $i++) {
+        $rows[] = [$i.str_repeat('x', 500)];
+    }
+
+    $path = workbook([$rows]);
+
+    expect(filesize($path))->toBeLessThan(1024 * 1024)
+        ->and(fn () => SheetReader::firstSheet($path))->toThrow(SheetTooLargeException::class, 'expands to');
 });

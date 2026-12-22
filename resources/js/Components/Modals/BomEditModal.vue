@@ -41,7 +41,7 @@
     const hasUserCustomProducts = computed(() => (bom.value?.requiresCustom?.length ?? 0) > 0);
     const hasMaterialList = computed(() => (bom.value?.materialListRows?.length ?? 0) > 0);
     const materialListRows = computed(() => bom.value?.materialListRows ?? []);
-    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: [], extended: [], assumedUnits: [], zeroQuantity: []});
+    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: [], extended: [], assumedUnits: [], zeroQuantity: [], implausible: []});
 
     //Forms
     const formStore = useForm({
@@ -705,6 +705,16 @@
                         >
                             <p class="font-sans text-xs">
                                 The sheet gives a quantity of 0 for these, so none were imported: {{unimportedItems.zeroQuantity.join(", ")}}
+                            </p>
+                        </div>
+
+                        <!-- Imported, but asking for something that is more likely a typo than a real order -->
+                        <div
+                            v-if="(unimportedItems.implausible ?? []).length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff4e0] text-[#6b4a10] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                These were imported, but the size or quantity looks unusually large - check them against your sheet before ordering: {{unimportedItems.implausible.join("; ")}}
                             </p>
                         </div>
 

@@ -14,6 +14,7 @@ use App\Models\Template;
 use App\Models\User;
 use App\Notifications\AdminUnfoundItems;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 
@@ -784,6 +785,7 @@ class CsvService
         $unclassified = [];
         $assumedUnits = [];
         $zeroQuantity = [];
+        $implausible = [];
         $crashed = 0;
         $lastCrash = null;
         $repeated = 0;
@@ -882,6 +884,14 @@ class CsvService
                     $assumedUnits[] = $row['description'].' (length '.$row['length_required'].' read as metres)';
                 }
 
+                //The same assumption for a plate's width, which is as likely to be a bare figure
+                if ($algo !== NestingEnums::BUNDLE->value
+                    && ($row['width_required'] ?? 0) > 0
+                    && ($row['width_required'] ?? 0) < 20
+                    && ! in_array($row['width_units'] ?? null, ['mm', 'm'], true)) {
+                    $assumedUnits[] = $row['description'].' (width '.$row['width_required'].' read as metres)';
+                }
+
                 /*
                  * Nesting can do nothing with a row whose length never made it off the
                  * sheet. A blank cell, a dash, an "N/A" and a formula that arrived as
@@ -901,6 +911,18 @@ class CsvService
                  * the same reason: a missing multiplier must not zero the quantity.
                  */
                 $subQty = $row['sub_qty'] ?? 1.0;
+
+                //Imported all the same: a long length or a big quantity can be real, and a typo is cheaper seen than ordered
+                $maxQuantity = (int) config('templates.import.max_plausible_quantity');
+                $maxLength = (int) config('templates.import.max_plausible_length_mm');
+
+                if ($maxQuantity > 0 && $subQty > $maxQuantity) {
+                    $implausible[] = $row['description'].' (quantity '.$subQty.')';
+                }
+
+                if ($maxLength > 0 && $algo !== NestingEnums::BUNDLE->value && ($lengthRequired > $maxLength || ($widthRequired ?? 0) > $maxLength)) {
+                    $implausible[] = $row['description'].' (length '.$lengthRequired.($widthRequired ? ' by width '.$widthRequired : '').' mm)';
+                }
 
                 $rawMaterialQuote = RawMaterialQuote::create([
                     'csv_index' => $row['index'],
@@ -989,7 +1011,8 @@ class CsvService
         $project->forgetImportedItems();
 
         //Most of a file being steel the project already holds is a re-saved copy, not a coincidence
-        if (count($materialList) >= 2 && $repeated / count($materialList) >= 0.8) {
+        //A list of one or two lines has no "most": every line of it being held already is the same signal
+        if (count($materialList) >= 1 && (count($materialList) <= 2 ? $repeated === count($materialList) : $repeated / count($materialList) >= 0.8)) {
             $project->refresh();
             $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
                 '%d of the %d lines in %s are identical to lines already on this project - if it is the same list uploaded twice, delete one copy or the steel will be ordered twice',
@@ -1002,17 +1025,18 @@ class CsvService
         /**
          * Notify user & admin of items not found
          */
-        if(count($itemsNotFound) > 0 || count($fromOtherPlan) > 0 || count($couldNotBeRead) > 0 || count($unclassified) > 0 || count($assumedUnits) > 0 || count($zeroQuantity) > 0){
+        if(count($itemsNotFound) > 0 || count($fromOtherPlan) > 0 || count($couldNotBeRead) > 0 || count($unclassified) > 0 || count($assumedUnits) > 0 || count($zeroQuantity) > 0 || count($implausible) > 0){
             //Notify admin
             //Admin is a column, not an address: see User::isAdmin()
             $adminUser = User::query()->where('is_admin', true)->orderBy('id')->first();
             if ($adminUser && count($itemsNotFound) > 0) {
                 $message = "The following items were not found: ".implode(", ",$itemsNotFound);
-                Notification::send($adminUser, new AdminUnfoundItems($message));
+                //After the import commits: a file that rolls back should not have told anybody about its rows
+                DB::afterCommit(fn () => Notification::send($adminUser, new AdminUnfoundItems($message)));
             }
 
             //Notify user
-            $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead, $unclassified, [], [], [], [], $assumedUnits, $zeroQuantity);
+            $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead, $unclassified, [], [], [], [], $assumedUnits, $zeroQuantity, $implausible);
         }
 
         return $materialList;

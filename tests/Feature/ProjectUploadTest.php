@@ -764,3 +764,39 @@ it('adds the material rows when the owner uploads to their own project', functio
 
     expect($project->rawMaterialQuotes()->count())->toBeGreaterThan(0);
 });
+
+it('would be a disaster if two writers of a project\'s unimported list wrote over each other', function () {
+    $project = Project::factory()->create();
+    $stale = Project::find($project->id);
+
+    $project->recordUnimportedItems(['20PL'], []);
+    //Loaded before the first write, so holding an empty list
+    $stale->recordUnimportedItems([], [], [], ['Heading']);
+
+    expect($project->fresh()->unimportedItems())
+        ->notRecognised->toBe(['20PL'])
+        ->unclassified->toBe(['Heading']);
+});
+
+it('flags a quantity or length that is probably a typo, and still imports it', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, true, true);
+    $this->actingAs($user);
+    seedMasterMaterials();
+
+    $project = Project::factory()->create(['user_id' => $user->id]);
+    $classifier = new DataClassificationService;
+
+    $row = [
+        'index' => 5, 'description' => '250 PFC', 'material' => null, 'grade' => null, 'surface' => null,
+        'length_required' => 6000.0, 'width_required' => null, 'sub_qty' => 2000000.0, 'quantity_is_zero' => false,
+        'assembly_mark' => 'A1',
+        'generalProductMatches' => $classifier->findGeneralProductMatchesFromText('250 PFC', $user),
+        'customProductMatches' => $classifier->findCustomProductMatches('250 PFC', $user),
+    ];
+
+    (new CsvService)->saveRawMaterialQuoteData([$row], $project, $business);
+
+    expect(RawMaterialQuote::count())->toBe(1)
+        ->and($project->fresh()->unimportedItems()['implausible'][0])->toContain('250 PFC')->toContain('quantity');
+});
