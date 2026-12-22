@@ -51,7 +51,7 @@
                 max="6"
                 step="0.1"
                 :aria-valuetext="'$' + inputs.annualSpendMillions + ' million per year'"
-                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
             />
 
             <!-- Value Display -->
@@ -80,7 +80,7 @@
                 max="15"
                 step="1"
                 :aria-valuetext="inputs.currentWastePct + '% of steel wasted today'"
-                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
             />
 
             <!-- Value Display -->
@@ -114,7 +114,7 @@
                 max="70"
                 step="5"
                 :aria-valuetext="inputs.wasteReductionPct + '% less cutting waste'"
-                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
             />
 
             <!-- Value Display -->
@@ -124,9 +124,9 @@
         </div>
 
         <div class="flex flex-col items-center p-4 ">
-            <span class="block mt-3 text-4xl text-deep-purple-accent-400">Save <b>${{ savingsDisplay }}</b> {{ termDisplay }}</span>
+            <span class="block mt-3 text-4xl text-blue-gray-900">Save <b>${{ savingsDisplay }}</b> {{ termDisplay }}</span>
             <div v-if="roiDisplay" class="flex mt-2">
-                <span class="text-emerald-500 font-bold">{{ roiDisplay }} ROI</span> <span class="ml-1 text-emerald-500"> from the software</span>
+                <span class="text-green-700 font-bold">{{ roiDisplay }} ROI</span> <span class="ml-1 text-green-700"> from the software</span>
             </div>
 
             <!--

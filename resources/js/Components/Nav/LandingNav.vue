@@ -31,12 +31,12 @@
 
 <template>
     <!-- nav -->
-    <div class="bg-gray-900">
+    <div class="bg-[#f3f8f3] border-b-2 border-[#0e3b4a]">
         <div class="px-4 py-2 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8">
             <div class="relative flex items-center justify-between">
                 <div class="flex items-center">
                     <Link href="/" aria-label="Company" title="Company" class="inline-flex items-center mr-8">
-                        <span class="ml-2 text-xl font-bold tracking-wide text-gray-100">SteelNesting.com.au</span>
+                        <svg class="w-5 h-5" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2V18H18" fill="none" stroke="#0e3b4a" stroke-width="2"/><path d="M2 17C8 17 13 12 18 3" fill="none" stroke="#e8541e" stroke-width="2"/></svg><span class="ml-2 text-base font-display font-bold tracking-tight text-[#0e3b4a]">SteelNesting.com.au</span>
                     </Link>
                     <ul class="flex items-center hidden space-x-8 lg:flex">
                         <li>
@@ -44,7 +44,7 @@
                                 href="/#pricing"
                                 aria-label="Product pricing"
                                 title="Product pricing"
-                                class="font-medium tracking-wide text-gray-100 transition-colors duration-200 hover:text-teal-accent-400"
+                                class="font-medium tracking-wide text-[#0e3b4a] transition-colors duration-200 hover:text-[#e8541e]"
                             >
                                 Pricing
                             </Link>
@@ -58,7 +58,7 @@
                             :href="route('login')"
                             aria-label="Sign in"
                             title="Sign in"
-                            class="font-medium tracking-wide text-gray-100 transition-colors duration-200 hover:text-teal-accent-400"
+                            class="font-medium tracking-wide text-[#0e3b4a] transition-colors duration-200 hover:text-[#e8541e]"
                         >
                             Sign in
                         </Link>
@@ -67,7 +67,7 @@
                         <Link
                             v-if="user"
                             :href="route('dashboard')"
-                            class="inline-flex items-center justify-center h-10 px-6 font-medium tracking-wide text-white transition duration-200 rounded shadow-md bg-deep-purple-accent-400 hover:bg-deep-purple-accent-700 focus:shadow-outline focus:outline-none"
+                            class="inline-flex items-center justify-center h-10 px-6 font-medium tracking-wide text-white transition duration-200 bg-[#0e3b4a] shadow-[3px_3px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                             aria-label="Dashboard"
                             title="Dashboard"
                         >
@@ -76,7 +76,7 @@
                         <Link
                             v-else
                             :href="route('register')"
-                            class="inline-flex items-center justify-center h-10 px-6 font-medium tracking-wide text-white transition duration-200 rounded shadow-md bg-deep-purple-accent-400 hover:bg-deep-purple-accent-700 focus:shadow-outline focus:outline-none"
+                            class="inline-flex items-center justify-center h-10 px-6 font-medium tracking-wide text-white transition duration-200 bg-[#0e3b4a] shadow-[3px_3px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                             aria-label="Sign up"
                             title="Sign up"
                         >
@@ -87,7 +87,7 @@
                 <!-- Mobile menu -->
                 <div class="lg:hidden">
                     <button @click="showMobileNav = true" aria-label="Open Menu" title="Open Menu" class="p-2 -mr-1 transition duration-200 rounded focus:outline-none focus:shadow-outline">
-                        <svg class="w-5 text-gray-600" viewBox="0 0 24 24">
+                        <svg class="w-5 text-[#0e3b4a]" viewBox="0 0 24 24">
                             <path fill="currentColor" d="M23,13H1c-0.6,0-1-0.4-1-1s0.4-1,1-1h22c0.6,0,1,0.4,1,1S23.6,13,23,13z"></path>
                             <path fill="currentColor" d="M23,6H1C0.4,6,0,5.6,0,5s0.4-1,1-1h22c0.6,0,1,0.4,1,1S23.6,6,23,6z"></path>
                             <path fill="currentColor" d="M23,20H1c-0.6,0-1-0.4-1-1s0.4-1,1-1h22c0.6,0,1,0.4,1,1S23.6,20,23,20z"></path>
@@ -125,7 +125,7 @@
                                             href="/#pricing"
                                             aria-label="Product pricing"
                                             title="Product pricing"
-                                            class="font-medium tracking-wide text-gray-700 transition-colors duration-200 hover:text-deep-purple-accent-400"
+                                            class="font-medium tracking-wide text-gray-700 transition-colors duration-200 hover:text-orange-700"
                                         >
                                             Pricing
                                         </a>
@@ -136,7 +136,7 @@
 <!--                                            :href="route('login')"-->
 <!--                                            aria-label="Sign in"-->
 <!--                                            title="Sign in"-->
-<!--                                            class="font-medium tracking-wide text-gray-700 transition-colors duration-200 hover:text-deep-purple-accent-400"-->
+<!--                                            class="font-medium tracking-wide text-gray-700 transition-colors duration-200 hover:text-orange-700"-->
 <!--                                        >-->
 <!--                                            Sign in-->
 <!--                                        </Link>-->
@@ -145,7 +145,7 @@
                                         <Link
                                             v-if="user"
                                             :href="route('dashboard')"
-                                            class="inline-flex items-center justify-center h-12 px-6 font-medium tracking-wide text-white transition duration-200 rounded shadow-md bg-deep-purple-accent-400 hover:bg-deep-purple-accent-700 focus:shadow-outline focus:outline-none"
+                                            class="inline-flex items-center justify-center h-12 px-6 font-medium tracking-wide text-white transition duration-200 bg-[#0e3b4a] shadow-[3px_3px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                                             aria-label="Dashboard"
                                             title="Dashboard"
                                         >
@@ -154,7 +154,7 @@
                                         <Link
                                             v-else
                                             :href="route('register')"
-                                            class="inline-flex items-center justify-center h-12 px-6 font-medium tracking-wide text-white transition duration-200 rounded shadow-md bg-deep-purple-accent-400 hover:bg-deep-purple-accent-700 focus:shadow-outline focus:outline-none"
+                                            class="inline-flex items-center justify-center h-12 px-6 font-medium tracking-wide text-white transition duration-200 bg-[#0e3b4a] shadow-[3px_3px_0_#e8541e] hover:shadow-none focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                                             aria-label="Sign up"
                                             title="Sign up"
                                         >

@@ -26,6 +26,8 @@ export default {
                  * page silently fell through to the system UI font.
                  */
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+                /* Landing page headings: the "Graph paper" brand face. */
+                display: ['"IBM Plex Mono"', ...defaultTheme.fontFamily.sans],
             },
             colors: {
                 red: {
