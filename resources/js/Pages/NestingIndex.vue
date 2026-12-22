@@ -1162,15 +1162,15 @@
                     -->
                     <div v-if="dividerAbove(index) === 'OPEN'" class="flex items-center gap-2">
                         <i class="fa-solid fa-lock-open text-[11px] text-emerald-600"></i>
-                        <span class="text-xs font-semibold text-gray-500">
+                        <span class="text-xs font-semibold text-gray-700">
                             Open batch still accepting materials
                         </span>
                         <span class="flex-1 h-px bg-gray-200"></span>
                     </div>
 
                     <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2">
-                        <i class="fa-solid fa-lock text-[11px] text-gray-400"></i>
-                        <span class="text-xs font-semibold text-gray-500">
+                        <i class="fa-solid fa-lock text-[11px] text-gray-500"></i>
+                        <span class="text-xs font-semibold text-gray-700">
                             Closed batches locked to further material lists
                         </span>
                         <span class="flex-1 h-px bg-gray-200"></span>
@@ -1189,7 +1189,7 @@
                         on the cards near the top. The footer rounds its own two corners instead -
                         see the rounded-b-xl in ActionRequiredFooter.
                     -->
-                    <div class="bg-white border border-gray-200 shadow-sm rounded-xl">
+                    <div class="bg-white border border-gray-300 shadow-sm rounded-xl">
                         <div
                             class="flex items-center justify-between gap-4 px-4 py-3"
                         >

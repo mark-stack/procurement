@@ -185,14 +185,8 @@
 </template>
 
 <style scoped>
-    /* Same squared paper as the landing page */
+    /* Plain paper-toned background: the grid made the cards and text hard to read */
     .app-paper{
-        background-color:#f3f8f3;
-        background-image:
-            linear-gradient(rgba(90,166,184,.16) 1px,transparent 1px),
-            linear-gradient(90deg,rgba(90,166,184,.16) 1px,transparent 1px),
-            linear-gradient(rgba(90,166,184,.32) 1.5px,transparent 1.5px),
-            linear-gradient(90deg,rgba(90,166,184,.32) 1.5px,transparent 1.5px);
-        background-size:24px 24px,24px 24px,120px 120px,120px 120px;
+        background-color:#e8eee9;
     }
 </style>
