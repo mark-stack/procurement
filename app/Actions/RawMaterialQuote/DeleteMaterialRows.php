@@ -106,7 +106,7 @@ class DeleteMaterialRows
             $project->delete();
 
             foreach ($files as $file) {
-                if ($file->path !== null && $file->id !== null) {
+                if ($file->path !== null) {
                     $file->disk()->delete($file->path);
                 }
             }
