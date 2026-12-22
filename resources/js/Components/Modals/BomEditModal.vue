@@ -74,6 +74,9 @@
     //Shared Methods
     import shared from "@/Shared/shared.js";
     import waitForUploadImport from "@/Shared/waitForUploadImport.js";
+    import useImportProgress from "@/Shared/useImportProgress.js";
+    import ImportProgress from "@/Components/ImportProgress.vue";
+    const {progress: importProgress, reset: resetImportProgress, onProgress: onImportProgress} = useImportProgress();
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
 
     //Selection
@@ -142,7 +145,7 @@
                 const uploadId = usePage().props.flash?.upload;
 
                 if(uploadId){
-                    const result = await waitForUploadImport(uploadId);
+                    const result = await waitForUploadImport(uploadId, {onProgress: onImportProgress});
 
                     if(!result.succeeded){
                         uploading.value = false;
@@ -167,6 +170,7 @@
             },
         });
 
+        resetImportProgress();
         uploading.value = true;
         freezeView.value = true;
     }
@@ -500,10 +504,18 @@
 
                     <div
                         v-if="freezeView"
-                        class="min-h-[300px] p-20 text-gray-700 italic"
+                        class="min-h-[300px] p-20 text-gray-700"
+                        :class="uploading ? 'flex flex-col items-center justify-center gap-3 text-center' : 'italic'"
                     >
-                        <span class="block font-bold text-xl">Calculating...</span>
-                        <span class="block text-lg">“Patience is bitter, but its fruit is sweet.”</span>
+                        <template v-if="uploading">
+                            <div class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
+                            <span class="block font-bold text-xl">Reading your material list...</span>
+                            <ImportProgress :progress="importProgress" />
+                        </template>
+                        <template v-else>
+                            <span class="block font-bold text-xl">Calculating...</span>
+                            <span class="block text-lg">“Patience is bitter, but its fruit is sweet.”</span>
+                        </template>
                     </div>
                     <div v-else class="pt-5">
                         <!-- Drag n drop  -->
