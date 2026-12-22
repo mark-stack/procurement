@@ -182,6 +182,12 @@ class CsvService
                 $business,
                 $materialListFile,
             );
+
+            //After the save, whose forgetImportedItems() would otherwise be the first to see them
+            if (($tableInstance['possibly_missed'] ?? []) !== []) {
+                $project->refresh();
+                $project->recordUnimportedItems([], [], [], [], $tableInstance['possibly_missed']);
+            }
         }
     }
 
@@ -206,6 +212,67 @@ class CsvService
                     }
                 }
             }
+        }
+
+        return $this->withPossiblyMissed($csvArray, $tables);
+    }
+
+    /**
+     * How far below a table's last row to look for lines it may have stopped short of.
+     * Bounded because every row looked at is a classification, and a table that ended early on a
+     * very long sheet is exactly the case where there are thousands.
+     */
+    private const MISSED_SCAN_ROWS = 1000;
+
+    /**
+     * Each table, told which lines below where it ended still read as a material.
+     *
+     * The end-of-table rule is a heuristic, and a table it ends too soon loses everything under
+     * the gap with no exception and nothing in any list - the import reports success and the quote
+     * is short. This is the cross-check the rule cannot make of itself: after every table has been
+     * read, any row below one that no table took, whose check cell classifies as a material, is a
+     * line somebody wrote down and nothing imported.
+     *
+     * Rows another table extracted are not counted against this one, so a sheet of several bands
+     * does not report each band's rows as the previous band's misses.
+     *
+     * @param  array<int, array<int, mixed>>  $csvArray
+     * @param  array<int, array<string, mixed>>  $tables
+     * @return array<int, array<string, mixed>>
+     */
+    private function withPossiblyMissed(array $csvArray, array $tables): array
+    {
+        $extracted = [];
+
+        foreach ($tables as $table) {
+            foreach ($table['data'] as $row) {
+                $extracted[$row['index']] = true;
+            }
+        }
+
+        foreach ($tables as $key => $table) {
+            $indexes = array_column($table['data'], 'index');
+            $from = ($indexes === [] ? $table['first_data_row'] : max($indexes) + 1);
+            $missed = [];
+
+            for ($index = $from; $index < $from + self::MISSED_SCAN_ROWS; $index++) {
+                if (! array_key_exists($index, $csvArray)) {
+                    //Row indexes are contiguous off the reader, so this is the end of the sheet
+                    break;
+                }
+
+                if (isset($extracted[$index])) {
+                    continue;
+                }
+
+                $cell = $csvArray[$index][$table['check_column']] ?? null;
+
+                if ($this->readsAsMaterial($cell)) {
+                    $missed[] = trim((string) $cell);
+                }
+            }
+
+            $tables[$key]['possibly_missed'] = array_values(array_unique($missed));
         }
 
         return $tables;
@@ -238,6 +305,9 @@ class CsvService
             $detectTableInstances[] = [
                 'type' => $tableOption['type'],
                 'data' => $this->getTableData($csvArray, $firstDataRowIndex, $headerStartIndex, $tableOption),
+                //Where the end-of-table rule looks, so detectedTables() can look past where it stopped
+                'check_column' => $headerStartIndex + $tableOption['skipOrFinishCheckRelativeOffset'],
+                'first_data_row' => $firstDataRowIndex,
             ];
         }
 
@@ -555,6 +625,7 @@ class CsvService
         $itemsNotFound = [];
         $fromOtherPlan = [];
         $couldNotBeRead = [];
+        $unclassified = [];
         foreach ($rows as $row) {
             /*
              * One unusable row used to take the rest of the file down with it. The
@@ -566,7 +637,15 @@ class CsvService
                 //Find matching product config
                 $productConfig = $dataClassificationService->findProductConfigFromText($row['description']);
 
+                /*
+                 * Not saved, and no longer silent about it. A heading or a note inside the table
+                 * lands here and so does a real material whose descriptor the classifier cannot
+                 * read, and from this side they are the same row. Saying so costs a harmless line
+                 * for the first and is the only way anybody learns of the second.
+                 */
                 if(!$productConfig){
+                    $unclassified[] = $row['description'];
+
                     continue; //don't save this row
                 }
 
@@ -685,7 +764,7 @@ class CsvService
         /**
          * Notify user & admin of items not found
          */
-        if(count($itemsNotFound) > 0 || count($fromOtherPlan) > 0 || count($couldNotBeRead) > 0){
+        if(count($itemsNotFound) > 0 || count($fromOtherPlan) > 0 || count($couldNotBeRead) > 0 || count($unclassified) > 0){
             //Notify admin
             $adminUser = User::query()->where('email', config('env.admin_email'))->first();
             if ($adminUser && count($itemsNotFound) > 0) {
@@ -694,7 +773,7 @@ class CsvService
             }
 
             //Notify user
-            $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead);
+            $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead, $unclassified);
         }
 
         return $materialList;

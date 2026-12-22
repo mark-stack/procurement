@@ -41,7 +41,7 @@
     const hasUserCustomProducts = computed(() => (bom.value?.requiresCustom?.length ?? 0) > 0);
     const hasMaterialList = computed(() => (bom.value?.materialListRows?.length ?? 0) > 0);
     const materialListRows = computed(() => bom.value?.materialListRows ?? []);
-    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: []});
+    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: []});
 
     //Forms
     const formStore = useForm({
@@ -597,6 +597,35 @@
                             <p class="font-sans text-xs">
                                 We couldn't read these - most often a length cell holding a dash, an "N/A" or a broken formula:
                                 <br><span class="text-sm">{{unimportedItems.couldNotBeRead.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Lines inside the table that read as no kind of steel. Most are headings
+                            and notes; one that is not is a real part we could not read, which used
+                            to vanish without a word.
+                        -->
+                        <div
+                            v-if="unimportedItems.unclassified.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff2b2] text-[#7c620c] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                {{unimportedItems.unclassified.length}} line(s) in your BOM were not recognised as steel and were left out. If any of these is a part you need, please check it:
+                                <br><span class="text-sm">{{unimportedItems.unclassified.join(", ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Below where the table ended, and reading as a material. The end-of-table
+                            rule may have stopped short of these.
+                        -->
+                        <div
+                            v-if="unimportedItems.possiblyMissed.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff2b2] text-[#7c620c] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                These lines sit below the end of the table we read and look like steel, so they may have been missed:
+                                <br><span class="text-sm">{{unimportedItems.possiblyMissed.join(", ")}}</span>
                             </p>
                         </div>
 
