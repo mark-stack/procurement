@@ -311,6 +311,7 @@ it('would be a disaster if unimported items were lost, or kept after they were i
         'extended' => [],
         'assumedUnits' => [],
         'zeroQuantity' => [],
+        'implausible' => [],
     ]);
 
     //The user fixes one of them and re-uploads
@@ -330,6 +331,7 @@ it('would be a disaster if unimported items were lost, or kept after they were i
         'extended' => [],
         'assumedUnits' => [],
         'zeroQuantity' => [],
+        'implausible' => [],
     ]);
 });
 

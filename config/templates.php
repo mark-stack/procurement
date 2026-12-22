@@ -38,6 +38,26 @@ return [
          */
         'max_cells' => (int) env('IMPORT_MAX_CELLS', 500000),
 
+        /*
+         * The most columns one sheet may use, enforced while the cells are read rather than from
+         * the header, which a crafted file can lie about. A bill of materials is a dozen columns.
+         */
+        'max_columns' => (int) env('IMPORT_MAX_COLUMNS', 150),
+
+        /*
+         * The most a workbook may expand to once unzipped, in megabytes. An .xlsx is a zip, and two
+         * megabytes of it can claim gigabytes. 0 turns it off.
+         */
+        'max_uncompressed_mb' => (int) env('IMPORT_MAX_UNCOMPRESSED_MB', 150),
+
+        /*
+         * What a line may ask for before it is flagged as probably a typo. Still imported - these
+         * are warnings, not refusals - but listed on the project so a stray extra zero is seen
+         * before the steel is ordered. 0 turns a check off.
+         */
+        'max_plausible_quantity' => (int) env('IMPORT_MAX_PLAUSIBLE_QUANTITY', 10000),
+        'max_plausible_length_mm' => (int) env('IMPORT_MAX_PLAUSIBLE_LENGTH_MM', 30000),
+
         //Upload requests one business may make an hour, across both upload routes
         'uploads_per_hour' => (int) env('IMPORT_UPLOADS_PER_HOUR', 60),
     ],

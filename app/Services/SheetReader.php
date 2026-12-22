@@ -7,6 +7,9 @@ use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Concerns\Import;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use Maatwebsite\Excel\Concerns\WithReadFilter;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
@@ -35,11 +38,35 @@ class SheetReader
     {
         self::refuseOversizedBeforeLoading($source);
 
-        $import = new class implements Import, WithMultipleSheets
+        $rowLimit = (int) config('templates.import.max_rows');
+        $columnLimit = (int) config('templates.import.max_columns');
+
+        /*
+         * The cells past the ceilings are never loaded, whatever the header claimed. One more row and
+         * column than the limit is let through, so a sheet that is over is seen to be over and refused
+         * below rather than quietly cut short.
+         */
+        $import = new class($rowLimit, $columnLimit) implements Import, WithMultipleSheets, WithReadFilter
         {
+            public function __construct(private int $rowLimit, private int $columnLimit) {}
+
             public function sheets(): array
             {
                 return [0 => new ExcelImport];
+            }
+
+            public function readFilter(): IReadFilter
+            {
+                return new class($this->rowLimit, $this->columnLimit) implements IReadFilter
+                {
+                    public function __construct(private int $rowLimit, private int $columnLimit) {}
+
+                    public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+                    {
+                        return ($this->rowLimit <= 0 || $row <= $this->rowLimit + 1)
+                            && ($this->columnLimit <= 0 || Coordinate::columnIndexFromString($columnAddress) <= $this->columnLimit + 1);
+                    }
+                };
             }
         };
 
@@ -49,10 +76,21 @@ class SheetReader
             array_pop($rows);
         }
 
-        $limit = (int) config('templates.import.max_rows');
+        $limit = $rowLimit;
 
         if ($limit > 0 && count($rows) > $limit) {
-            throw new SheetTooLargeException(count($rows), $limit);
+            //Counted only as far as the filter let it read, so what is said is "more than", not a number
+            throw new SheetTooLargeException(count($rows), $limit, "more than {$limit} rows; the limit is {$limit}");
+        }
+
+        if ($columnLimit > 0) {
+            foreach ($rows as $row) {
+                foreach (array_slice($row, $columnLimit) as $value) {
+                    if ($value !== null && trim((string) $value) !== '') {
+                        throw new SheetTooLargeException(count($rows), $limit, "The sheet uses more than {$columnLimit} columns, which is more than the importer will read.");
+                    }
+                }
+            }
         }
 
         return $rows;
@@ -71,7 +109,13 @@ class SheetReader
         $limit = (int) config('templates.import.max_rows');
         $path = $source instanceof UploadedFile ? $source->getRealPath() : $source;
 
-        if ($limit <= 0 || ! is_string($path) || ! is_file($path)) {
+        if (! is_string($path) || ! is_file($path)) {
+            return;
+        }
+
+        self::refuseOversizedArchive($path, $limit);
+
+        if ($limit <= 0) {
             return;
         }
 
@@ -104,6 +148,38 @@ class SheetReader
                 $sheets[0]['totalColumns'],
                 $cellLimit,
             ));
+        }
+    }
+
+    /**
+     * An .xlsx is a zip, and a zip says how big each entry will be before any of it is inflated.
+     * Summed here, so a small file that expands into gigabytes is refused before the load tries.
+     */
+    private static function refuseOversizedArchive(string $path, int $rowLimit): void
+    {
+        $limit = (int) config('templates.import.max_uncompressed_mb') * 1024 * 1024;
+
+        if ($limit <= 0 || ! class_exists(\ZipArchive::class)) {
+            return;
+        }
+
+        $zip = new \ZipArchive;
+
+        //Not a zip (an old .xls, or not a spreadsheet at all): the reader has its own opinion
+        if ($zip->open($path) !== true) {
+            return;
+        }
+
+        $total = 0;
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $total += (int) ($zip->statIndex($i)['size'] ?? 0);
+        }
+
+        $zip->close();
+
+        if ($total > $limit) {
+            throw new SheetTooLargeException(0, $rowLimit, sprintf('The workbook expands to %d MB, which is more than the %d MB the importer will read.', intdiv($total, 1048576), intdiv($limit, 1048576)));
         }
     }
 
