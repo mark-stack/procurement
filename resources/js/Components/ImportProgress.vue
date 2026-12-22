@@ -46,7 +46,7 @@
         </li>
     </ul>
     <span class="block text-sm text-gray-500">
-        {{ learning ? "Learning a new layout can take a minute or two." : "Most lists take a few seconds." }}
+        {{ learning ? "Learning a new layout can take a minute or two." : "This can take a minute." }}
         You can leave this open.
     </span>
 </template>
