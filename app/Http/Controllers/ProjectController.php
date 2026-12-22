@@ -11,7 +11,8 @@ use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Jobs\ProcessUploadImport;
 use App\Models\UploadImport;
 use App\Services\NotificationImplementations\NotificationColleagueMovedDateImplementation;
-use App\Services\TemplateService;
+use App\Services\SheetReader;
+use App\Services\SheetTooLargeException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\RedirectResponse;
@@ -45,14 +46,30 @@ class ProjectController extends Controller
          *
          * Everything slow happens after this, in a worker: see ProcessUploadImport.
          */
-        $read = (new TemplateService())->readFiles($files);
+        /*
+         * Header only - see SheetReader::isOpenable. The full read, formulas and all, used to happen
+         * here AND again in the worker, inside a web request, for up to five files.
+         */
+        $unreadable = [];
+        $tooLarge = [];
 
-        if(count($read['unreadable']) > 0){
+        foreach ($files as $file) {
+            try {
+                SheetReader::isOpenable($file);
+            } catch (SheetTooLargeException $e) {
+                $unreadable[] = $file->getClientOriginalName();
+                $tooLarge[] = $file->getClientOriginalName().' ('.$e->rows.' rows; the limit is '.$e->limit.')';
+            } catch (\Throwable) {
+                $unreadable[] = $file->getClientOriginalName();
+            }
+        }
+
+        if (count($unreadable) > 0) {
             throw ValidationException::withMessages([
                 //Names only: the modal matches these against the files it holds to take them off the list
-                'invalid_template' => [array_values($read['unreadable'])],
+                'invalid_template' => [$unreadable],
                 //Why, for the ones that were refused on size - which is the one cause the user can fix
-                'file_too_large' => array_values($read['tooLarge']),
+                'file_too_large' => $tooLarge,
             ]);
         }
 

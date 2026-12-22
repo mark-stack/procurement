@@ -141,6 +141,48 @@ class UploadImport extends Model
      * The kept copies, once nothing needs them. The importer keeps its own copy of any file that
      * imported - see MaterialListFile::record - so these are only ever working files.
      */
+    /**
+     * Undo what a failed import left, and say whether anything real was kept.
+     *
+     * A new project that imported nothing is not left behind to hold its name. One that had
+     * something imported before the failure is a real project with a short list, and is left -
+     * which the customer is then told, rather than being told it failed outright.
+     *
+     * @return bool Whether a partly imported project was left in place
+     */
+    public function undoFailedImport(): bool
+    {
+        $project = $this->project;
+
+        if ($project === null || $this->kind !== self::KIND_NEW_PROJECT) {
+            return false;
+        }
+
+        if ($project->rawMaterialQuotes()->doesntExist()) {
+            foreach ($project->materialListFiles()->get() as $materialListFile) {
+                $materialListFile->deleteWithRows($this->user->business);
+            }
+
+            $project->delete();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * What a customer is told when the import broke part way.
+     */
+    public static function failureMessage(bool $keptPartial): string
+    {
+        $support = config('env.admin_email');
+
+        return $keptPartial
+            ? "Part of that upload was imported before something went wrong, so the project has some of your materials but probably not all of them. Please check it against your spreadsheet, and email the file to {$support} so we can finish it."
+            : "Something went wrong reading that spreadsheet. Please email the file to {$support} and we will look at it.";
+    }
+
     public function discardFiles(): void
     {
         Storage::disk(self::DISK)->deleteDirectory('upload-imports/'.$this->id);

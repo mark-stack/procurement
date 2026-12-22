@@ -57,7 +57,12 @@ class UploadImporter
         $read = (new TemplateService)->readFiles($files, $project->user);
 
         //Refused before the project was created, in the request; reached only if a file changed under us
-        $unreadable = array_values($read['unreadable']);
+        //The ones refused on size say so, with their numbers: "could not read" would send them off to support
+        $unreadable = array_map(
+            fn ($name, $index) => isset($read['tooLarge'][$index]) ? $read['tooLarge'][$index].' - split it into smaller lists' : $name,
+            $read['unreadable'],
+            array_keys($read['unreadable']),
+        );
 
         /*
          * The spreadsheets we could read and had no template for.
@@ -299,6 +304,9 @@ class UploadImporter
             $detectedTables = $this->tableEnds->extend($detectedTables, $sheet);
         }
 
+        //Said, not guessed at: nothing past the first sheet is read
+        $ignoredSheets = SheetReader::otherSheetsWithData($file);
+
         try {
             $materialListFile = MaterialListFile::record($file, $project, $user);
         } catch (UniqueConstraintViolationException) {
@@ -308,6 +316,15 @@ class UploadImporter
 
         try {
             DB::transaction(fn () => $this->csv->processTemplate($detectedTables, $project, $materialListFile));
+
+            if ($ignoredSheets !== []) {
+                $project->refresh();
+                $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
+                    '%s has more sheets (%s) that were not read - only the first sheet is imported. Upload each sheet as its own file if they hold materials',
+                    $file->getClientOriginalName(),
+                    implode(', ', $ignoredSheets),
+                )]);
+            }
 
             return false;
         } catch (Throwable $e) {

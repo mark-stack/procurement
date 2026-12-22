@@ -236,6 +236,15 @@ class CsvService
 
             //Reported, not refused: the import is as good as it was, and somebody should look at the template
             if ($run->hasDrifted()) {
+                //And said to the customer, who is the one person certain to look at this project
+                $project->refresh();
+                $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
+                    'Far fewer lines were read from %s than from earlier lists in this layout (%d of %d) - check it against your spreadsheet',
+                    $materialListFile !== null ? $materialListFile->original_filename : 'this file',
+                    $run->rows_imported,
+                    $run->rows_seen,
+                )]);
+
                 Log::warning('A template kept far less of a file than it usually does', [
                     'template_id' => $run->template_id,
                     'import_run_id' => $run->id,
@@ -744,6 +753,11 @@ class CsvService
         return SheetNumber::tryFrom($quantity)->value ?? 0.0;
     }
 
+    private function rowFingerprint(mixed $description, mixed $length, mixed $width, mixed $subQty): string
+    {
+        return mb_strtolower(trim((string) $description)).'|'.round((float) $length, 1).'|'.round((float) $width, 1).'|'.round((float) $subQty, 3);
+    }
+
     public function saveRawMaterialQuoteData(
         array $rows,
         Project $project,
@@ -772,6 +786,22 @@ class CsvService
         $zeroQuantity = [];
         $crashed = 0;
         $lastCrash = null;
+        $repeated = 0;
+
+        /*
+         * What the project already holds from OTHER uploads, as description + length + width + quantity.
+         * A byte-identical file is refused outright; a copy that was opened and saved again is not
+         * byte-identical, and every row of it is valid, so the same steel is asked for twice. Counted
+         * here and said after, never refused: two lists can honestly share a few lines.
+         */
+        $alreadyHeld = [];
+
+        foreach ($project->rawMaterialQuotes()
+            ->when($materialListFile, fn ($q) => $q->where(fn ($q) => $q->whereNull('material_list_file_id')->orWhere('material_list_file_id', '!=', $materialListFile->id)))
+            ->get(['description', 'length_required', 'width_required', 'sub_qty']) as $held) {
+            $alreadyHeld[$this->rowFingerprint($held->description, $held->length_required, $held->width_required, $held->sub_qty)] = true;
+        }
+
         $outcome = ['seen' => count($rows), 'imported' => 0, 'unclassified' => 0, 'not_found' => 0, 'other_plan' => 0, 'could_not_be_read' => 0];
         foreach ($rows as $row) {
             /*
@@ -893,6 +923,10 @@ class CsvService
 
                 $materialList[] = $rawMaterialQuote;
 
+                if (isset($alreadyHeld[$this->rowFingerprint($row['description'], $lengthRequired, $widthRequired, $subQty)])) {
+                    $repeated++;
+                }
+
                 /**
                  * Create 'Pieces'
                  */
@@ -953,6 +987,17 @@ class CsvService
          * different rows asking for different steel, and one of them did not import.
          */
         $project->forgetImportedItems();
+
+        //Most of a file being steel the project already holds is a re-saved copy, not a coincidence
+        if (count($materialList) >= 2 && $repeated / count($materialList) >= 0.8) {
+            $project->refresh();
+            $project->recordUnimportedItems([], [], [], [], [], [], [], [sprintf(
+                '%d of the %d lines in %s are identical to lines already on this project - if it is the same list uploaded twice, delete one copy or the steel will be ordered twice',
+                $repeated,
+                count($materialList),
+                $materialListFile !== null ? $materialListFile->original_filename : 'this file',
+            )]);
+        }
 
         /**
          * Notify user & admin of items not found

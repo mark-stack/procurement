@@ -21,20 +21,28 @@ class FailStuckUploadImports extends Command
     public function handle(): int
     {
         $cutoff = now()->subMinutes((int) $this->option('minutes'));
-        $support = config('env.admin_email');
         $count = 0;
 
+        /*
+         * Queued ones are measured from when they were accepted: a healthy queue picks one up in
+         * seconds, so twenty minutes unclaimed means nobody is working. Running ones are measured
+         * from when they started - waiting behind other imports is not the import being stuck.
+         */
         UploadImport::query()
+            ->with(['project', 'user'])
             ->where('status', '!=', UploadImport::FINISHED)
-            ->where('created_at', '<', $cutoff)
-            ->each(function (UploadImport $upload) use ($support, &$count) {
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('status', UploadImport::RUNNING)->where('started_at', '<', $cutoff))
+                ->orWhere(fn ($q) => $q->where('status', '!=', UploadImport::RUNNING)->where('created_at', '<', $cutoff)))
+            ->each(function (UploadImport $upload) use (&$count) {
                 logger()->error('An upload import was stuck and has been closed', [
                     'upload_import_id' => $upload->id,
                     'status' => $upload->status,
                     'stage' => $upload->stage,
                 ]);
 
-                $upload->finish(false, "Something went wrong reading that spreadsheet. Please email the file to {$support} and we will look at it.");
+                //Undone as the job itself would: an empty project left behind keeps its name taken
+                $upload->finish(false, UploadImport::failureMessage($upload->undoFailedImport()));
                 $count++;
             });
 

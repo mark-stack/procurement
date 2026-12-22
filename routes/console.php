@@ -106,3 +106,4 @@ Schedule::command('templates:prune-samples')->daily();
  * rather than left as a spinner. See FailStuckUploadImports.
  */
 Schedule::command('uploads:fail-stuck')->everyFiveMinutes();
+Schedule::command('imports:check')->everyFiveMinutes();
