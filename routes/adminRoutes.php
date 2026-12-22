@@ -16,6 +16,7 @@ use App\Http\Controllers\AdminTemplateAttemptResolveController;
 use App\Http\Controllers\AdminTemplateAttemptSampleController;
 use App\Http\Controllers\AdminTemplateProposalController;
 use App\Http\Controllers\AdminTemplateReviewController;
+use App\Http\Controllers\AdminTemplateReviewQueueController;
 use App\Http\Controllers\AdminTemplateScreenshotController;
 use App\Http\Controllers\AdminTemplateTestController;
 use App\Http\Controllers\AdminUserIndexController;
@@ -64,6 +65,9 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     Route::get('businesses/{business}/templates/{template}/screenshot', AdminTemplateScreenshotController::class)
         ->scopeBindings()
         ->name('businesses.templates.screenshot');
+
+    //Every unread machine-written template across all businesses, oldest first
+    Route::get('template-reviews', AdminTemplateReviewQueueController::class)->name('template-reviews.index');
 
     /*
      * Records that a person has read a template a customer's upload wrote for itself. POST because it
