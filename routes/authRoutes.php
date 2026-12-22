@@ -18,6 +18,7 @@ use App\Http\Controllers\BillingPortalController;
 use App\Http\Controllers\BusinessPreferencesController;
 use App\Http\Controllers\DownloadBatchBomController;
 use App\Http\Controllers\DownloadBomController;
+use App\Http\Controllers\UploadImportStatusController;
 use App\Http\Controllers\DownloadMaterialCertificateController;
 use App\Http\Controllers\DownloadMaterialListFileController;
 use App\Http\Controllers\DownloadNesting;
@@ -138,6 +139,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::resource('projects.products', ProductController::class)->only(['store']);
 
         Route::get('download-bom/{project}', DownloadBomController::class)->name('download.bom');
+
+        //Asked repeatedly by the page while an upload is being imported by a worker
+        Route::get('uploads/{uploadImport}', UploadImportStatusController::class)->name('uploads.show');
 
         /*
          * Every material row on a batch, for the read-only BOM the Nesting page's cards open. Optional

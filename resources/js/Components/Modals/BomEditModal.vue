@@ -41,7 +41,7 @@
     const hasUserCustomProducts = computed(() => (bom.value?.requiresCustom?.length ?? 0) > 0);
     const hasMaterialList = computed(() => (bom.value?.materialListRows?.length ?? 0) > 0);
     const materialListRows = computed(() => bom.value?.materialListRows ?? []);
-    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: []});
+    const unimportedItems = computed(() => bom.value?.unimportedItems ?? {notRecognised: [], otherPlan: [], couldNotBeRead: [], unclassified: [], possiblyMissed: [], noDescription: [], suggested: [], extended: []});
 
     //Forms
     const formStore = useForm({
@@ -73,6 +73,7 @@
 
     //Shared Methods
     import shared from "@/Shared/shared.js";
+    import waitForUploadImport from "@/Shared/waitForUploadImport.js";
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
 
     //Selection
@@ -134,10 +135,25 @@
 
         formStore.post(url, {
             preserveScroll: true,
-            onSuccess: () => {
-                uploading.value = false;
-
+            onSuccess: async () => {
                 clearFileInput();
+
+                //Accepted, and being imported by a worker: stay on the spinner until it says
+                const uploadId = usePage().props.flash?.upload;
+
+                if(uploadId){
+                    const result = await waitForUploadImport(uploadId);
+
+                    if(!result.succeeded){
+                        uploading.value = false;
+                        freezeView.value = false;
+                        uploadError.value = result.message ?? "The upload failed. Please try again.";
+
+                        return;
+                    }
+                }
+
+                uploading.value = false;
 
                 //Re-download
                 reloadAndDownloadModal();
@@ -654,6 +670,19 @@
                             <p class="font-sans text-xs">
                                 Suggested readings of lines we left out - fix them in your sheet and upload again if they are right:
                                 <br><span class="text-sm">{{unimportedItems.suggested.join("; ")}}</span>
+                            </p>
+                        </div>
+
+                        <!--
+                            Information rather than a fault: the list carried on below a gap and was
+                            read on, which the end-of-table rule alone would have stopped at.
+                        -->
+                        <div
+                            v-if="unimportedItems.extended.length > 0"
+                            class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#e8f1ff] text-[#1d3f72] text-left"
+                        >
+                            <p class="font-sans text-xs">
+                                {{unimportedItems.extended.join("; ")}} - worth a glance that nothing below it was left out.
                             </p>
                         </div>
 

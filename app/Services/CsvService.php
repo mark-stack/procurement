@@ -189,11 +189,12 @@ class CsvService
 
             $possiblyMissed = $tableInstance['possibly_missed'] ?? [];
             $noDescription = $tableInstance['no_description'] ?? [];
+            $extended = $tableInstance['extended'] ?? [];
 
             //After the save, whose forgetImportedItems() would otherwise be the first to see them
-            if ($possiblyMissed !== [] || $noDescription !== []) {
+            if ($possiblyMissed !== [] || $noDescription !== [] || $extended !== []) {
                 $project->refresh();
-                $project->recordUnimportedItems([], [], [], [], $possiblyMissed, $noDescription);
+                $project->recordUnimportedItems([], [], [], [], $possiblyMissed, $noDescription, [], $extended);
             }
 
             $run = ImportRun::create([
@@ -302,6 +303,27 @@ class CsvService
     }
 
     /**
+     * This table, read on from a row further down, with what is found there added to what it had.
+     *
+     * The end-of-table rule is what stopped it, and a person or a model may know better where the
+     * table carries on; what it does NOT get to decide is what is on that row. The template reads
+     * the rows exactly as it read the ones above the gap - same columns, same skip rules, and the
+     * same end-of-table rule to stop it again.
+     *
+     * @param  array<string, mixed>  $table
+     * @param  array<int, array<int, mixed>>  $csvArray
+     * @return array<string, mixed>
+     */
+    public function resumeTable(array $table, array $csvArray, int $resumeIndex): array
+    {
+        $more = $this->getTableData($csvArray, $resumeIndex, $table['header_column'], $table['spec']);
+
+        $table['data'] = [...$table['data'], ...$more];
+
+        return $table;
+    }
+
+    /**
      * Each table, told which lines below where it ended still read as a material.
      *
      * The end-of-table rule is a heuristic, and a table it ends too soon loses everything under
@@ -317,7 +339,7 @@ class CsvService
      * @param  array<int, array<string, mixed>>  $tables
      * @return array<int, array<string, mixed>>
      */
-    private function withPossiblyMissed(array $csvArray, array $tables): array
+    public function withPossiblyMissed(array $csvArray, array $tables): array
     {
         $extracted = [];
 
@@ -390,6 +412,9 @@ class CsvService
                     : null,
                 'first_data_row' => $firstDataRowIndex,
                 'template_id' => $tableOption['id'] ?? null,
+                //What it takes to read this table again from further down - see resumeTable()
+                'spec' => $tableOption,
+                'header_column' => $headerStartIndex,
             ];
         }
 

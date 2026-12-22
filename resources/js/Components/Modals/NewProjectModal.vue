@@ -7,6 +7,7 @@
     import ConfirmModal from "@/Components/Modals/ConfirmModal.vue";
     import useConfirm from "@/Shared/useConfirm.js";
     import shared from "@/Shared/shared.js";
+    import waitForUploadImport from "@/Shared/waitForUploadImport.js";
     import {computed, ref, toRefs, watch} from "vue";
 
     //Props
@@ -99,7 +100,11 @@
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
 
     //Computed
-    const warning = computed(() => (warningDismissed.value ? null : flashedWarning.value));
+    //What a worker said about an upload it finished after the request that carried it had returned
+    const importWarning = ref(null);
+    const importing = ref(false);
+
+    const warning = computed(() => (warningDismissed.value ? null : (importWarning.value ?? flashedWarning.value)));
 
     const oversizedFiles = computed(
         () => formProjectCreate.excel.filter(file => file.size > MAX_FILE_BYTES)
@@ -290,6 +295,7 @@
 
         //...or the last one's verdict on the files, which this attempt is about to replace
         unreadableFileNames.value = [];
+        importWarning.value = null;
 
         /**
          * "required" counts a field of spaces as filled, so without this a project
@@ -350,10 +356,17 @@
                     //A fresh warning from this attempt should be visible
                     warningDismissed.value = false;
 
+                    //Read before the reset below, which can clear what the page was handed
+                    const uploadId = usePage().props.flash?.upload;
+
                     formProjectCreate.reset();
 
+                    //Accepted, and being imported by a worker: stay on the spinner until it says
+                    if(uploadId){
+                        followImport(uploadId);
+                    }
                     //Excel upload was valid and successful
-                    if(projectFlashed.value){
+                    else if(projectFlashed.value){
                         //Download BOM data
                         reloadAndDownloadModal(projectFlashed.value);
                     }
@@ -392,6 +405,27 @@
                         : [];
                 },
             });
+        }
+    }
+
+    /**
+     * Wait for a worker to finish reading the files this attempt posted, then do what the request
+     * used to do the moment it returned: open the BOM, or say why there is none.
+     */
+    async function followImport(uploadId){
+        importing.value = true;
+
+        const result = await waitForUploadImport(uploadId);
+
+        importing.value = false;
+
+        if(result.succeeded && result.project){
+            reloadAndDownloadModal(result.project);
+        }
+        else{
+            importWarning.value = result.message;
+            warningDismissed.value = false;
+            freezeView.value = false;
         }
     }
 
@@ -626,7 +660,8 @@
                     aria-live="polite"
                 >
                     <div class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
-                    <span>Processing...</span>
+                    <span>{{ importing ? "Reading your material list..." : "Processing..." }}</span>
+                    <span v-if="importing" class="text-sm text-gray-500">A new layout can take a minute or two. You can leave this open.</span>
                 </div>
 
                 <!-- Edit project -->

@@ -237,3 +237,174 @@ it('would be a disaster if the same file uploaded twice asked for the steel twic
         ->and($project->rawMaterialQuotes()->count())->toBe($rows)
         ->and($project->materialListFiles()->count())->toBe(1);
 });
+
+/*
+ * The table-end reader
+ */
+
+/** Eight blank rows is past the end-of-table lookahead: the table ends after two rows and two more sit below. */
+function gappedSheet(): array
+{
+    $blank = [null, null, null];
+
+    return [
+        ['Profile', 'Qty', 'Length'],
+        ['310UB40', '2', '9000'],
+        ['250PFC', '3', '6000'],
+        $blank, $blank, $blank, $blank, $blank, $blank, $blank, $blank,
+        ['150UB14', '4', '4000'],
+        ['200UB25', '5', '3000'],
+    ];
+}
+
+it('reads a table on past a gap when the model says it carries on and the classifier agrees', function () {
+    $sheet = gappedSheet();
+    $tables = (new CsvService)->detectedTables($sheet, [robustSpec()]);
+
+    $fake = FakeAnthropic::always(['table_continues' => true, 'resume_row' => 12, 'reason' => 'A page break.']);
+
+    $tables = (new App\Services\TableEndReader)->extend($tables, $sheet);
+
+    expect(collect($tables[0]['data'])->pluck('description')->all())->toBe(['310UB40', '250PFC', '150UB14', '200UB25'])
+        ->and($tables[0]['possibly_missed'])->toBe([])
+        ->and($tables[0]['extended'])->toHaveCount(1)
+        ->and($tables[0]['extended'][0])->toContain('2 line(s) from row 12')
+        //The model was shown the rows, by the sheet's own numbers, and only asked about the gap
+        ->and($fake->calls)->toHaveCount(1)
+        ->and($fake->calls[0]['input'])->toContain('R12: A="150UB14"');
+});
+
+it('would be a disaster if a model could resume a table at a row that is not a material', function () {
+    $sheet = gappedSheet();
+    $sheet[11][0] = 'Subtotal';
+    $tables = (new CsvService)->detectedTables($sheet, [robustSpec()]);
+
+    //Row 12 is now a heading, and row 99 is not in the sheet: neither is a place the table can carry on
+    foreach ([12, 99, 2, null] as $row) {
+        FakeAnthropic::always(['table_continues' => true, 'resume_row' => $row, 'reason' => 'x']);
+
+        $out = (new App\Services\TableEndReader)->extend($tables, $sheet);
+
+        expect(collect($out[0]['data'])->pluck('description')->all())->toBe(['310UB40', '250PFC']);
+    }
+});
+
+it('leaves a table as the rule left it when the model says it does not carry on or cannot be asked', function () {
+    $sheet = gappedSheet();
+    $tables = (new CsvService)->detectedTables($sheet, [robustSpec()]);
+
+    FakeAnthropic::always(['table_continues' => false, 'resume_row' => null, 'reason' => 'A footer.']);
+    expect((new App\Services\TableEndReader)->extend($tables, $sheet))->toBe($tables);
+
+    FakeAnthropic::always(new RuntimeException('Anthropic could not be reached'));
+    expect((new App\Services\TableEndReader)->extend($tables, $sheet))->toBe($tables);
+
+    config(['anthropic.table_end.enabled' => false]);
+    $fake = FakeAnthropic::always(['table_continues' => true, 'resume_row' => 12, 'reason' => 'x']);
+    (new App\Services\TableEndReader)->extend($tables, $sheet);
+    expect($fake->calls)->toBe([]);
+});
+
+it('costs nothing when the table ended where it should', function () {
+    $sheet = [['Profile', 'Qty', 'Length'], ['310UB40', '2', '9000'], ['250PFC', '3', '6000'], [null, null, null], ['End of report', null, null]];
+    $tables = (new CsvService)->detectedTables($sheet, [robustSpec()]);
+
+    $fake = FakeAnthropic::always(['table_continues' => true, 'resume_row' => 5, 'reason' => 'x']);
+
+    (new App\Services\TableEndReader)->extend($tables, $sheet);
+
+    expect($fake->calls)->toBe([]);
+});
+
+/*
+ * The background import
+ */
+
+function importer(): array
+{
+    seedMasterMaterials();
+    $business = createBusiness('gmail');
+    recordExampleTemplates($business);
+    $user = createUser(2, $business, false, true);
+
+    return [$user, fn () => new UploadedFile(base_path('public/examples/material_list.xlsx'), 'material_list.xlsx', null, null, true)];
+}
+
+it('accepts an upload and answers at once when a worker has not picked it up yet', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+    $project = createProject($user);
+
+    $response = $this->actingAs($user)->from('/nesting')
+        ->post(route('projects.products.store', $project->id), ['excel' => $upload()]);
+
+    $import = App\Models\UploadImport::query()->sole();
+
+    $response->assertSessionHas('upload', $import->id);
+
+    expect($import->status)->toBe('queued')
+        ->and($project->rawMaterialQuotes()->count())->toBe(0)
+        //Kept for the worker, since the request's own temp file goes with the request
+        ->and(Illuminate\Support\Facades\Storage::disk('local')->exists($import->files[0]['path']))->toBeTrue();
+
+    Illuminate\Support\Facades\Queue::assertPushed(App\Jobs\ProcessUploadImport::class);
+});
+
+it('imports when the worker runs, tells the page, and tidies up after itself', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+    $project = createProject($user);
+
+    $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => $upload()]);
+    $import = App\Models\UploadImport::query()->sole();
+
+    $this->getJson(route('uploads.show', $import->id))->assertOk()->assertExactJson(['status' => 'queued']);
+
+    (new App\Jobs\ProcessUploadImport($import->id))->handle(app(App\Services\UploadImporter::class));
+
+    $this->getJson(route('uploads.show', $import->id))->assertOk()
+        ->assertJsonPath('status', 'finished')
+        ->assertJsonPath('succeeded', true)
+        ->assertJsonPath('project.id', $project->id);
+
+    expect($project->rawMaterialQuotes()->count())->toBeGreaterThan(0)
+        ->and(Illuminate\Support\Facades\Storage::disk('local')->exists($import->files[0]['path']))->toBeFalse();
+});
+
+it('would be a disaster if anyone but the uploader could read what an upload came to', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+    $project = createProject($user);
+    $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => $upload()]);
+    $import = App\Models\UploadImport::query()->sole();
+
+    $stranger = createUser(3, createBusiness('other'), false, true);
+
+    $this->actingAs($stranger)->getJson(route('uploads.show', $import->id))->assertForbidden();
+});
+
+it('would be a disaster if a worker that died left the customer watching a spinner forever', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+
+    $this->actingAs($user)->from('/dashboard')->post(route('projects.store'), [
+        'name' => 'Tower B',
+        'date_fabrication_begins' => now()->addMonth()->toDateString(),
+        'tentative' => false,
+        'excel' => [$upload()],
+    ])->assertSessionHas('upload');
+
+    $import = App\Models\UploadImport::query()->sole();
+    expect(App\Models\Project::where('name', 'Tower B')->exists())->toBeTrue();
+
+    //The worker is killed: handle() never ran, and failed() is all that does
+    (new App\Jobs\ProcessUploadImport($import->id))->failed(new RuntimeException('killed'));
+
+    $import->refresh();
+
+    expect($import->status)->toBe('finished')
+        ->and($import->succeeded)->toBeFalse()
+        ->and($import->message)->toContain('Something went wrong')
+        //The name is free to try again, as it is for any new project that imports nothing
+        ->and(App\Models\Project::where('name', 'Tower B')->exists())->toBeFalse();
+});

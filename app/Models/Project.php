@@ -157,7 +157,7 @@ class Project extends Model
      * line below where a table ended that reads as a material and that nothing imported; noDescription
      * is a line inside the table with a length and nothing in the description column.
      */
-    private const UNIMPORTED_CAUSES = ['notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested'];
+    private const UNIMPORTED_CAUSES = ['notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended'];
 
     //Unimported BOM lines
     public function unimportedItems(): array
@@ -180,13 +180,13 @@ class Project extends Model
         return $items;
     }
 
-    public function recordUnimportedItems(array $notRecognised, array $otherPlan, array $couldNotBeRead = [], array $unclassified = [], array $possiblyMissed = [], array $noDescription = [], array $suggested = []): void
+    public function recordUnimportedItems(array $notRecognised, array $otherPlan, array $couldNotBeRead = [], array $unclassified = [], array $possiblyMissed = [], array $noDescription = [], array $suggested = [], array $extended = []): void
     {
         /**
          * Uploads are cumulative, so these are merged with what earlier uploads left behind.
          */
         $existing = $this->unimportedItems();
-        $incoming = compact('notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested');
+        $incoming = compact('notRecognised', 'otherPlan', 'couldNotBeRead', 'unclassified', 'possiblyMissed', 'noDescription', 'suggested', 'extended');
 
         $merged = [];
 

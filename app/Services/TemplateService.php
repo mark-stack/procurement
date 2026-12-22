@@ -62,14 +62,15 @@ class TemplateService
 
                 $detectedTables = $csvService->detectedTables($csvArray, $eligibleTables);
 
+                //Kept for everything downstream that would otherwise parse the file again
+                $sheets[$index] = $csvArray;
+
                 if (count($detectedTables) > 0) {
                     $tables[$index] = $detectedTables;
                 } else {
                     //Read fine, matched nothing. The learnable case
                     $unmatched[$index] = $file->getClientOriginalName();
                     $invalidFiles[] = $file->getClientOriginalName();
-                    //Kept for the learner's caller, which would otherwise parse the file a second time
-                    $sheets[$index] = $csvArray;
                 }
             }
             //Readable, and refused on size: the customer is told the numbers rather than "unreadable"
@@ -115,7 +116,7 @@ class TemplateService
             'unreadable' => $unreadable,
             'tables' => $tables,
             'tooLarge' => $tooLarge,
-            //Only the sheets no template matched - the ones somebody is about to go back to
+            //Every readable file's rows, so nobody has to parse one a second time
             'sheets' => $sheets,
         ];
     }

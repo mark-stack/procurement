@@ -64,6 +64,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | A second reader of where a table ends
+    |--------------------------------------------------------------------------
+    |
+    | The end-of-table rule is a heuristic. Where lines below the place it stopped still read as
+    | steel, a model is shown the rows around the gap and asked whether the table carries on. It
+    | only ever answers WHERE: the row it names has to read as a material to the ordinary classifier
+    | too, and what is imported from there is read by the template, not by the model.
+    | Off with ANTHROPIC_TABLE_END_ENABLED=false, and off anyway when no key is set.
+    |
+    */
+
+    'table_end' => [
+        'enabled' => (bool) env('ANTHROPIC_TABLE_END_ENABLED', true),
+        'timeout' => (int) env('ANTHROPIC_TABLE_END_TIMEOUT', 30),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | What may leave this server
     |--------------------------------------------------------------------------
     |
