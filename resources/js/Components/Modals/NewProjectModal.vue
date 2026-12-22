@@ -129,8 +129,11 @@
     const clientMatches = computed(() => {
         const typed = (formProjectCreate.client ?? "").trim().toLowerCase();
 
+        //Nothing is offered until two letters are typed
+        if (typed.length < 2) return [];
+
         return clientNames.value
-            .filter(name => typed === "" || name.toLowerCase().includes(typed))
+            .filter(name => name.toLowerCase().includes(typed))
             //Typed in full already: offering it back is noise
             .filter(name => name.toLowerCase() !== typed)
             .slice(0, 8);
@@ -356,6 +359,20 @@
         return thisDownloadedBomData(props.bomData)
             ? (thisDownloadedBomData(props.bomData).requiresCustom.length > 0)
             : false;
+    }
+
+    /**
+     * An option's label split into words, each flagged when some other option of the same item
+     * lacks it - so "GR250 GALV" against "GR350 BLACK" shows the grade and the finish in bold and
+     * leaves the shared "CHS 80nb (Ø88.9x3.2)" plain.
+     */
+    function optionLabelParts(options, option){
+        const split = (o) => String(o.product_derived_label ?? '').split(' ').filter(Boolean);
+        const others = options.filter((o) => o !== option).map(split);
+        return split(option).map((text) => ({
+            text,
+            differs: others.length > 0 && others.some((words) => !words.includes(text)),
+        }));
     }
 
     function isDeletedClarification(id){
@@ -804,10 +821,6 @@
                 //Add to list of "promise to delete" to actually delete after submitting form
                 formClarifications.deletedIds.push(rawMaterialQuoteId);
 
-                //If delete all the items, then auto submit the form
-                if(thisDownloadedBomData(props.bomData).partialProductMatches.length === formClarifications.deletedIds.length){
-                    submitClarifications();
-                }
             },
         });
     }
@@ -1454,58 +1467,75 @@
                 <!-- Clarifications  -->
                 <section
                     v-else-if="isClarify()"
-                    style="height:380px"
-                    class="pl-5 overflow-y-auto dark:text-gray-100"
+                    class="pl-5 pr-3 flex flex-col dark:text-gray-100"
+                    style="max-height:460px"
                 >
                     <h2 class="font-bold text-lg">Clarify {{ thisDownloadedBomData(bomData).project.name }} materials</h2>
-                    <form @submit.prevent="submitClarifications()">
-                        <template v-for="(item,index) in formClarifications" :key="'clarification-'+index">
-                            <div v-if="isNumeric(index) && !isDeletedClarification(item.data.id)" class="mt-5">
-                                <p class="italic font-bold text-left">
-                                    "{{item.data.description}}"
-                                    <button
-                                        type="button"
-                                        class="text-red-500 ml-2 rounded focus:outline-none focus:ring-2 focus:ring-red-400"
-                                        :aria-label="'Remove ' + item.data.description"
-                                        @click="deleteOneClarification(item.data.id)"
-                                    >
-                                        <i class="fa-solid fa-xmark"></i>
-                                    </button>
-                                </p>
-                                <div class="grid grid-cols-2 text-left">
-                                    <div v-for="(option,option_index) in item.options" :key="'option-'+option_index">
-                                        <label>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        Pick a product for each item. Close to decide later: the project stays out of batching, and shows on the Nesting page until you do.
+                    </p>
+                    <form @submit.prevent="submitClarifications()" class="flex flex-col min-h-0 flex-1">
+                        <p v-if="formClarifications.errors.clarifications || flashedWarning" role="alert" class="text-sm text-red-600 mt-2">
+                            {{ formClarifications.errors.clarifications || flashedWarning }}
+                        </p>
+                        <div class="overflow-y-auto flex-1 min-h-0">
+                            <template v-for="(item,index) in formClarifications" :key="'clarification-'+index">
+                                <fieldset v-if="isNumeric(index) && !isDeletedClarification(item.data.id)" class="mt-4 pb-3 border-b border-gray-100 dark:border-gray-800 last:border-0">
+                                    <legend class="italic font-bold text-left w-full">
+                                        "{{item.data.description}}"
+                                        <button
+                                            type="button"
+                                            class="text-red-500 ml-2 rounded focus:outline-none focus:ring-2 focus:ring-red-400"
+                                            :aria-label="'Remove ' + item.data.description"
+                                            @click="deleteOneClarification(item.data.id)"
+                                        >
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </legend>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 text-left not-italic font-normal mt-0.5">
+                                        <template v-if="item.data.sub_qty">Qty {{ item.data.sub_qty }}</template>
+                                        <template v-if="item.data.length_required"> · {{ item.data.length_required }} long</template>
+                                        <template v-if="item.custom"> · Not in your price book yet</template>
+                                    </p>
+                                    <div class="grid grid-cols-1 gap-2 mt-2 text-left text-sm">
+                                        <div v-for="(option,option_index) in item.options" :key="'option-'+option_index">
+                                            <label class="flex items-start gap-3 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-gray-800">
+                                                <input
+                                                    class="mt-1 shrink-0"
+                                                    v-model="formClarifications[index]['selected']"
+                                                    type="radio"
+                                                    :name="'clarification-'+index"
+                                                    :value="option_index"
+                                                    required
+                                                >
+                                                <template v-for="(part,part_index) in optionLabelParts(item.options, option)" :key="part_index">
+                                                    <span :class="part.differs ? 'font-bold' : ''">{{ part.text }}</span>
+                                                </template>
+                                            </label>
+                                        </div>
+                                        <label v-if="business.allow_custom_products" class="flex items-start gap-3 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-gray-800">
                                             <input
+                                                class="mt-1 shrink-0"
                                                 v-model="formClarifications[index]['selected']"
                                                 type="radio"
-                                                :name="index"
-                                                :value="option_index"
+                                                :name="'clarification-'+index"
+                                                value="customise"
                                                 required
                                             >
-                                            {{ option.product_derived_label }}
+                                            Custom (next step)
                                         </label>
                                     </div>
-                                    <label v-if="business.allow_custom_products">
-                                        <input
-                                            v-model="formClarifications[index]['selected']"
-                                            type="radio"
-                                            :name="index"
-                                            value="customise"
-                                            required
-                                        >
-                                        Custom (next step)
-                                    </label>
-                                </div>
-                            </div>
-                        </template>
+                                </fieldset>
+                            </template>
+                        </div>
 
-                        <div class="flex justify-center p-6">
+                        <div class="flex justify-center items-center gap-4 p-4 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
                             <button
                                 type="submit"
                                 class="bg-blue-500 rounded px-4 py-2 text-white"
-                                :disabled="(formProjectCreate.processing || freezeView)"
+                                :disabled="(formProjectCreate.processing || formClarifications.processing || freezeView)"
                             >
-                                {{(formProjectCreate.processing || freezeView) ? 'Saving..' : 'Save clarifications'}}
+                                {{(formProjectCreate.processing || formClarifications.processing || freezeView) ? 'Saving..' : 'Save clarifications'}}
                             </button>
                         </div>
 
