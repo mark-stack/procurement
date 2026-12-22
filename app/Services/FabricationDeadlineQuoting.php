@@ -242,8 +242,16 @@ class FabricationDeadlineQuoting
          * steps over it, and the constant keeps the meaning it is named for - five days of work before
          * the first cut.
          */
-        $deadline = WorkingCalendar::for($business)
-            ->addDays(Carbon::now(), self::DAYS_BEFORE_FABRICATION)
+        $calendar = WorkingCalendar::for($business);
+
+        /*
+         * Counted from the business's own today, as a plain date: the server runs on UTC, which for an
+         * Australian business is still yesterday until mid-morning, so the sweep fired a day later than
+         * the banner on the Nesting page said it would. The date string is re-read in the app's zone so
+         * it compares like for like with the fabrication dates, which carry no zone of their own.
+         */
+        $deadline = $calendar
+            ->addDays(Carbon::parse($calendar->today()->toDateString()), self::DAYS_BEFORE_FABRICATION)
             ->endOfDay();
 
         return $projects
