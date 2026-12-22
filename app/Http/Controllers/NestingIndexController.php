@@ -18,6 +18,7 @@ use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\BatchStages;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -490,6 +491,19 @@ class NestingIndexController extends Controller
                 $categoriesByBatch->get($batch['id'], []),
                 $supplierGroups,
             );
+
+            /*
+             * A batch carrying material but bought from no merchant at all. Every "has every merchant
+             * priced / ordered / delivered" test skips a batch with nothing required, so such a card
+             * sits on QUOTING for good with nothing on the page to say why. Said in the log instead.
+             */
+            if ($batches[$index]['categoryCount'] === 0 && $categoriesByBatch->get($batch['id'], []) !== []) {
+                Log::warning('Batch has product categories that no supplier group buys', [
+                    'batch_id' => $batch['id'],
+                    'business_id' => $business->id,
+                    'categories' => $categoriesByBatch->get($batch['id']),
+                ]);
+            }
             $batches[$index]['mine'] = $this->mineOf($batchProjects, $user);
         }
 

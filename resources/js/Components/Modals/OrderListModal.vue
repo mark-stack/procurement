@@ -27,6 +27,8 @@
 
     //Shared methods
     import shared from "@/Shared/shared.js";
+    import useConfirm from "@/Shared/useConfirm.js";
+    import ConfirmModal from "@/Components/Modals/ConfirmModal.vue";
 
     //Props
     const props = defineProps({
@@ -123,6 +125,8 @@
         supplier_group: null,
     });
 
+    const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
+
     const formMarkDelivered = useForm({
         supplier_group: null,
     });
@@ -192,6 +196,17 @@
      * would be gone on the next open.
      */
     function markOrdered(group) {
+        askToConfirm({
+            title: "Record this material as ordered?",
+            message: `This tells the page the ${shared.supplierGroupLabel(group.supplierGroup)} material has been bought.`
+                + ` Its card stops counting the quoting time against the deadline.`,
+            note: "There is no undo for this mark.",
+            confirmLabel: "Mark as ordered",
+            onConfirmed: () => submitMarkOrdered(group),
+        });
+    }
+
+    function submitMarkOrdered(group) {
         if (formMarkOrdered.processing) {
             return;
         }
@@ -222,6 +237,17 @@
      * back false for that block and the route refuses it.
      */
     function markDelivered(group) {
+        askToConfirm({
+            title: "Record this material as delivered?",
+            message: `This tells the page the ${shared.supplierGroupLabel(group.supplierGroup)} steel is in the rack.`
+                + ` When every merchant is marked, the card reads Delivered and stops being chased against its deadline.`,
+            note: "There is no undo for this mark. Only press it once the steel has actually arrived.",
+            confirmLabel: "Mark as delivered",
+            onConfirmed: () => submitMarkDelivered(group),
+        });
+    }
+
+    function submitMarkDelivered(group) {
         if (formMarkDelivered.processing) {
             return;
         }
@@ -605,4 +631,16 @@
             </div>
         </div>
     </Modal>
+
+    <ConfirmModal
+        v-if="confirmDialog"
+        :title="confirmDialog.title"
+        :message="confirmDialog.message"
+        :note="confirmDialog.note"
+        :confirmLabel="confirmDialog.confirmLabel"
+        :tone="confirmDialog.tone"
+        :acknowledgeOnly="confirmDialog.acknowledgeOnly ?? false"
+        @confirm="confirmDialogAccepted()"
+        @cancel="confirmDialogCancelled()"
+    />
 </template>

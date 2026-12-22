@@ -47,13 +47,15 @@ class NestingEfficiencyController extends Controller
          */
         $live = Batch::query()
             ->active()
-            ->select(['id', 'updated_at'])
+            //The size of the saved nest rides in the fingerprint too, so a nest rewritten without
+            //touching updated_at still gets its efficiency worked out again
+            ->selectRaw('id, updated_at, length(nested_state) as nest_size')
             ->whereIn('user_id', $business->users()->select('id'))
             ->orderBy('id')
             ->get();
 
         $key = $this->cacheKey($business, $live->map(
-            fn (Batch $batch) => $batch->id.':'.$batch->updated_at?->getTimestamp(),
+            fn (Batch $batch) => $batch->id.':'.$batch->updated_at?->getTimestamp().':'.($batch->nest_size ?? 0),
         )->implode('|'));
 
         /*
