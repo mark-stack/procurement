@@ -545,3 +545,23 @@ it('would be a disaster if the export carried a blank and a null as different va
     expect($products[0]['precise_length'])->toBeNull()
         ->and($products[0]['baseline_supplier'])->toBeNull();
 });
+
+it('would be a disaster if an import changed the catalogue and left no record of it', function () {
+    /*
+     * A single edit through the form is logged. An import is the same change many times over, and
+     * it used to go through the query builder, which fires none of the events the log hangs off.
+     */
+    $kept = Product::factory()->create(['business_id' => null, 'description' => '200PFC 9m', 'product_category' => 'PFC',
+        'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR300', 'surface' => 'NONE', 'nominal_length' => '9000',
+        'nominal_height' => '200', 'kg_per_m' => 20.0]);
+    $absent = Product::factory()->create(['business_id' => null, 'product_category' => 'PFC', 'nominal_height' => '999']);
+
+    $import = new MaterialsJsonImport;
+    $plan = $import->plan($import->decode(importPayload([jsonProduct(['kg_per_m' => 25.1])], 'replace')));
+    $import->apply($plan);
+
+    expect($kept->fresh()->kg_per_m)->toEqual(25.1)
+        ->and($kept->recordChanges()->where('event', 'updated')->count())->toBe(1)
+        ->and($absent->fresh()->deprecated)->toBeTrue()
+        ->and($absent->recordChanges()->where('event', 'updated')->count())->toBe(1);
+});

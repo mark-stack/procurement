@@ -18,8 +18,9 @@ abstract class ProductRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        //AdminMiddleware already guards the route group this reaches
-        return true;
+        //AdminMiddleware guards the route group this reaches, and this asks again so that a route
+        //added outside it cannot quietly let anybody edit the platform catalogue
+        return (bool) $this->user()?->isAdmin();
     }
 
     /**

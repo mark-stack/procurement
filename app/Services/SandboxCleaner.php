@@ -7,6 +7,8 @@ use App\Models\Batch;
 use App\Models\Offcut;
 use App\Models\Order;
 use App\Models\OrderApproval;
+use App\Models\MaterialCertificate;
+use App\Models\MaterialListFile;
 use App\Models\Piece;
 use App\Models\Project;
 use App\Models\Quote;
@@ -15,6 +17,7 @@ use App\Models\Scrap;
 use App\Models\User;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Throws away everything one user made in test mode.
@@ -54,6 +57,30 @@ class SandboxCleaner
         if ($projectIds === [] && $batchIds === []) {
             return ['projects' => 0, 'batches' => 0];
         }
+
+        /*
+         * The stored files behind rows the database is about to cascade away, read before they go.
+         *
+         * The rows of both cascade, and the files do not: Project::booted removes an upload's copy
+         * when a project model is deleted, but this class deletes with the query builder, which fires
+         * no model events - so a cleared sandbox left customers' spreadsheets and mill certificates
+         * on the disk with nothing pointing at them. Taken off after the commit, so a clear that
+         * rolls back does not leave rows pointing at files that are gone.
+         */
+        $listPaths = MaterialListFile::query()
+            ->whereIn('project_id', $projectIds)
+            ->whereNotNull('path')
+            ->pluck('path')
+            ->all();
+
+        $certificatePaths = MaterialCertificate::query()
+            ->where(function ($query) use ($batchIds) {
+                $query->whereIn('batch_id', $batchIds)
+                    ->orWhereIn('order_id', Order::query()->whereIn('batch_id', $batchIds)->select('id'));
+            })
+            ->whereNotNull('path')
+            ->pluck('path')
+            ->all();
 
         DB::transaction(function () use ($projectIds, $batchIds) {
             $quoteIds = Quote::query()->whereIn('batch_id', $batchIds)->pluck('id')->all();
@@ -149,6 +176,9 @@ class SandboxCleaner
                 ->whereIn('id', $batchIds)
                 ->delete();
         });
+
+        Storage::disk(MaterialListFile::DISK)->delete($listPaths);
+        Storage::disk(MaterialCertificate::DISK)->delete($certificatePaths);
 
         return ['projects' => count($projectIds), 'batches' => count($batchIds)];
     }

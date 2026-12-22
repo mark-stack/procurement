@@ -69,6 +69,14 @@ class NestingIndexController extends Controller
         $business = $user->business;
 
         /*
+         * users.business_id is nullable and the billing middleware lets a business-less user through,
+         * so this page has to answer for one itself. Registration cannot produce one (the user and
+         * its business are made in a single transaction), but a hand-made or legacy row can, and
+         * without this it was a TypeError in BatchStages - a 500 - rather than a refusal.
+         */
+        abort_if($business === null, 403, 'Your account is not attached to a business.');
+
+        /*
          * Deliberately NOT BatchService::sortByUserAndLatest, which is how the board orders its
          * columns. That walks every batch the business has ever had and loads the material tree of
          * each one to find out whose projects are on it - far too much to pay for a list that prints
