@@ -25,7 +25,11 @@
   what is missing, updating what differs, and for anything the file no longer lists, deleting it
   where nothing refers to it and deprecating it where something does. Idempotent, so a deploy that
   did not touch the catalogue is a no-op, and it exits non-zero (failing the deploy) on an invalid
-  file or a suspiciously large number of deletions. Run it without `--apply` first to read the plan
+  file or a suspiciously large number of deletions or deprecations (`--max-deletes`,
+  `--max-deprecations`, 25 each). The plan lists every update with the values it overwrites - the file
+  wins, so a value corrected in the admin screen is put back unless it is also in the file. Rows an
+  upload proposed are left alone until `catalogue:dump` puts them in the file. Run it without
+  `--apply` first to read the plan
 - Those two are not interchangeable, and the seeder is the one that does a first install. It writes
   `''` for a blank string column, which is what the catalogue has always held and what the spec
   columns are matched on; `catalogue:sync` goes through `ProductRules` and writes `null` for the
