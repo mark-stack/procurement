@@ -799,7 +799,22 @@ class DataClassificationService
             return self::$configMemo[$text];
         }
 
-        return self::$configMemo[$text] = $this->scoreProductConfigFromText($text);
+        $config = $this->scoreProductConfigFromText($text);
+
+        /*
+         * A washer has no category of its own, and the fastener fallback would import it as a hex
+         * bolt of the same diameter - a different part, ordered and priced without a word. Where
+         * that fallback is all that claimed it, it is left unclassified, so it is listed to the
+         * customer as a line we did not take. A section that merely mentions a washer, or a bolt
+         * or nut sold with one, is unaffected.
+         */
+        if (($config['productCategory'] ?? null) === ProductEnums::HEX_BOLT->value
+            && preg_match('/\bwashers?\b/i', $text) === 1
+            && preg_match('/bolt|nut|screw|stud|anchor|chemset|rod|set\b/i', $text) !== 1) {
+            $config = null;
+        }
+
+        return self::$configMemo[$text] = $config;
     }
 
     /**

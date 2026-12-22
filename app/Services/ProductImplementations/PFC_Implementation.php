@@ -31,6 +31,8 @@ class PFC_Implementation extends ProductBaseImplementation
                 "Parallel+\s+Flange+\s+Channel",
                 "Parallel+\s+Flanged+\s+Channel",
                 "steel+\s+channel",
+                //Depth x flange, two figures only: a third is a cold-formed section, which is not a PFC. "Channel 380x100"
+                "\bchannel\s+\d+\s*[x*]\s*\d+(?![\d.]|\s*[x*]\s*\d)",
                 /*
                  * European channel, which Advance Steel and Tekla write for a DIN section.
                  * Unambiguous tokens, unlike the American "C150" - see the note on the AISC
@@ -71,6 +73,7 @@ class PFC_Implementation extends ProductBaseImplementation
                 "PFC+\s*(50|[5-9][0-9]|[1-9][0-9]{2,})",     //"PFC 200", "PFC200" (50 or above)
                 "\bUPN\s?(\d+)",                             //UPN200
                 "\bUPE\s?(\d+)",                             //UPE200
+                "\bchannel\s+(\d+)\s*[x*]\s*\d+(?![\d.]|\s*[x*]\s*\d)",   //"Channel 380x100": the depth
                 //The metric American channel. Three digits or more, because two is the inch
                 //spelling of the same designation and ImperialSectionReader converts that
                 "\bM?C([1-9][0-9]{2,})\s?[x*]",              //C310X31, MC460X63

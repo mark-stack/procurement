@@ -36,6 +36,7 @@ class UA_Implementation extends ProductBaseImplementation
                 "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*UA\b",     //150x100x10 UA
                 "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*UA\b",                          //150 x 100mm UA
                 "unequal+\s+angle",
+                "\bangle\s+(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]\s*\d",   //"Angle 100x75x8"
                 /*
                  * The AISC and Advance Steel angle, which write equal and unequal legs the
                  * same way. The negative lookahead claims only the unequal case - the second

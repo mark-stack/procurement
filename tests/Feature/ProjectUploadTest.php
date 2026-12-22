@@ -509,6 +509,31 @@ it('would be a disaster if a template with no SubQty column crashed the import',
     expect(RawMaterialQuote::first()->sub_qty)->toEqual(1);
 });
 
+it('would be a disaster if a line the sheet gives a quantity of 0 was ordered once', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, true, true);
+    $this->actingAs($user);
+    seedMasterMaterials();
+
+    $project = Project::factory()->create(['user_id' => $user->id]);
+    $classifier = new DataClassificationService;
+
+    $row = fn (string $mark, ?float $quantity, bool $zero) => [
+        'index' => 5, 'description' => '250 PFC', 'material' => null, 'grade' => null, 'surface' => null,
+        'length_required' => 6000.0, 'width_required' => null, 'sub_qty' => $quantity, 'quantity_is_zero' => $zero,
+        'assembly_mark' => $mark,
+        'generalProductMatches' => $classifier->findGeneralProductMatchesFromText('250 PFC', $user),
+        'customProductMatches' => $classifier->findCustomProductMatches('250 PFC', $user),
+    ];
+
+    //A written 0 is none; a blank is one, as ever
+    (new CsvService)->saveRawMaterialQuoteData([$row('A1', 1.0, true), $row('A2', 1.0, false)], $project, $business);
+
+    expect(RawMaterialQuote::count())->toBe(1)
+        ->and(RawMaterialQuote::first()->assembly_mark)->toBe('A2')
+        ->and($project->fresh()->unimportedItems()['zeroQuantity'])->toBe(['250 PFC']);
+});
+
 it('would be a disaster if a short row raised warnings instead of being skipped', function () {
     /**
      * Three of these rules read the row without checking the cell was there, unlike

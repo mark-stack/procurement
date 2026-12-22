@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Imports\ExcelImport;
 use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Concerns\Import;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -32,6 +33,8 @@ class SheetReader
      */
     public static function firstSheet(UploadedFile|string $source): array
     {
+        self::refuseOversizedBeforeLoading($source);
+
         $import = new class implements Import, WithMultipleSheets
         {
             public function sheets(): array
@@ -53,6 +56,38 @@ class SheetReader
         }
 
         return $rows;
+    }
+
+    /**
+     * The sheet's declared size, read without loading its cells.
+     *
+     * A 2MB .xlsx is a zip, and what it expands to is bounded by nothing but its own claims. The
+     * dimension a sheet declares costs a stream of its header to read, so a sheet that claims more
+     * rows than the ceiling is refused before a byte of its cells is held in memory. A file whose
+     * header cannot be read this way is left to the load, which refuses it on its own terms.
+     */
+    private static function refuseOversizedBeforeLoading(UploadedFile|string $source): void
+    {
+        $limit = (int) config('templates.import.max_rows');
+        $path = $source instanceof UploadedFile ? $source->getRealPath() : $source;
+
+        if ($limit <= 0 || ! is_string($path) || ! is_file($path)) {
+            return;
+        }
+
+        try {
+            $reader = IOFactory::createReaderForFile($path);
+            $sheets = $reader->listWorksheetInfo($path);
+        } catch (\Throwable) {
+            return;
+        }
+
+        //Declared rows include the blank ones formatting leaves, so allow some slack before refusing
+        $declared = (int) ($sheets[0]['totalRows'] ?? 0);
+
+        if ($declared > $limit * 20) {
+            throw new SheetTooLargeException($declared, $limit);
+        }
     }
 
     /** @param  array<int, mixed>  $row */

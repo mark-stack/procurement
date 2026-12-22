@@ -21,6 +21,8 @@ return [
         '100x50x3 RHS' => 'RHS', 'RHS 100x50x3.0' => 'RHS',
         '100x100x6 SHS' => 'SHS', 'SHS100x100x6' => 'SHS', '200x200x10 SHS' => 'SHS',
         '114.3x3.6 CHS' => 'CHS', 'CHS 168.3x4.8' => 'CHS',
+        'Angle 75x75x6' => 'EA', 'Angle 100x75x8' => 'UA', 'Channel 380x100' => 'PFC', 'Channel 75x40x2.5' => null,
+        '10 THK PL' => 'PLATE', '10mm THK PLATE' => 'PLATE', 'RB20' => 'ROUND', 'RB 16' => 'ROUND', 'RB1' => null,
         '90x90x6 EA' => 'EA', 'EA 90x90x6' => 'EA', '125x75x8 UA' => 'UA',
         'PL 20x1220' => 'PLATE', '20mm PLATE' => 'PLATE', '20PL' => 'PLATE',
         'M16 x 80 Hex Bolt' => 'HEX_BOLT', 'M20 nut' => 'NUT',
@@ -31,10 +33,7 @@ return [
     ],
 
     'gaps' => [
-        '10 THK PL' => 'PLATE',
-        'RB20' => 'ROUND',
-        'Angle 75x75x6' => 'EA',
-        'Channel 380x100' => 'PFC',
+        //Left as a gap on purpose: TFB is a taper flange beam to many AU merchants, a flat bar to others, and a guess is steel of the wrong kind
         'TFB 150x10' => 'FLAT',
         //Read as a hex bolt, the long-standing default for a fastener with no category of its own
         'M12 washer' => 'WASHER',

@@ -51,6 +51,8 @@ class ROUND_Implementation extends ProductBaseImplementation
                 "^\s*Ø\s?\d+(\.\d+)?\s*(mm)?\s*$",      //"Ø20"
                 "\bROD\s?(\d+(\.\d+)?)",    //"ROD20"
                 "(\d+)\s*(mm)?\s*dia\b",    //"20 DIA ROUND BAR", "20mm dia"
+                //RB is the merchants' round bar; two digits at least, so "RB1" the part code is left alone
+                "\bRB\s?\d{2,3}(\.\d+)?\b",   //"RB20", "RB 16"
             ],
             'nominalLengthRegex' => [
 
@@ -69,6 +71,7 @@ class ROUND_Implementation extends ProductBaseImplementation
                 "Ø\s?(\d+(\.\d+)?)",                //"Ø20"
                 "\bROD\s?(\d+(\.\d+)?)",            //"ROD20"
                 "(\d+(\.\d+)?)\s*(mm)?\s*dia\b",    //"20 DIA ROUND BAR"
+                "\bRB\s?(\d{2,3}(?:\.\d+)?)\b",       //"RB20"
             ],
             'nominalHeightRegex' => [
 

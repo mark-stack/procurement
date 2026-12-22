@@ -48,6 +48,7 @@ class PLATE_Implementation extends ProductBaseImplementation
                 "\b(\d+)+mm+\s+PL",       //20mm PL
                 "\b(\d+)+mm+\s+plate",    //20mm plate
                 "\bPLT(\d+)\b",           //PLT8
+                "\b\d+(\.\d+)?\s*(mm\s*)?THK\.?\s*(PL|plate)\b",   //10 THK PL, 10mm THK PLATE
                 "Steel+\s+Plate",       //Steel plate
                 "Steel+\s+Plates",      //steel plates
                 "(\d+)+mm\b.*\b(1200|1220|1500|1800|2400|2440|3000|3100|3200)",    //20mm plus one of 1200|1220|1500|1800|2400|2440|3000|3100|3200
@@ -92,6 +93,7 @@ class PLATE_Implementation extends ProductBaseImplementation
                 "\b(0|[1-9][0-9]?|1[0-4][0-9]|150) ?PL", //16PL or 16 PL
                 "\b(0|[1-9][0-9]?|1[0-4][0-9]|150) ?mm", //16mm or 16 mm
                 "PLT(\d+)\*",                            //PLT10*234
+                "\b(0|[1-9][0-9]?|1[0-4][0-9]|150) ?(mm ?)?THK",  //10 THK PL, 10mm THK PLATE
                 "\bT\s?=\s?(\d+(\.\d+)?)",               //T=10; L=1000; W=500
                 "\bThickness\s?=\s?(\d+(\.\d+)?)",       //Thickness=10; Bounding Box=500x1000
             ],

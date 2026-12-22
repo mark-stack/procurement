@@ -100,3 +100,9 @@ if (config('telescope.enabled')) {
  * the wrong one to have firing every minute on a developer's machine.
  */
 Schedule::command('templates:prune-samples')->daily();
+
+/*
+ * An upload nobody is working on (no queue worker, or a killed one) is closed after 20 minutes
+ * rather than left as a spinner. See FailStuckUploadImports.
+ */
+Schedule::command('uploads:fail-stuck')->everyFiveMinutes();

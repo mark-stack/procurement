@@ -680,6 +680,14 @@ class CsvService
                         ? $this->getSubQty($csvRow[$subQtyColumnAbsoluteIndex])
                         : null;
 
+                    /*
+                     * A cell that says 0 is a decision the sheet made: nobody wants this line. A blank
+                     * or a dash is not, and stays one (getSubQty). Told apart here, where the cell is.
+                     */
+                    $subQtyFigure = ($subQtyColumnAbsoluteIndex !== null && isset($csvRow[$subQtyColumnAbsoluteIndex]))
+                        ? SheetNumber::tryFrom((string) $csvRow[$subQtyColumnAbsoluteIndex])
+                        : null;
+
                     $tableData[] = [
                         'index' => $index,
                         'description' => $description,
@@ -693,6 +701,7 @@ class CsvService
                         'length_units' => $length?->units,
                         'width_units' => $width?->units,
                         'sub_qty' => $subQty,
+                        'quantity_is_zero' => $subQtyFigure !== null && $subQtyFigure->value <= 0,
                         'assembly_mark' => $this->getAssemblyMark($tableOption, $csvRow, $csvArray, $firstDataRowIndex, $firstHeadingColumnAbsoluteIndex),
                     ];
                 }
@@ -759,6 +768,10 @@ class CsvService
         $fromOtherPlan = [];
         $couldNotBeRead = [];
         $unclassified = [];
+        $assumedUnits = [];
+        $zeroQuantity = [];
+        $crashed = 0;
+        $lastCrash = null;
         $outcome = ['seen' => count($rows), 'imported' => 0, 'unclassified' => 0, 'not_found' => 0, 'other_plan' => 0, 'could_not_be_read' => 0];
         foreach ($rows as $row) {
             /*
@@ -820,6 +833,24 @@ class CsvService
                  */
                 $lengthRequired = $this->normalisedLength($algo, $row['length_required'] ?? null, $row['length_units'] ?? null);
                 $widthRequired = $this->normalisedWidth($algo, $row['width_required'] ?? null, $row['width_units'] ?? null);
+
+                //Asked for none of it, so none is bought - and said, so a typo of 0 for 10 is seen
+                if ($row['quantity_is_zero'] ?? false) {
+                    $zeroQuantity[] = $row['description'];
+
+                    continue; //don't save this row
+                }
+
+                /*
+                 * A bare figure under 20 was taken as metres (see normalisedLength). Usually right;
+                 * when it is not, the line is a thousand times too long, so say which ones it was.
+                 */
+                if ($algo !== NestingEnums::BUNDLE->value
+                    && ($row['length_required'] ?? 0) > 0
+                    && ($row['length_required'] ?? 0) < 20
+                    && ! in_array($row['length_units'] ?? null, ['mm', 'm'], true)) {
+                    $assumedUnits[] = $row['description'].' (length '.$row['length_required'].' read as metres)';
+                }
 
                 /*
                  * Nesting can do nothing with a row whose length never made it off the
@@ -888,8 +919,20 @@ class CsvService
 
                 Context::forget('import_row');
 
+                $crashed++;
+                $lastCrash = $e;
+
                 $couldNotBeRead[] = $row['description'];
             }
+        }
+
+        /*
+         * A few rows that throw are bad rows. Most of them throwing is a bug or a database that has
+         * gone, and presenting that as "could not be read" blames the customer's sheet. Fail the
+         * file - its transaction rolls back - so it is reported as ours and nothing half-imported stays.
+         */
+        if ($lastCrash !== null && $crashed >= 10 && $crashed * 2 > count($rows)) {
+            throw $lastCrash;
         }
 
         $outcome['unclassified'] = count($unclassified);
@@ -914,16 +957,17 @@ class CsvService
         /**
          * Notify user & admin of items not found
          */
-        if(count($itemsNotFound) > 0 || count($fromOtherPlan) > 0 || count($couldNotBeRead) > 0 || count($unclassified) > 0){
+        if(count($itemsNotFound) > 0 || count($fromOtherPlan) > 0 || count($couldNotBeRead) > 0 || count($unclassified) > 0 || count($assumedUnits) > 0 || count($zeroQuantity) > 0){
             //Notify admin
-            $adminUser = User::query()->where('email', config('env.admin_email'))->first();
+            //Admin is a column, not an address: see User::isAdmin()
+            $adminUser = User::query()->where('is_admin', true)->orderBy('id')->first();
             if ($adminUser && count($itemsNotFound) > 0) {
                 $message = "The following items were not found: ".implode(", ",$itemsNotFound);
                 Notification::send($adminUser, new AdminUnfoundItems($message));
             }
 
             //Notify user
-            $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead, $unclassified);
+            $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead, $unclassified, [], [], [], [], $assumedUnits, $zeroQuantity);
         }
 
         return $materialList;
