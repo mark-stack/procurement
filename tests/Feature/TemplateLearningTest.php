@@ -701,3 +701,34 @@ it('shows an admin the attempts and the templates nobody has read', function () 
             ->where('templates.0.awaiting_review', true)
         );
 });
+
+it('lists every unread machine-written template across businesses, oldest first, and flags the overdue ones', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $definition = collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List');
+
+    $old = createBusiness('oldfab')->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null]);
+    $old->forceFill(['created_at' => now()->subHours(30)])->save();
+
+    $fresh = createBusiness('freshfab')->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null]);
+
+    //Neither of these belongs on the list: one was read, one was typed by an admin
+    createBusiness('readfab')->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => now()]);
+    createBusiness('typedfab')->templates()->create([...$definition, 'generated_by_ai' => false, 'reviewed_at' => null]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.template-reviews.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('AdminTemplateReviewQueue')
+            ->has('templates', 2)
+            ->where('templates.0.id', $old->id)
+            ->where('templates.0.overdue', true)
+            ->where('templates.1.id', $fresh->id)
+            ->where('templates.1.overdue', false));
+});
+
+it('keeps the template review queue away from customers', function () {
+    $user = createUser(2, createBusiness('somefab'), false, true);
+
+    $this->actingAs($user)->get(route('admin.template-reviews.index'))->assertRedirect('/');
+});

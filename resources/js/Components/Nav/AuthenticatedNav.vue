@@ -342,6 +342,12 @@
                                     label="Users"
                                     icon="fa-solid fa-users"
                                 />
+                                <!-- Templates a customer's upload wrote that nobody here has read yet -->
+                                <NavButton
+                                    :route="route('admin.template-reviews.index')"
+                                    label="Template Reviews"
+                                    icon="fa-solid fa-clipboard-check"
+                                />
                                 <!-- Nesting algorithm -->
                                 <NavButton
                                     :route="route('admin.nesting.algorithm')"
