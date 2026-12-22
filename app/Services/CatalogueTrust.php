@@ -58,6 +58,12 @@ class CatalogueTrust
     public const NO_DESCRIPTION = 'no_description';
 
     /**
+     * A mass that disagrees with the section's own dimensions by more than any rolling tolerance
+     * explains - a figure copied from the neighbouring row, or a typo. See massDisagreesWithGeometry().
+     */
+    public const IMPLAUSIBLE_MASS = 'implausible_mass';
+
+    /**
      * Added by a customer's upload and live, but no person has read it - see CatalogueProposer.
      * Its mass was derived rather than looked up, which is the part worth a second pair of eyes.
      */
@@ -89,6 +95,12 @@ class CatalogueTrust
             'label' => 'No description',
             'hint' => 'Nests and orders normally, but the catalogue search cannot find it and an '
                 .'order list has nothing to print against the line.',
+        ],
+        self::IMPLAUSIBLE_MASS => [
+            'label' => 'Mass disagrees with the dimensions',
+            'hint' => 'The mass per metre is further from what the section\'s own size and wall give than '
+                .'rolling tolerance explains - usually a figure copied from the next row or mistyped. '
+                .'Every cost derived from it inherits the error.',
         ],
         self::UNREVIEWED => [
             'label' => 'Added by an upload, not yet reviewed',
@@ -161,11 +173,68 @@ class CatalogueTrust
             $reasons[] = self::NO_DESCRIPTION;
         }
 
+        if ($this->massDisagreesWithGeometry($product)) {
+            $reasons[] = self::IMPLAUSIBLE_MASS;
+        }
+
         if ($product->proposed_at !== null && $product->reviewed_at === null) {
             $reasons[] = self::UNREVIEWED;
         }
 
         return $reasons;
+    }
+
+    /**
+     * Whether kg_per_m is further from the geometry than the section family can explain.
+     *
+     * Only families whose cross-section is a closed formula are judged, and the tolerance is the
+     * family's, not a flat one: hollow sections lose area to corner radii (published RHS run up to
+     * 9% under the sharp-cornered figure) and angles are sold by nominal thickness while rolled
+     * thinner (a "5mm" angle is 4.6mm, 7% light). Anything not measurable is left alone - this can
+     * say a mass is wrong, never that it is right. Mass is part of a product's spec key, so a
+     * row it flags is corrected by replacing the row, not editing it - see ProductSpec.
+     */
+    public function massDisagreesWithGeometry(Product $product): bool
+    {
+        $mass = (float) $product->kg_per_m;
+
+        if ($mass <= 0) {
+            return false;
+        }
+
+        $density = match ($product->material) {
+            'PLAIN_CARBON_STEEL', 'HARDOX' => 7850,
+            'STAINLESS_STEEL' => 8000,
+            'ALUMINIUM' => 2700,
+            default => null,
+        };
+
+        if ($density === null) {
+            return false;
+        }
+
+        $width = (float) ($product->precise_width ?: $product->nominal_width);
+        $height = (float) ($product->precise_height ?: $product->nominal_height);
+        $wall = (float) $product->wall;
+
+        [$area, $tolerance] = match ($product->product_category) {
+            'ROUND' => [$width > 0 ? M_PI * ($width / 2) ** 2 : null, 0.06],
+            'FLAT' => [$width > 0 && $height > 0 ? $width * $height : null, 0.06],
+            'CHS' => [$width > 0 && $wall > 0 ? M_PI * $wall * ($width - $wall) : null, 0.06],
+            'SHS' => [$width > 0 && $wall > 0 ? 4 * $wall * ($width - $wall) : null, 0.12],
+            'RHS' => [$width > 0 && $height > 0 && $wall > 0 ? 2 * $wall * ($width + $height - 2 * $wall) : null, 0.12],
+            'EA' => [$width > 0 && $wall > 0 ? $wall * (2 * $width - $wall) : null, 0.10],
+            'UA' => [$width > 0 && $height > 0 && $wall > 0 ? $wall * ($width + $height - $wall) : null, 0.10],
+            default => [null, 0],
+        };
+
+        if ($area === null) {
+            return false;
+        }
+
+        $expected = $area * $density / 1_000_000;
+
+        return abs($mass - $expected) / $expected > $tolerance;
     }
 
     /**

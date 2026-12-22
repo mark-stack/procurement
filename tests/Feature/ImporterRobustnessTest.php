@@ -438,3 +438,104 @@ it('would be a disaster if a worker that died left the customer watching a spinn
         //The name is free to try again, as it is for any new project that imports nothing
         ->and(App\Models\Project::where('name', 'Tower B')->exists())->toBeFalse();
 });
+
+/*
+ * Failures that must not strand a customer, and notices that must not be silent
+ */
+
+it('would be a disaster if the stuck-upload sweeper left an empty project holding its name', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+
+    $this->actingAs($user)->from('/dashboard')->post(route('projects.store'), [
+        'name' => 'Tower C',
+        'date_fabrication_begins' => now()->addMonth()->toDateString(),
+        'tentative' => false,
+        'excel' => [$upload()],
+    ])->assertSessionHas('upload');
+
+    $import = App\Models\UploadImport::query()->sole();
+    $import->forceFill(['created_at' => now()->subMinutes(30)])->save();
+
+    $this->artisan('uploads:fail-stuck')->assertSuccessful();
+
+    expect($import->refresh()->status)->toBe('finished')
+        ->and(App\Models\Project::where('name', 'Tower C')->exists())->toBeFalse();
+});
+
+it('does not close an import that started recently just because it waited in the queue', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+    $project = createProject($user);
+
+    $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => $upload()]);
+    $import = App\Models\UploadImport::query()->sole();
+    $import->forceFill(['status' => 'running', 'started_at' => now()->subMinutes(2), 'created_at' => now()->subMinutes(40)])->save();
+
+    $this->artisan('uploads:fail-stuck')->assertSuccessful();
+
+    expect($import->refresh()->status)->toBe('running');
+});
+
+it('tells the customer a partly imported project is partly imported, and keeps it', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    [$user, $upload] = importer();
+
+    $this->actingAs($user)->from('/dashboard')->post(route('projects.store'), [
+        'name' => 'Tower D',
+        'date_fabrication_begins' => now()->addMonth()->toDateString(),
+        'tentative' => false,
+        'excel' => [$upload()],
+    ]);
+
+    $import = App\Models\UploadImport::query()->sole();
+    createRawMaterialQuote200Pfc($import->project, App\Enums\MaterialEnums::PLAIN_CARBON_STEEL, App\Enums\GradeEnums::NONE, 6000);
+
+    (new App\Jobs\ProcessUploadImport($import->id))->failed(new RuntimeException('killed'));
+
+    expect($import->refresh()->message)->toContain('Part of that upload was imported')
+        ->and(App\Models\Project::where('name', 'Tower D')->exists())->toBeTrue();
+});
+
+it('says so when a re-saved copy of a list is uploaded onto the same project', function () {
+    seedMasterMaterials();
+    $business = createBusiness('gmail');
+    recordExampleTemplates($business);
+    $user = createUser(2, $business, false, true);
+    $project = createProject($user);
+    $path = base_path('public/examples/material_list.xlsx');
+
+    $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => new UploadedFile($path, 'material_list.xlsx', null, null, true)]);
+    $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => new UploadedFile(distinctCopyOf($path, 'again'), 'resaved.xlsx', null, null, true)]);
+
+    expect(implode(' ', $project->refresh()->unimportedItems()['extended']))->toContain('identical to lines already on this project');
+});
+
+it('says so when a workbook has more sheets than the one that was read', function () {
+    seedMasterMaterials();
+    $business = createBusiness('gmail');
+    recordExampleTemplates($business);
+    $user = createUser(2, $business, false, true);
+    $project = createProject($user);
+
+    $spreadsheet = Illuminate\Support\Facades\Cache::remember('x', 0, fn () => null);
+    $book = PhpOffice\PhpSpreadsheet\IOFactory::load(base_path('public/examples/material_list.xlsx'));
+    $book->createSheet()->setTitle('Level 2')->fromArray([['Profile'], ['310UB40']], null, 'A1');
+    $path = tempnam(sys_get_temp_dir(), 'bom').'.xlsx';
+    (new Xlsx($book))->save($path);
+
+    $this->actingAs($user)->from('/nesting')->post(route('projects.products.store', $project->id), ['excel' => new UploadedFile($path, 'two-sheets.xlsx', null, null, true)]);
+
+    expect(implode(' ', $project->refresh()->unimportedItems()['extended']))->toContain('Level 2');
+});
+
+it('checks the queue is being worked', function () {
+    config(['queue.default' => 'database']);
+    [$user, $upload] = importer();
+    $project = createProject($user);
+
+    App\Models\UploadImport::create(['user_id' => $user->id, 'project_id' => $project->id, 'kind' => 'add_materials', 'files' => []])
+        ->forceFill(['created_at' => now()->subMinutes(30)])->save();
+
+    $this->artisan('imports:check')->assertFailed();
+});

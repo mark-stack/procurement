@@ -11,7 +11,8 @@ use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Jobs\ProcessUploadImport;
 use App\Models\UploadImport;
 use App\Services\NotificationImplementations\NotificationColleagueMovedDateImplementation;
-use App\Services\TemplateService;
+use App\Services\SheetReader;
+use App\Services\SheetTooLargeException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\RedirectResponse;
@@ -45,14 +46,30 @@ class ProjectController extends Controller
          *
          * Everything slow happens after this, in a worker: see ProcessUploadImport.
          */
-        $read = (new TemplateService())->readFiles($files);
+        /*
+         * Header only - see SheetReader::isOpenable. The full read, formulas and all, used to happen
+         * here AND again in the worker, inside a web request, for up to five files.
+         */
+        $unreadable = [];
+        $tooLarge = [];
 
-        if(count($read['unreadable']) > 0){
+        foreach ($files as $file) {
+            try {
+                SheetReader::isOpenable($file);
+            } catch (SheetTooLargeException $e) {
+                $unreadable[] = $file->getClientOriginalName();
+                $tooLarge[] = $file->getClientOriginalName().' ('.$e->figures().')';
+            } catch (\Throwable) {
+                $unreadable[] = $file->getClientOriginalName();
+            }
+        }
+
+        if (count($unreadable) > 0) {
             throw ValidationException::withMessages([
                 //Names only: the modal matches these against the files it holds to take them off the list
-                'invalid_template' => [array_values($read['unreadable'])],
+                'invalid_template' => [$unreadable],
                 //Why, for the ones that were refused on size - which is the one cause the user can fix
-                'file_too_large' => array_values($read['tooLarge']),
+                'file_too_large' => $tooLarge,
             ]);
         }
 
@@ -89,13 +106,45 @@ class ProjectController extends Controller
             'tentative' => $validated['tentative'],
         ]);
 
-        $upload = UploadImport::accept(
-            UploadImport::KIND_NEW_PROJECT,
-            $user,
-            $project,
-            $files,
-            $request->finishedProjectHoldingTheName(),
-        );
+        /*
+         * Two presses of the button at once both pass the name rule, which reads before either writes.
+         * The lowest id keeps the name and the other is taken back, so the answer does not depend on
+         * which request got to look last. The finished job this one is taking the name from is not a
+         * rival, and is retired by the import.
+         */
+        $rivalIds = Project::query()
+            ->whereRelation('user', 'business_id', $user->business_id)
+            ->where('done', false)
+            ->where('name', $project->name)
+            ->where('id', '!=', $project->id)
+            ->when($request->finishedProjectHoldingTheName(), fn ($q, $finished) => $q->where('id', '!=', $finished->id))
+            ->pluck('id');
+
+        if ($rivalIds->contains(fn (int $id) => $id < $project->id)) {
+            $project->delete();
+
+            throw ValidationException::withMessages([
+                'name' => 'Pick a name different to your other live projects - a name comes free once its job is finished or marked done',
+            ]);
+        }
+
+        /*
+         * The project exists from here, holding its name. If keeping the files fails - a full disk -
+         * nothing else would ever remove it, and the customer could not retry the name they just used.
+         */
+        try {
+            $upload = UploadImport::accept(
+                UploadImport::KIND_NEW_PROJECT,
+                $user,
+                $project,
+                $files,
+                $request->finishedProjectHoldingTheName(),
+            );
+        } catch (\Throwable $e) {
+            $project->delete();
+
+            throw $e;
+        }
 
         return $this->answer($upload);
     }

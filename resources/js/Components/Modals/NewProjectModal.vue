@@ -105,6 +105,8 @@
     //What a worker said about an upload it finished after the request that carried it had returned
     const importWarning = ref(null);
     const importing = ref(false);
+    //Why the last extra material list was refused before it left the browser, or came back refused
+    const addMaterialsError = ref(null);
 
     //Where the worker has got to
     const {progress: importProgress, reset: resetImportProgress, onProgress: onImportProgress} = useImportProgress();
@@ -526,6 +528,73 @@
         }
     }
 
+    /**
+     * Put another material list on the job being edited, instead of making a new job to hold it.
+     *
+     * The BOM for a job rarely arrives in one file, and until now the only way to add the rest was a
+     * second project - which splits one job across two names, two fabrication dates and two lines on
+     * the batch. This posts to the route the old BOM modal used (ProductController::store), which
+     * already refuses anything but the manager's own job that is still waiting on the open batch,
+     * and then does exactly what a new project does next: waits for the worker, redownloads the BOM
+     * and opens the clarifications for whatever the new file added. The edit step has to give way for
+     * that, which the parent does by clearing editProject when it answers "redownload".
+     *
+     * Posts its own one-field form, so a half-typed rename above is left alone and is not sent.
+     */
+    function addMaterials(file){
+        if(!file){
+            return;
+        }
+
+        addMaterialsError.value = null;
+        warningDismissed.value = true;
+        importWarning.value = null;
+
+        if(!/\.(xlsx|xls)$/i.test(file.name)){
+            addMaterialsError.value = "That doesn't look like a spreadsheet. Please upload a .xlsx or .xls material list.";
+            return;
+        }
+
+        if(file.size > MAX_FILE_BYTES){
+            addMaterialsError.value = "That file is over 1Mb. Please upload a smaller material list.";
+            return;
+        }
+
+        const form = useForm({excel: file});
+
+        freezeView.value = true;
+
+        form.post(route("projects.products.store", props.editProject.id), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                warningDismissed.value = false;
+
+                const uploadId = usePage().props.flash?.upload;
+
+                if(uploadId){
+                    followImport(uploadId);
+                }
+                else if(projectFlashed.value){
+                    reloadAndDownloadModal(projectFlashed.value);
+                }
+                else{
+                    //Refused with a reason, which is the page's warning flash
+                    freezeView.value = false;
+                }
+            },
+            onError: errors => {
+                freezeView.value = false;
+                addMaterialsError.value = errors.excel ?? "The upload failed. Please try again.";
+            },
+        });
+    }
+
+    function onAddMaterialsPicked(event){
+        addMaterials(event.target.files?.[0]);
+        event.target.value = "";
+    }
+
     function reloadAndDownloadModal(projectFlashed){
         /**
          * Download BOM data like partialProductMatches, nesting, quotes, etc
@@ -748,6 +817,7 @@
                                     </div>
                                 </div>
 
+
                                 <!-- submit button -->
                                 <div>
                                     <button
@@ -766,6 +836,36 @@
                                     >
                                         {{ editDisabledReason }}
                                     </p>
+                                </div>
+
+                                <!--
+                                    More material for this job, in place of a second project.
+
+                                    Only where the server says the job can still take it - see
+                                    can_add_materials in NestingIndexController::projectCards().
+                                -->
+                                <div v-if="editProject?.can_add_materials" class="pt-6 mt-2 border-t border-gray-200 dark:border-gray-700">
+                                    <p class="ml-1 font-semibold text-gray-700 dark:text-gray-200">Add more materials</p>
+                                    <p class="ml-1 mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                        Upload another Excel material list to add to this project.
+                                    </p>
+                                    <label
+                                        for="edit-project-add-materials"
+                                        class="flex items-center justify-center w-full gap-2 px-3 py-3 mt-3 text-sm font-semibold text-gray-700 transition-colors duration-150 bg-white border-2 border-gray-400 border-dashed cursor-pointer rounded-xl hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
+                                    >
+                                        <i class="fa-solid fa-plus text-xs"></i>
+                                        Upload material list
+                                    </label>
+                                    <input
+                                        id="edit-project-add-materials"
+                                        type="file"
+                                        accept=".xlsx,.xls"
+                                        class="sr-only"
+                                        :disabled="formProjectCreate.processing || freezeView"
+                                        @change="onAddMaterialsPicked"
+                                    >
+                                    <p v-if="addMaterialsError" class="mt-1 ml-1 text-sm text-red-500">{{ addMaterialsError }}</p>
+                                    <p v-else-if="warning" class="mt-1 ml-1 text-sm text-red-500">{{ warning }}</p>
                                 </div>
                             </div>
                         </form>
@@ -969,6 +1069,9 @@
                                         >
                                             Maximum {{ MAX_FILES }} BOM files can be uploaded. Click the "X" to remove.
                                         </div>
+                                        <p class="text-xs text-gray-500 mt-2">
+                                            Material lists are read by software that uses an AI service (Anthropic) to help understand layouts and unusual descriptions. Parts of the sheet may be sent to it for that purpose.
+                                        </p>
                                         <!-- nothing extracted / template didn't auto-detect -->
                                         <div
                                             v-if="warning"

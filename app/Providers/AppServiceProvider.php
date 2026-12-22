@@ -8,6 +8,9 @@ use App\Models\Piece;
 use App\Models\Product;
 use App\Models\Template;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +30,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        /*
+         * Uploads per business per hour. Keyed on the business, not the person or the address: the
+         * cost is the business's, and a trial account is made for nothing. Generous for real use - a
+         * drawing office uploads a handful of lists an hour - and a wall for a loop.
+         */
+        RateLimiter::for('uploads', fn (Request $request) => Limit::perHour((int) config('templates.import.uploads_per_hour'))
+            ->by('uploads:'.($request->user()->business_id ?? $request->ip())));
 
         /*
          * No listener is registered here, and that is the point of the comment.

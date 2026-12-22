@@ -62,6 +62,10 @@ class UnclassifiedLineRescue
             return 0;
         }
 
+        if (! AnthropicBudget::spend($project->user->business_id)) {
+            return 0;
+        }
+
         try {
             $answer = $this->anthropic->structuredJson(
                 'unclassified_line_rescue',
@@ -69,6 +73,7 @@ class UnclassifiedLineRescue
                 $this->instructions(),
                 "Lines:\n".json_encode($lines, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 (int) config('anthropic.rescue.timeout'),
+                $this->anthropic->lightModel(),
             );
         } catch (RuntimeException $exception) {
             //Logged by the service where it is worth logging; the project is as the import left it

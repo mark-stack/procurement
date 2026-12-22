@@ -434,3 +434,26 @@ it('reports nothing estimated when every section could be priced properly', func
     expect($totals['estimated_weight_kg'])->toBe(0.0)
         ->and($totals['weight_kg'])->toBeGreaterThan(0);
 });
+
+it('flags a mass the section\'s own dimensions cannot explain', function () {
+    $trust = new CatalogueTrust;
+
+    //75x75x5 angle carrying the 65x65x5 figure, as the supplier's guide printed it: 4.56 against ~5.25
+    $copied = catalogueProduct(['product_category' => 'EA', 'nominal_width' => '75', 'wall' => 5, 'kg_per_m' => 4.56]);
+    $right = catalogueProduct(['product_category' => 'EA', 'nominal_width' => '75', 'wall' => 5, 'kg_per_m' => 5.25, 'nominal_length' => '12000']);
+    //Not a closed-form section, so it can be neither right nor wrong here
+    $beam = catalogueProduct(['product_category' => 'UB', 'nominal_height' => '200', 'kg_per_m' => 1]);
+
+    expect($trust->reasonsFor($copied))->toContain(CatalogueTrust::IMPLAUSIBLE_MASS)
+        ->and($trust->reasonsFor($right))->not->toContain(CatalogueTrust::IMPLAUSIBLE_MASS)
+        ->and($trust->reasonsFor($beam))->not->toContain(CatalogueTrust::IMPLAUSIBLE_MASS);
+});
+
+it('finds no implausible mass anywhere in the shipped catalogue', function () {
+    $this->seed(\Database\Seeders\MasterMaterialsSeeder::class);
+
+    $bad = Product::all()->filter(fn ($p) => (new CatalogueTrust)->massDisagreesWithGeometry($p))
+        ->map(fn ($p) => $p->description.' '.$p->kg_per_m)->all();
+
+    expect($bad)->toBe([]);
+});

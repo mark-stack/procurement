@@ -128,7 +128,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
          * gone with the Kanban board it rendered. /nesting carries the workflow now, so what is left
          * here is the three writes the upload page and the Nesting page already post to.
          */
-        Route::resource('projects', ProjectController::class)->only(['store', 'update', 'destroy']);
+        Route::resource('projects', ProjectController::class)->only(['update', 'destroy']);
+
+        //An upload costs a worker and, for a layout we have not seen, model calls - see the 'uploads' limiter
+        Route::post('projects', [ProjectController::class, 'store'])->middleware('throttle:uploads')->name('projects.store');
 
         //Past batches, not past projects: the page lists closed batches, and names the jobs on each
         Route::get("past-batches", PastBatchesController::class)->name("past.batches.index");
@@ -136,7 +139,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         //Products
         //Upload only - the standalone product page was superseded by the Bill of Materials modal
-        Route::resource('projects.products', ProductController::class)->only(['store']);
+        Route::post('projects/{project}/products', [ProductController::class, 'store'])
+            ->middleware('throttle:uploads')
+            ->name('projects.products.store');
 
         Route::get('download-bom/{project}', DownloadBomController::class)->name('download.bom');
 

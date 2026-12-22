@@ -88,6 +88,73 @@ class SheetReader
         if ($declared > $limit * 20) {
             throw new SheetTooLargeException($declared, $limit);
         }
+
+        /*
+         * Cells, not just rows: memory is rows times columns, and a sheet declaring a modest number of
+         * rows across thousands of columns is as heavy as a tall one. The load holds every cell and
+         * evaluates every formula, in a worker whose death says nothing to the customer.
+         */
+        $cells = $declared * (int) ($sheets[0]['totalColumns'] ?? 0);
+        $cellLimit = (int) config('templates.import.max_cells');
+
+        if ($cellLimit > 0 && $cells > $cellLimit) {
+            throw new SheetTooLargeException($declared, $limit, sprintf(
+                'The sheet is %d rows by %d columns, which is more than the %d cells the importer will read.',
+                $declared,
+                $sheets[0]['totalColumns'],
+                $cellLimit,
+            ));
+        }
+    }
+
+    /**
+     * Whether the file can be opened as a spreadsheet and is not absurdly large, found out from its
+     * header alone - no cell is loaded. This is all a web request needs to know before handing an
+     * upload to a worker, which does the real read.
+     *
+     * @throws SheetTooLargeException
+     * @throws \Throwable Whatever the reader says when the file is not a spreadsheet
+     */
+    public static function isOpenable(UploadedFile|string $source): void
+    {
+        $path = $source instanceof UploadedFile ? $source->getRealPath() : $source;
+
+        $sheets = IOFactory::createReaderForFile($path)->listWorksheetInfo($path);
+
+        if ($sheets === []) {
+            throw new \Maatwebsite\Excel\Exceptions\NoSheetsFoundException('The workbook has no sheets.');
+        }
+
+        self::refuseOversizedBeforeLoading($source);
+    }
+
+    /**
+     * The names of the sheets after the first that have anything on them.
+     *
+     * Only the first sheet is ever read, and a workbook with a sheet per assembly imports one
+     * assembly and says it succeeded. Header-only, so it costs nothing.
+     *
+     * @return list<string>
+     */
+    public static function otherSheetsWithData(UploadedFile|string $source): array
+    {
+        $path = $source instanceof UploadedFile ? $source->getRealPath() : $source;
+
+        if (! is_string($path) || ! is_file($path)) {
+            return [];
+        }
+
+        try {
+            $sheets = IOFactory::createReaderForFile($path)->listWorksheetInfo($path);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return collect($sheets)->skip(1)
+            ->filter(fn (array $sheet) => $sheet['totalRows'] > 1 || $sheet['totalColumns'] > 1)
+            ->pluck('worksheetName')
+            ->values()
+            ->all();
     }
 
     /** @param  array<int, mixed>  $row */

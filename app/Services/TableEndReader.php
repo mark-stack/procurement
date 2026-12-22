@@ -51,9 +51,10 @@ class TableEndReader
     /**
      * @param  array<int, array<string, mixed>>  $tables  As CsvService::detectedTables() returns them
      * @param  array<int, array<int, mixed>>  $sheet  The rows they were detected in
+     * @param  int|null  $businessId  Whose daily allowance a model call is taken from; null is unmetered
      * @return array<int, array<string, mixed>>
      */
-    public function extend(array $tables, array $sheet): array
+    public function extend(array $tables, array $sheet, ?int $businessId = null): array
     {
         if (! config('anthropic.table_end.enabled') || ! $this->anthropic->isConfigured()) {
             return $tables;
@@ -63,6 +64,10 @@ class TableEndReader
             for ($round = 0; $round < self::MAX_RESUMES; $round++) {
                 if (($tables[$key]['possibly_missed'] ?? []) === []) {
                     break;
+                }
+
+                if (! AnthropicBudget::spend($businessId)) {
+                    break 2;
                 }
 
                 $resumeIndex = $this->whereItCarriesOn($tables[$key], $sheet);
@@ -111,6 +116,7 @@ class TableEndReader
                 $this->instructions(),
                 $this->window($table, $sheet, $last),
                 (int) config('anthropic.table_end.timeout'),
+                $this->anthropic->lightModel(),
             );
         } catch (RuntimeException) {
             return null;

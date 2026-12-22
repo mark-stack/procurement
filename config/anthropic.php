@@ -32,6 +32,13 @@ return [
     'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
 
     /*
+     * For the calls that answer a narrow question - which row a table carries on at, what a dropped
+     * line is - and run on every upload. Writing and reviewing a template stays on the model above.
+     * Empty means use that one.
+     */
+    'light_model' => env('ANTHROPIC_LIGHT_MODEL', 'claude-sonnet-5-5'),
+
+    /*
      * Seconds. An admin is sat in front of the form waiting, so this is a "give up and say so"
      * limit rather than a generous one. A reasoning model on a large sheet can genuinely take
      * half a minute.
@@ -92,6 +99,12 @@ return [
     | These caps bound the prompt's cost as well as its contents.
     |
     */
+
+    /*
+     * Calls one business's uploads may make a day for the table-end and rescue readings. Over it they
+     * are skipped and the import carries on without them. 0 turns every such call off.
+     */
+    'daily_calls_per_business' => (int) env('ANTHROPIC_DAILY_CALLS_PER_BUSINESS', 100),
 
     'grid' => [
         'max_rows' => (int) env('ANTHROPIC_GRID_MAX_ROWS', 60),

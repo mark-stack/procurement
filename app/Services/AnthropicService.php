@@ -33,6 +33,15 @@ class AnthropicService
         return filled(config('anthropic.key'));
     }
 
+    /**
+     * The cheaper model, for the calls that pick a row or normalise a line rather than write a
+     * template. Falls back to the main model when none is configured.
+     */
+    public function lightModel(): string
+    {
+        return (string) (config('anthropic.light_model') ?: config('anthropic.model'));
+    }
+
     public function model(): string
     {
         return (string) config('anthropic.model');
@@ -47,11 +56,12 @@ class AnthropicService
      *
      * @param  array<string, mixed>  $schema
      * @param  int|null  $timeout  Seconds, where this call should give up sooner than the default
+     * @param  string|null  $model  A model other than the default, for a call simple enough not to need it - see lightModel()
      * @return array<string, mixed>
      *
      * @throws RuntimeException
      */
-    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input, ?int $timeout = null): array
+    public function structuredJson(string $schemaName, array $schema, string $instructions, string $input, ?int $timeout = null, ?string $model = null): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('ANTHROPIC_API_KEY is not set, so nothing was asked of Anthropic.');
@@ -59,7 +69,7 @@ class AnthropicService
 
         try {
             $message = $this->client($timeout)->messages->create(
-                model: $this->model(),
+                model: $model ?? $this->model(),
                 maxTokens: (int) config('anthropic.max_output_tokens'),
                 system: $instructions,
                 messages: [['role' => 'user', 'content' => $input]],

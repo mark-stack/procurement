@@ -75,7 +75,7 @@ class TemplateService
             }
             //Readable, and refused on size: the customer is told the numbers rather than "unreadable"
             catch (SheetTooLargeException $e) {
-                $tooLarge[$index] = $file->getClientOriginalName().' ('.$e->rows.' rows; the limit is '.$e->limit.')';
+                $tooLarge[$index] = $file->getClientOriginalName().' ('.$e->figures().')';
                 $unreadable[$index] = $file->getClientOriginalName();
                 $invalidFiles[] = $file->getClientOriginalName();
             }
