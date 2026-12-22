@@ -162,7 +162,7 @@ it('would be a disaster if not sending quote request to all available suppliers'
 
 it('would be a disaster if quote follow up email not working', function () {});
 
-it('would be a disaster if a project awaiting clarification were nested with no approval row', function () {
+it('would be a disaster if a half-clarified project were swept into a batch with its remaining lines still unanswered', function () {
     /*
      * The approvals used to be created from projectsReadyForBatching while the pieces came from
      * piecesReadyForBatching, and the two sets are known to differ: a project with an unconfirmed price
@@ -212,10 +212,13 @@ it('would be a disaster if a project awaiting clarification were nested with no 
 
     $batch = Batch::firstOrFail();
 
-    //Their pieces were nested, so their project is owed an approval row
-    expect($batch->pieces()->where('project_id', $theirs->id)->exists())->toBeTrue()
-        ->and(OrderApproval::pluck('project_id')->sort()->values()->all())
-        ->toBe([$mine->id, $theirs->id]);
+    /*
+     * Their project is left out whole: ordering half of it made the rest a second batch with a second
+     * order once the question was answered. So there is nothing of theirs to approve either.
+     */
+    expect($batch->pieces()->where('project_id', $theirs->id)->exists())->toBeFalse()
+        ->and(OrderApproval::pluck('project_id')->all())
+        ->toBe([$mine->id]);
 });
 
 //todo more

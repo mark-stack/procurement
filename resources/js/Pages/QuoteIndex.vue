@@ -19,6 +19,7 @@
         lettersProjectArray: Object,
         redirect: String,
         batch: Object,
+        warnings: { type: Array, default: () => [] },
     });
 
     //Form
@@ -37,6 +38,9 @@
 <template>
     <AuthenticatedLayout>
         <Modal :fakeModal="true" :redirect="redirect" ariaLabel="Nesting">
+            <div v-if="warnings.length" class="m-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+                <p v-for="warning in warnings" :key="warning">{{ warning }}</p>
+            </div>
             <Nesting
                 :width="width"
                 :projectsReadyForBatching="projectsReadyForBatching"

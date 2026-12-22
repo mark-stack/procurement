@@ -141,8 +141,14 @@ class RawMaterialListCustomisationsController extends Controller
                      */
                     //Take the project from the owned row, not from the request body
                     $project = $rawMaterialQuote->project;
-                    $lengthRequired = $formData['data']['length_required'];
-                    $widthRequired = $formData['data']['width_required'];
+                    /*
+                     * From the stored row, not the request body. The row's figures are already in
+                     * millimetres: reading them back from the form and normalising again turned a real
+                     * "18mm" part (stored as 18) into 18,000, and let a posted quantity skip the
+                     * importer's limits. Nothing on this form edits them.
+                     */
+                    $lengthRequired = $rawMaterialQuote->length_required;
+                    $widthRequired = $rawMaterialQuote->width_required;
                     $algo = $preparedFormData['nesting_algo'];
 
                     $pieceService->writePiece($rawMaterialQuote, [
@@ -159,11 +165,11 @@ class RawMaterialListCustomisationsController extends Controller
                         'precise_width' => $preparedFormData['precise_width'] ?? null,
                         'nominal_height' => $preparedFormData['nominal_height'] ?? null,
                         'precise_height' => $preparedFormData['precise_height'] ?? null,
-                        'actual_length' => $csvService->normalisedLength($algo, $lengthRequired),
-                        'actual_width' => $csvService->normalisedWidth($algo, $widthRequired),
+                        'actual_length' => $algo === NestingEnums::BUNDLE->value ? $csvService->normalisedLength($algo, (float) $lengthRequired) : $lengthRequired,
+                        'actual_width' => $algo === NestingEnums::BUNDLE->value ? $csvService->normalisedWidth($algo, $widthRequired === null ? null : (float) $widthRequired) : $widthRequired,
                         'wall' => $formData['data']['wall'] ?? null,
                         'kg_per_m' => $formData['kg_per_m'] ?? null, //todo this is not retrieving data
-                        'actual_qty' => $formData['data']['sub_qty'],
+                        'actual_qty' => $rawMaterialQuote->sub_qty,
                     ]);
                 }
             }

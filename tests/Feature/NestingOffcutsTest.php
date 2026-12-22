@@ -421,3 +421,41 @@ it('would be a disaster if using an offcut twice in the same project', function 
 it("would be a disaster if a cancelled order doesn't release offcuts back to available status", function () {});
 
 //todo more
+
+it('puts offcuts from a hand-marked delivery into inventory, and not before', function () {
+    $business = createBusiness('hand-delivered');
+    $user = createUser(1, $business, false, true);
+
+    $batch = Batch::create(['user_id' => $user->id]);
+    create_offcut_200PFC(3000, $batch->id);
+
+    expect($business->fresh()->availableOffcuts()->count())->toBe(0);
+
+    $batch->update(['delivered_at' => now()]);
+
+    expect($business->fresh()->availableOffcuts()->count())->toBe(1);
+});
+
+it('nests pieces that differ only by blank versus null once, not twice', function () {
+    $business = createBusiness('blank-null');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+
+    $a = pieceReadyForBatching($project);
+    $b = pieceReadyForBatching($project);
+    $a->update(['nominal_height' => null, 'nesting_algo' => 'METERAGE', 'actual_qty' => 1]);
+    $b->update(['nominal_height' => '', 'nesting_algo' => 'METERAGE', 'actual_qty' => 1]);
+
+    $formatter = new NestingFormatter;
+    $pieces = $formatter->piecesReadyForBatching($business->fresh());
+    $nested = $formatter->piecesNested($pieces, $formatter->getLetterProjectArray($pieces), $business->fresh());
+
+    $qty = 0;
+    foreach ($nested['METERAGE'] as $spec) {
+        foreach ($spec->pieces as $piece) {
+            $qty += (int) $piece['quantity'];
+        }
+    }
+
+    expect($qty)->toBe(2);
+});
