@@ -1,7 +1,7 @@
 <script setup>
     //General Imports
     import {computed, onMounted, ref, watch} from "vue";
-    import {Head, Link, useForm, usePage} from "@inertiajs/vue3";
+    import {Head, Link, router, useForm, usePage} from "@inertiajs/vue3";
     import axios from "axios";
 
     //Component Imports
@@ -967,6 +967,14 @@
      * as the board's own downloadProjectBomData was.
      */
     async function downloadNewProjectBom(project) {
+        /*
+         * The cards behind the modal. A worker does the import now, so the request that carried the
+         * file returned before the project existed and the props it brought back were the page as it
+         * was - the new materials only showed after a hand refresh. Asked for alongside the BOM, and
+         * only these props, so the modal and whatever is typed into it are left alone.
+         */
+        router.reload({only: ["batches", "prerequisiteStartQuoting"], preserveScroll: true, preserveState: true});
+
         try {
             const response = await axios.get(route("download.bom", project.id));
 
