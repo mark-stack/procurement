@@ -348,6 +348,12 @@
                                     label="Template Reviews"
                                     icon="fa-solid fa-clipboard-check"
                                 />
+                                <!-- Catalogue rows a customer's upload added that nobody here has read yet -->
+                                <NavButton
+                                    :route="route('admin.catalogue-reviews.index')"
+                                    label="Catalogue Reviews"
+                                    icon="fa-solid fa-clipboard-list"
+                                />
                                 <!-- Nesting algorithm -->
                                 <NavButton
                                     :route="route('admin.nesting.algorithm')"

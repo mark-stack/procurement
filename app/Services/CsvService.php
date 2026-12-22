@@ -162,6 +162,29 @@ class CsvService
                 );
 
                 /*
+                 * A standard size the catalogue lacks is stocked here, before anything is said to be
+                 * missing, so the row imports against it and not into the "not found" list. Off
+                 * unless config('catalogue.proposals.enabled') - see CatalogueProposer for what it
+                 * will and will not add.
+                 */
+                if ($generalProductMatches['results'] === []
+                    && app(CatalogueProposer::class)->proposeFor($row['description'], [
+                        'material' => $row['material'] ?? null,
+                        'grade' => $row['grade'] ?? null,
+                        'surface' => $row['surface'] ?? null,
+                    ], $project) > 0) {
+                    $generalProductMatches = $dataClassificationService->findGeneralProductMatchesFromText(
+                        $row['description'],
+                        $project->user,
+                        [
+                            'material' => $row['material'] ?? null,
+                            'grade' => $row['grade'] ?? null,
+                            'surface' => $row['surface'] ?? null,
+                        ],
+                    );
+                }
+
+                /*
                  * Check for user-custom products.
                  */
                 $customProductMatches = $dataClassificationService->findCustomProductMatches(

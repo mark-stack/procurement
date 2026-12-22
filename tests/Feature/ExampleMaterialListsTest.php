@@ -2,6 +2,9 @@
 
 use App\Imports\ExcelImport;
 use App\Models\Project;
+use App\Models\Product;
+use App\Notifications\CatalogueRowsProposedEmail;
+use Illuminate\Support\Facades\Notification;
 use App\Models\RawMaterialQuote;
 use App\Models\User;
 use App\Services\CsvService;
@@ -821,4 +824,57 @@ it('would be a disaster if an example that imported nothing looked like a succes
         ->and(session('project'))->toBeNull()
         ->and(Project::count())->toBe(0)
         ->and(RawMaterialQuote::count())->toBe(0);
+});
+
+it('stocks the standard sizes a list asks for, marks them unreviewed, and still refuses what is not steel', function () {
+    /**
+     * The same file as the test above, with the proposer switched on.
+     *
+     * Twenty-six of the thirty rows that reached no product are C350 tube in 26.9, 33.7 and 42.4 -
+     * sizes the catalogue carries only as galvanised C250. They are real, they pass the standards
+     * check, and they are bought here, which is the whole of what the proposer is for.
+     *
+     * The other four are the aluminium rows, and they must stay refused: no aluminium is bought
+     * anywhere in the catalogue, so there is no length to offer. If those four ever import, the
+     * proposer has started deciding what the business sells.
+     */
+    config(['catalogue.proposals.enabled' => true]);
+
+    $user = exampleUploader();
+    seedMasterMaterials();
+    $before = Product::count();
+
+    $project = createProject($user);
+    (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
+
+    expect(RawMaterialQuote::count())->toBe(45)
+        ->and($project->unimportedItems()['notRecognised'])->toBe(['D16', 'D20', 'EA50*50*6']);
+
+    $proposed = Product::query()->whereNotNull('proposed_at')->orderBy('description')->get();
+
+    expect(Product::count())->toBe($before + $proposed->count())
+        ->and($proposed->pluck('description')->map(fn ($d) => preg_replace('/ \d+(\.\d+)?m$/', '', $d))->unique()->values()->all())
+        ->toBe(['CHS 20nb (Ø26.9x3.2)', 'CHS 25nb (Ø33.7x3.2)', 'CHS 32nb (Ø42.4x4.0)'])
+        ->and($proposed->pluck('reviewed_at')->filter()->all())->toBe([])
+        ->and($proposed->pluck('proposed_from_project_id')->unique()->all())->toBe([$project->id])
+        ->and($proposed->pluck('grade')->unique()->all())->toBe(['GR350'])
+        ->and($proposed->every(fn ($p) => $p->kg_per_m > 0 && $p->nesting_algo === 'METERAGE'))->toBeTrue();
+});
+
+it('tells every admin, once per size, when an upload adds rows - and not a customer', function () {
+    Notification::fake();
+    config(['catalogue.proposals.enabled' => true]);
+
+    $platform = createBusiness('platform');
+    $admin = createUser(1, $platform, true, true);
+    $customer = createUser(2, createBusiness('somefab'), false, true);
+    $uploader = exampleUploader();
+    seedMasterMaterials();
+
+    $project = createProject($uploader);
+    (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
+
+    //Three sizes proposed, so three emails - not one per spreadsheet row, and not one per stock length
+    Notification::assertSentToTimes($admin, CatalogueRowsProposedEmail::class, 3);
+    Notification::assertNotSentTo($customer, CatalogueRowsProposedEmail::class);
 });

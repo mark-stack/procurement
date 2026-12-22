@@ -58,6 +58,12 @@ class CatalogueTrust
     public const NO_DESCRIPTION = 'no_description';
 
     /**
+     * Added by a customer's upload and live, but no person has read it - see CatalogueProposer.
+     * Its mass was derived rather than looked up, which is the part worth a second pair of eyes.
+     */
+    public const UNREVIEWED = 'unreviewed';
+
+    /**
      * Every reason, with what it means on screen. The screen reads this rather than holding a
      * second copy of the wording, so a reason added here appears there without being written twice.
      *
@@ -83,6 +89,11 @@ class CatalogueTrust
             'label' => 'No description',
             'hint' => 'Nests and orders normally, but the catalogue search cannot find it and an '
                 .'order list has nothing to print against the line.',
+        ],
+        self::UNREVIEWED => [
+            'label' => 'Added by an upload, not yet reviewed',
+            'hint' => 'Live and matched against already. Its mass was worked out rather than looked up, '
+                .'so check it before it is relied on - the Catalogue reviews page is where it is signed off.',
         ],
     ];
 
@@ -148,6 +159,10 @@ class CatalogueTrust
 
         if (trim((string) $product->description) === '') {
             $reasons[] = self::NO_DESCRIPTION;
+        }
+
+        if ($product->proposed_at !== null && $product->reviewed_at === null) {
+            $reasons[] = self::UNREVIEWED;
         }
 
         return $reasons;
@@ -334,7 +349,7 @@ class CatalogueTrust
             //that reads as a duplicate the moment somebody adds another to either list
             ->select(array_values(array_unique([
                 'id', 'description', 'product_category', 'material', 'grade', 'surface',
-                'certificates', 'nesting_algo', 'accepted_reason',
+                'certificates', 'nesting_algo', 'accepted_reason', 'proposed_at', 'reviewed_at',
                 ...ProductRules::MEASUREMENTS,
             ])))
             ->orderBy('id')

@@ -11,6 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
+/**
+ * @property \Illuminate\Support\Carbon|null $proposed_at
+ * @property \Illuminate\Support\Carbon|null $reviewed_at
+ */
 class Product extends Model
 {
     /** @use HasFactory<\Database\Factories\ProductFactory> */
@@ -47,6 +51,8 @@ class Product extends Model
         return [
             'certificates' => 'boolean',
             'deprecated' => 'boolean',
+            'proposed_at' => 'datetime',
+            'reviewed_at' => 'datetime',
             'wall' => 'float',
             'kg_per_m' => 'float',
         ];
@@ -79,6 +85,19 @@ class Product extends Model
     public function scopePlatformCreated(Builder $query): void
     {
         $query->whereNull('business_id');
+    }
+
+    /**
+     * Rows a customer's upload added that no person has signed off yet.
+     *
+     * Both halves: a row nobody proposed is hand-authored and has no review date either, and a
+     * proposed row that has been read is no different from any other. See CatalogueProposer.
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function scopeAwaitingReview(Builder $query): void
+    {
+        $query->whereNotNull('proposed_at')->whereNull('reviewed_at');
     }
 
     public function scopeActive(Builder $query): void

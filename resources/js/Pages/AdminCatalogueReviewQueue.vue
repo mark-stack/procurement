@@ -1,0 +1,105 @@
+<script setup>
+    //General Imports
+    import {Head, Link, router} from '@inertiajs/vue3';
+    import moment from 'moment';
+
+    //Component Imports
+    import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+
+    //Props
+    defineProps({
+        sizes: Array,
+        overdueAfterHours: Number,
+    });
+
+    //Methods
+    const ago = (timestamp) => moment(timestamp).fromNow();
+
+    //Both only record the decision; the rows are live either way. The controller answers with
+    //back(), so this page redraws without the line.
+    function decide(routeName, size, question){
+        if(question && !confirm(question)){
+            return;
+        }
+
+        router.post(route(routeName), {ids: size.ids}, {preserveScroll: true});
+    }
+</script>
+
+<template>
+    <Head title="Catalogue reviews" />
+
+    <AuthenticatedLayout>
+        <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 mt-8">
+            <section class="bg-white dark:bg-gray-900 rounded-xl">
+                <div class="px-6 pt-8 pb-8 mx-auto">
+                    <h1 class="text-3xl font-semibold text-gray-800 dark:text-gray-100 mb-1">
+                        Catalogue reviews
+                    </h1>
+                    <p class="mb-5 text-sm text-gray-600 dark:text-gray-400">
+                        Sizes a customer's upload asked for that the catalogue did not hold. They passed
+                        the standards check and are already live &mdash; the upload that asked has imported
+                        against them. Check the mass against your supplier guide, then approve. Retire one
+                        that should not exist; retiring only stops new matches, so work already cut to it
+                        is untouched. Anything past {{ overdueAfterHours }} hours is flagged.
+                    </p>
+
+                    <p v-if="!sizes.length" class="text-sm text-gray-600 dark:text-gray-400">
+                        Nothing is waiting.
+                    </p>
+
+                    <table v-else class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-500 uppercase">
+                            <tr>
+                                <th class="py-2 pr-4">Size</th>
+                                <th class="py-2 pr-4">Spec</th>
+                                <th class="py-2 pr-4">Stock lengths</th>
+                                <th class="py-2 pr-4">kg/m</th>
+                                <th class="py-2 pr-4">Added</th>
+                                <th class="py-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="size in sizes"
+                                :key="size.ids.join('-')"
+                                class="border-t border-gray-200 dark:border-gray-700 align-top"
+                            >
+                                <td class="py-2 pr-4">
+                                    <div class="font-medium">{{ size.description }}</div>
+                                    <div class="text-xs text-gray-500" :title="size.provenance">{{ size.provenance }}</div>
+                                </td>
+                                <td class="py-2 pr-4">{{ size.category }} · {{ size.material }} · {{ size.grade }} · {{ size.surface }}</td>
+                                <td class="py-2 pr-4">{{ size.lengths.map(l => l / 1000 + 'm').join(', ') }}</td>
+                                <td class="py-2 pr-4">{{ size.kg_per_m }}</td>
+                                <td class="py-2 pr-4">
+                                    <span :title="size.proposed_at">{{ ago(size.proposed_at) }}</span>
+                                    <span
+                                        v-if="size.overdue"
+                                        class="ml-2 px-2 py-0.5 text-xs font-semibold text-amber-800 bg-amber-100 rounded-full"
+                                    >Overdue</span>
+                                </td>
+                                <td class="py-2 text-right whitespace-nowrap">
+                                    <Link
+                                        :href="route('admin.materials.index', {search: size.description})"
+                                        class="mr-4 text-blue-600 hover:underline"
+                                    >Open</Link>
+                                    <button
+                                        type="button"
+                                        class="mr-4 text-gray-700 hover:underline dark:text-gray-200"
+                                        @click="decide('admin.catalogue-reviews.approve', size)"
+                                    >Approve</button>
+                                    <button
+                                        type="button"
+                                        class="text-red-600 hover:underline"
+                                        @click="decide('admin.catalogue-reviews.deprecate', size, 'Retire this size? It stops being matched; nothing already cut to it changes.')"
+                                    >Retire</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </AuthenticatedLayout>
+</template>

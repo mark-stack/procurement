@@ -1,0 +1,123 @@
+<?php
+
+use App\Models\Product;
+use App\Services\StandardSectionCheck;
+use Database\Seeders\MasterMaterialsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed(MasterMaterialsSeeder::class);
+    $this->check = new StandardSectionCheck;
+});
+
+/**
+ * The formula is only worth trusting where nobody has to take it on faith, so the first test holds
+ * it against every mass the committed catalogue already carries. A family that does not reproduce
+ * its own catalogue within tolerance has no business deriving the next row.
+ */
+it('reproduces the mass of every catalogue row it has a rule for', function () {
+    $out = [];
+
+    foreach (array_keys(StandardSectionCheck::GEOMETRY_TOLERANCE) as $category) {
+        Product::query()->active()->where('product_category', $category)->whereNotNull('kg_per_m')->get()
+            ->each(function (Product $p) use ($category, &$out) {
+                $geometry = $this->check->geometry($category, $p->toArray(), 7850.0);
+                $error = abs($geometry - $p->kg_per_m) / $p->kg_per_m;
+
+                if ($error > StandardSectionCheck::GEOMETRY_TOLERANCE[$category]) {
+                    $out[] = sprintf('%s: %.3f vs %.3f (%.1f%%)', $p->description, $geometry, $p->kg_per_m, $error * 100);
+                }
+            });
+    }
+
+    expect($out)->toBe([]);
+});
+
+it('accepts a real tube in a wall the family carries, and works out its mass and bore', function () {
+    $result = $this->check->check([
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => 33.7, 'wall' => 3.2,
+    ]);
+
+    expect($result['reasons'])->toBe([])
+        ->and($result['standard'])->toBeTrue()
+        //The galvanised GR250 tube of the same size already publishes 2.41, and same-metal siblings are preferred
+        ->and($result['mass'])->toBe(['kg_per_m' => 2.41, 'source' => 'sibling'])
+        //Whatever lengths the catalogue already buys GR350 tube in, shortest first
+        ->and(collect($result['rows'])->pluck('nominal_length')->map(fn ($l) => (int) $l)->all())->toContain(9000, 12000)
+        ->and($result['rows'][0]['nominal_width'])->toBe('25')
+        ->and(collect($result['rows'])->pluck('description')->all())->toContain('CHS 25nb (Ø33.7x3.2) 9m');
+});
+
+it('falls back to geometry when no row of the catalogue has the size at all', function () {
+    Product::query()->where('product_category', 'CHS')->where('precise_width', '33.7')->where('wall', 3.2)->delete();
+
+    $result = $this->check->check([
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => 33.7, 'wall' => 3.2,
+    ]);
+
+    expect($result['mass']['source'])->toBe('geometry')
+        ->and($result['mass']['kg_per_m'])->toEqualWithDelta(2.41, 0.03);
+});
+
+it('refuses a wall nobody publishes, and a diameter the catalogue has never carried', function () {
+    $wall = $this->check->check([
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => 33.7, 'wall' => 3.3,
+    ]);
+    $diameter = $this->check->check([
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => 35.0, 'wall' => 3.2,
+    ]);
+
+    expect($wall['standard'])->toBeFalse()->and($wall['rows'])->toBe([])
+        ->and($diameter['standard'])->toBeFalse();
+});
+
+it('refuses a known wall on a size it has never been rolled in', function () {
+    $result = $this->check->check([
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => 26.9, 'wall' => 12.7,
+    ]);
+
+    expect($result['standard'])->toBeFalse();
+});
+
+it('does not stock a row the catalogue already holds', function () {
+    $result = $this->check->check([
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => 76.1, 'wall' => 4.0,
+    ]);
+
+    expect($result['standard'])->toBeFalse()
+        ->and(implode(' ', $result['reasons']))->toContain('already in the catalogue');
+});
+
+it('scales a published mass by density for the same section in another metal, and will not stock it with nowhere to buy it', function () {
+    $result = $this->check->check([
+        'product_category' => 'EA', 'material' => 'ALUMINIUM', 'grade' => 'GR6060', 'surface' => 'NONE',
+        'nominal_width' => 50, 'nominal_height' => 50, 'wall' => 6,
+    ]);
+
+    //Steel 50x50x6 is 4.46, and aluminium is 2700/7850 of it - not geometry, which would drop the fillets
+    expect($result['mass'])->toBe(['kg_per_m' => round(4.46 * 2700 / 7850, 3), 'source' => 'sibling'])
+        //No aluminium is bought anywhere in the catalogue, so there is no length to offer
+        ->and($result['standard'])->toBeFalse()
+        ->and(implode(' ', $result['reasons']))->toContain('stock length');
+});
+
+it('will not derive an angle from its cross-section when no other metal gives a published mass', function () {
+    $result = $this->check->check([
+        'product_category' => 'EA', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR300', 'surface' => 'NONE',
+        'nominal_width' => 50, 'nominal_height' => 50, 'wall' => 4,
+    ]);
+
+    expect($result['standard'])->toBeFalse()->and($result['rows'])->toBe([]);
+});
+
+it('has no rule for a category it was not written for', function () {
+    expect($this->check->check(['product_category' => 'UB', 'material' => 'PLAIN_CARBON_STEEL'])['standard'])->toBeFalse();
+});
