@@ -694,7 +694,7 @@
                             class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#e8f1ff] text-[#1d3f72] text-left"
                         >
                             <p class="font-sans text-xs">
-                                {{unimportedItems.extended.join("; ")}} - worth a glance that nothing below it was left out.
+                                {{unimportedItems.extended.join("; ")}} - worth a glance against your sheet.
                             </p>
                         </div>
 
@@ -714,7 +714,7 @@
                             class="mx-5 mt-2 rounded-lg py-2 px-4 bg-[#fff4e0] text-[#6b4a10] text-left"
                         >
                             <p class="font-sans text-xs">
-                                These were imported, but the size or quantity looks unusually large - check them against your sheet before ordering: {{unimportedItems.implausible.join("; ")}}
+                                These were imported, but the size or quantity looks unusual - check them against your sheet before ordering: {{unimportedItems.implausible.join("; ")}}
                             </p>
                         </div>
 

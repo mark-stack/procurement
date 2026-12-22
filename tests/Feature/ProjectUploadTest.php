@@ -800,3 +800,50 @@ it('flags a quantity or length that is probably a typo, and still imports it', f
     expect(RawMaterialQuote::count())->toBe(1)
         ->and($project->fresh()->unimportedItems()['implausible'][0])->toContain('250 PFC')->toContain('quantity');
 });
+
+it('flags a length with no unit that works out far too short, but trusts one that names its unit', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, true, true);
+    $this->actingAs($user);
+    seedMasterMaterials();
+
+    $project = Project::factory()->create(['user_id' => $user->id]);
+    $classifier = new DataClassificationService;
+
+    $make = fn (float $length, ?string $units, int $index) => [
+        'index' => $index, 'description' => '250 PFC', 'material' => null, 'grade' => null, 'surface' => null,
+        'length_required' => $length, 'width_required' => null, 'length_units' => $units, 'sub_qty' => 1.0,
+        'quantity_is_zero' => false, 'assembly_mark' => 'A1',
+        'generalProductMatches' => $classifier->findGeneralProductMatchesFromText('250 PFC', $user),
+        'customProductMatches' => $classifier->findCustomProductMatches('250 PFC', $user),
+    ];
+
+    //A bare 25 is 25mm; a cell that says 25mm meant it
+    (new CsvService)->saveRawMaterialQuoteData([$make(25.0, null, 5), $make(25.0, 'mm', 6)], $project, $business);
+
+    expect(RawMaterialQuote::count())->toBe(2)
+        ->and($project->fresh()->unimportedItems()['implausible'])->toHaveCount(1)
+        ->and($project->fresh()->unimportedItems()['implausible'][0])->toContain('no unit');
+});
+
+it('says so when most of a table has no quantity', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, true, true);
+    $this->actingAs($user);
+    seedMasterMaterials();
+
+    $project = Project::factory()->create(['user_id' => $user->id]);
+    $classifier = new DataClassificationService;
+
+    $rows = array_map(fn (int $i) => [
+        'index' => $i, 'description' => '250 PFC', 'material' => null, 'grade' => null, 'surface' => null,
+        'length_required' => 6000.0, 'width_required' => null, 'sub_qty' => 1.0, 'quantity_is_zero' => false,
+        'quantity_blank' => true, 'assembly_mark' => 'A1',
+        'generalProductMatches' => $classifier->findGeneralProductMatchesFromText('250 PFC', $user),
+        'customProductMatches' => $classifier->findCustomProductMatches('250 PFC', $user),
+    ], [5, 6, 7]);
+
+    (new CsvService)->saveRawMaterialQuoteData($rows, $project, $business);
+
+    expect($project->fresh()->unimportedItems()['extended'][0])->toContain('no quantity');
+});
