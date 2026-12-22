@@ -263,6 +263,15 @@ class BatchOrderListController extends Controller
                 //Which card asked, so a late answer for one batch cannot be drawn into another's modal
                 'batch_id' => $batch?->id,
                 'groups' => $groups,
+                /*
+                 * Material that fits no supplier group on this business's plan. It is in no block, so
+                 * without this it was in no order: named here so somebody buys it another way.
+                 */
+                'unassigned' => collect($grouped['unassigned'])
+                    ->map(fn (array $piece) => $piece['product_derived_label'] ?? $piece['product_category'] ?? 'Unknown material')
+                    ->unique()
+                    ->values()
+                    ->all(),
             ],
         ]);
     }
@@ -414,6 +423,11 @@ class BatchOrderListController extends Controller
                 'product_derived_label' => $piece['product_derived_label'] ?? null,
                 'nested' => [
                     'orderList' => $piece['nested']['orderList'] ?? [],
+                    //Cuts no stock length can hold: in no bar, so in no order line - said, not dropped
+                    'tooLong' => $piece['nested']['tooLong'] ?? [],
+                    //Bundle materials come as packs rather than lengths
+                    'boxes' => $piece['nested']['boxes'] ?? [],
+                    'totalBought' => $piece['nested']['totalBought'] ?? null,
                 ],
             ])
             ->values()

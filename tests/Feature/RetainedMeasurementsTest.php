@@ -181,7 +181,7 @@ it('would be a disaster if an unplaceable cut were reported as a five-billion-do
      * get. As a way of ranking candidates that is exactly right and it is why it is that size. It is
      * not a number of dollars, and it must never be reported as one.
      */
-    [$business, , $batch] = nestedBatch([[15000, 2], [1700, 3]]);
+    [$business, , $batch] = nestedBatch([[15000, 2], [1700, 3]], allowUnplaceable: true);
 
     expect($batch->unmadeCuts())->toBe(2)
         //Not a billion-dollar job. No answer at all, which is the honest one
@@ -209,7 +209,7 @@ it('would be a disaster if an unplaceable cut were reported as a five-billion-do
 });
 
 it('tells a closed batch\'s card what it could not place, instead of a cost', function () {
-    [, $user, $batch] = nestedBatch([[15000, 2], [1700, 3]]);
+    [, $user, $batch] = nestedBatch([[15000, 2], [1700, 3]], allowUnplaceable: true);
 
     $batch->done = true;
     $batch->save();
