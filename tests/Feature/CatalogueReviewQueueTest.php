@@ -70,7 +70,7 @@ it('records an approval without changing what the row is', function () {
     $admin = createUser(1, createBusiness('platform'), true, true);
     $row = proposedRow();
 
-    $this->actingAs($admin)->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id]])->assertRedirect();
+    $this->actingAs($admin)->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id], 'masses' => [$row->id => 2.41]])->assertRedirect();
 
     $row->refresh();
 
@@ -84,7 +84,7 @@ it('retires a row it was told to, and closes its review', function () {
     $admin = createUser(1, createBusiness('platform'), true, true);
     $row = proposedRow();
 
-    $this->actingAs($admin)->post(route('admin.catalogue-reviews.deprecate'), ['ids' => [$row->id]])->assertRedirect();
+    $this->actingAs($admin)->post(route('admin.catalogue-reviews.deprecate'), ['ids' => [$row->id], 'masses' => [$row->id => 2.41]])->assertRedirect();
 
     $row->refresh();
 
@@ -97,7 +97,7 @@ it('will not approve or retire a row that is not awaiting review', function () {
     $handAuthored = proposedRow(['proposed_at' => null]);
     $alreadyRead = proposedRow(['reviewed_at' => now()->subDay(), 'nominal_width' => '50']);
 
-    $this->actingAs($admin)->post(route('admin.catalogue-reviews.deprecate'), ['ids' => [$handAuthored->id, $alreadyRead->id]])->assertRedirect();
+    $this->actingAs($admin)->post(route('admin.catalogue-reviews.deprecate'), ['ids' => [$handAuthored->id, $alreadyRead->id], 'masses' => [$handAuthored->id => 2.41, $alreadyRead->id => 2.41]])->assertRedirect();
 
     expect($handAuthored->fresh()->deprecated)->toBeFalse()
         ->and($handAuthored->fresh()->reviewed_at)->toBeNull()
@@ -110,7 +110,78 @@ it('keeps the decisions away from customers', function () {
     $customer = createUser(2, createBusiness('somefab'), false, true);
     $row = proposedRow();
 
-    $this->actingAs($customer)->post(route('admin.catalogue-reviews.deprecate'), ['ids' => [$row->id]])->assertRedirect('/');
+    $this->actingAs($customer)->post(route('admin.catalogue-reviews.deprecate'), ['ids' => [$row->id], 'masses' => [$row->id => 2.41]])->assertRedirect('/');
 
     expect($row->fresh()->deprecated)->toBeFalse();
+});
+
+it('still counts a retired size as stocked, so the next upload cannot propose it back', function () {
+    $retired = proposedRow(['deprecated' => true, 'reviewed_at' => now(), 'nominal_height' => null]);
+
+    $check = new App\Services\StandardSectionCheck;
+    $method = new ReflectionMethod($check, 'alreadyStocked');
+
+    $row = [
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'nominal_length' => '9000', 'nominal_width' => '25', 'precise_width' => '33.7', 'wall' => 3.2,
+    ];
+
+    expect($method->invoke($check, $row))->toBeTrue()
+        ->and($retired->deprecated)->toBeTrue();
+});
+
+it('skips a row whose mass changed since the page was drawn', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $row = proposedRow();
+
+    $this->actingAs($admin)
+        ->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id], 'masses' => [$row->id => 2.0]])
+        ->assertRedirect()
+        ->assertSessionHas('warning');
+
+    expect($row->fresh()->reviewed_at)->toBeNull();
+
+    $this->actingAs($admin)
+        ->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id], 'masses' => [$row->id => 2.41]])
+        ->assertSessionHas('success');
+
+    expect($row->fresh()->reviewed_at)->not->toBeNull();
+});
+
+it('marks an unread row that was retired by hand', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    proposedRow(['deprecated' => true]);
+
+    $this->actingAs($admin)->get(route('admin.catalogue-reviews.index'))
+        ->assertInertia(fn ($page) => $page->where('sizes.0.retired', true));
+});
+
+
+it('refuses to decide a row when the page sent no mass for it', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $row = proposedRow();
+
+    $this->actingAs($admin)->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id]])->assertSessionHasErrors('masses');
+
+    expect($row->fresh()->reviewed_at)->toBeNull();
+});
+
+it('says how far a proposed mass sits from the cross-section, and flags one that is far off', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    //33.7 x 3.2 CHS is about 2.41 kg/m; 3.5 is a long way out
+    proposedRow(['kg_per_m' => 3.5]);
+
+    $this->actingAs($admin)->get(route('admin.catalogue-reviews.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('sizes.0.mass_suspect', true)
+            ->where('sizes.0.used_by', 0)
+            ->where('notShown', 0));
+});
+
+it('does not flag a proposed mass that agrees with the cross-section', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    proposedRow();
+
+    $this->actingAs($admin)->get(route('admin.catalogue-reviews.index'))
+        ->assertInertia(fn ($page) => $page->where('sizes.0.mass_suspect', false));
 });

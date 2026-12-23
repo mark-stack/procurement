@@ -19,6 +19,10 @@ return [
 
     'proposals' => [
         'enabled' => (bool) env('CATALOGUE_PROPOSALS_ENABLED', false),
+
+        //Ceilings on rows added (a size is one row per stock length). 0 turns a ceiling off.
+        'max_rows_per_project' => (int) env('CATALOGUE_PROPOSALS_MAX_PER_PROJECT', 30),
+        'max_rows_per_day' => (int) env('CATALOGUE_PROPOSALS_MAX_PER_DAY', 90),
     ],
 
 ];

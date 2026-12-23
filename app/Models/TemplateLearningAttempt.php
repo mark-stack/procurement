@@ -57,6 +57,17 @@ class TemplateLearningAttempt extends Model
 
     protected $guarded = [];
 
+    /**
+     * Whose test mode made this, for SandboxCleaner. No scope: a queue worker and an admin both have
+     * to read these rows whichever mode they are in.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (self $row): void {
+            $row->sandbox_user_id ??= \App\Sandbox\Sandbox::ownerId();
+        });
+    }
+
     protected function casts(): array
     {
         return [

@@ -861,7 +861,7 @@ it('stocks the standard sizes a list asks for, marks them unreviewed, and still 
         ->and($proposed->every(fn ($p) => $p->kg_per_m > 0 && $p->nesting_algo === 'METERAGE'))->toBeTrue();
 });
 
-it('tells every admin, once per size, when an upload adds rows - and not a customer', function () {
+it('tells every admin, once per project per hour, when an upload adds rows - and not a customer', function () {
     Notification::fake();
     config(['catalogue.proposals.enabled' => true]);
 
@@ -874,7 +874,31 @@ it('tells every admin, once per size, when an upload adds rows - and not a custo
     $project = createProject($uploader);
     (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
 
-    //Three sizes proposed, so three emails - not one per spreadsheet row, and not one per stock length
-    Notification::assertSentToTimes($admin, CatalogueRowsProposedEmail::class, 3);
+    //Three sizes proposed from one project, and one email: the rest are in the queue it links to
+    Notification::assertSentToTimes($admin, CatalogueRowsProposedEmail::class, 1);
     Notification::assertNotSentTo($customer, CatalogueRowsProposedEmail::class);
+});
+
+
+it('stops proposing once a project has added as many rows as the ceiling allows', function () {
+    Notification::fake();
+    config(['catalogue.proposals.enabled' => true, 'catalogue.proposals.max_rows_per_project' => 1]);
+
+    $uploader = exampleUploader();
+    seedMasterMaterials();
+    $before = Product::count();
+
+    $project = createProject($uploader);
+    (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
+
+    //The first size's rows (one per stock length) pass the ceiling check, then nothing more is added
+    $added = Product::count() - $before;
+    expect($added)->toBeGreaterThan(0)
+        ->and(Product::query()->where('proposed_from_project_id', $project->id)->count())->toBe($added);
+
+    config(['catalogue.proposals.max_rows_per_project' => 1000, 'catalogue.proposals.max_rows_per_day' => 1]);
+    $again = createProject($uploader);
+    (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $again);
+
+    expect(Product::query()->where('proposed_from_project_id', $again->id)->count())->toBe(0);
 });

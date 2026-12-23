@@ -13,7 +13,7 @@ class StoreProjectRequest extends FormRequest
      * Keep in step with the limits the modal advertises
      * (resources/js/Components/Modals/NewProjectModal.vue).
      */
-    public const MAX_FILES = 5;
+    public const MAX_FILES = 10;
 
     /**
      * The ceiling on one bill of materials, and the only one.
@@ -128,7 +128,9 @@ class StoreProjectRequest extends FormRequest
             'project_manager_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('users', 'id')->where('business_id', $business->id),
+                Rule::exists('users', 'id')
+                    ->where('business_id', $business->id)
+                    ->whereNull('membership_pending_since'),
             ],
             'date_materials_required' => 'nullable|date|after:today',
             /*

@@ -60,29 +60,29 @@
 
     //Both calculators on the page share these, so the hero figure and the one further down agree
     const calculatorInputs = reactive({
-        annualSpendMillions:1.5,
+        annualRevenueMillions:5,
         /*
          * What the shop wastes on the saw today, as a share of what it buys.
          *
          * Ten points, which is deliberately a little kinder to the trade than the trade deserves:
          * manual nesting on sections runs nearer 12% (about 88% yield), and that is the pair of figures
-         * the 50% below is derived from. Starting the reader at 10 understates the saving rather than
+         * the waste-reduction figure below is applied to. Starting the reader at 10 understates the saving rather than
          * overstating it, and a hero figure that turns out to be low once somebody checks their own
          * yield is the only direction this page can afford to be wrong in.
          */
         currentWastePct:10,
         /*
-         * How much of that waste goes away, and the number in the hero headline. Fifty, because twelve
-         * points of waste become about six once the same cut list is nested across every live project
-         * and against the offcuts already on the rack - good 1D nesting on sections against nesting it
-         * by hand, 94% against 88%.
+         * How much of that waste goes away, and the number in the hero headline. Thirty, the middle of
+         * the 20-40 the slider allows: a deliberately cautious reading of nesting the same cut list
+         * across every live project and against the offcuts already on the rack, so the headline is
+         * one a shop can beat rather than one it has to hit.
          *
          * THE HEADLINE READS THIS. Every piece of copy that states the claim - the hero, the "where
-         * the 50% comes from" band, the calculator - takes it from here, so dragging the slider moves
+         * the headline figure comes from" band, the calculator - takes it from here, so dragging the slider moves
          * all of them together and the page cannot end up asserting one figure above a dollar saving
          * worked out from another. Nothing types "50".
          */
-        wasteReductionPct:50,
+        wasteReductionPct:30,
     });
 
     const plan = {

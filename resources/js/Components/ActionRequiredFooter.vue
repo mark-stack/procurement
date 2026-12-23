@@ -68,8 +68,8 @@
      * lead times as working days - see Project::quotingDeadline().
      */
     const behindLabel = computed(() => props.daysBehind === 1
-        ? '1 working day behind'
-        : `${props.daysBehind} working days behind`);
+        ? '1 working day late'
+        : `${props.daysBehind} working days late`);
 
     //The day it should have been done by, which is what "behind" is behind
     const deadlineLabel = computed(() => props.deadline
@@ -85,15 +85,15 @@
 
 <template>
     <div
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs border-t rounded-b-xl"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs border-t-2"
         :class="late
-            ? 'bg-red-50 border-red-100 text-red-800'
-            : 'bg-amber-50 border-amber-100 text-amber-900'"
+            ? 'bg-red-50 border-red-200 text-red-800'
+            : 'bg-amber-50 border-amber-200 text-amber-900'"
     >
         <i class="fa-solid fa-triangle-exclamation text-[11px] opacity-80"></i>
 
         <span class="font-semibold">
-            Action required: {{ action }}
+            Next step: {{ action }}
         </span>
 
         <!--
@@ -102,10 +102,7 @@
             without that competing with the thing to do.
         -->
         <span class="opacity-80">
-            <template v-if="deadlineLabel">
-                &middot; due {{ deadlineLabel }},
-            </template>
-            {{ behindLabel }}
+            &middot; <template v-if="deadlineLabel">was due {{ deadlineLabel }}, </template>{{ behindLabel }}
         </span>
 
         <!--

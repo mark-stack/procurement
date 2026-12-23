@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ImportRun;
 use App\Models\Template;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Inertia\Inertia;
@@ -24,10 +25,24 @@ class AdminTemplateReviewQueueController extends Controller
     /** Hours a template may sit unread before the screen says so */
     public const OVERDUE_AFTER_HOURS = 24;
 
+    /** Rows drawn. The count of what is waiting is always the true one, so a backlog is not hidden by the cap */
+    public const LIMIT = 200;
+
+    /** Days of imports the "used" column counts */
+    public const USAGE_DAYS = 30;
+
     public function __invoke(): Response
     {
-        $templates = Template::query()
-            ->awaitingReview()
+        /*
+         * Active only. A template an admin has switched off matches nothing, so it cannot be reading
+         * anybody's materials, and leaving it here made rejecting a bad template look like unfinished
+         * work. Switching it back on puts it back in the queue, since reviewed_at is still empty.
+         */
+        $waiting = Template::query()->awaitingReview()->where('active', true);
+        $total = (clone $waiting)->count();
+
+        $templates = $waiting
+            ->limit(self::LIMIT)
             //Named columns: the row carries a megabyte of screenshot this list never draws
             ->select(['id', 'business_id', 'name', 'created_at'])
             ->with(['business' => fn (Relation $query) => $query->select(['id', 'domain'])])
@@ -35,14 +50,29 @@ class AdminTemplateReviewQueueController extends Controller
             ->oldest('id')
             ->get();
 
+        /*
+         * How much each one has actually read lately - the difference between a template nobody has
+         * used yet and one that has been importing a customer's orders for a month. One grouped
+         * query for the page, not one per row.
+         */
+        $used = ImportRun::query()
+            ->whereIn('template_id', $templates->pluck('id'))
+            ->where('created_at', '>=', now()->subDays(self::USAGE_DAYS))
+            ->selectRaw('template_id, count(*) as runs')
+            ->groupBy('template_id')
+            ->pluck('runs', 'template_id');
+
         return Inertia::render('AdminTemplateReviewQueue', [
             'overdueAfterHours' => self::OVERDUE_AFTER_HOURS,
+            'usageDays' => self::USAGE_DAYS,
+            'total' => $total,
             'templates' => $templates->map(fn (Template $template) => [
                 'id' => $template->id,
                 'name' => $template->name,
                 'business_id' => $template->business_id,
                 'business' => $template->business?->domain,
                 'created_at' => $template->created_at?->toIso8601String(),
+                'imports' => (int) ($used[$template->id] ?? 0),
                 'overdue' => $template->created_at?->lte(now()->subHours(self::OVERDUE_AFTER_HOURS)) ?? false,
             ])->all(),
         ]);

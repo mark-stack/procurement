@@ -33,7 +33,7 @@ return [
      * config/retention.php. It is the one thing in this application disposed of automatically,
      * because it is the one thing that is not a record - see docs/records-retention.md.
      */
-    'enabled' => env('TELESCOPE_ENABLED', env('APP_ENV') !== 'production'),
+    'enabled' => env('TELESCOPE_ENABLED', env('APP_ENV') === 'local'),
 
     /*
     |--------------------------------------------------------------------------

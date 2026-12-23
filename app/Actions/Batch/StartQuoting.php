@@ -4,6 +4,7 @@ namespace App\Actions\Batch;
 
 use App\Actions\OrderApproval\CreatePendingOrderApprovals;
 use App\Actions\Piece\AttachPiecesToBatch;
+use App\Exceptions\UnorderableNestException;
 use App\Models\Batch;
 use App\Models\Business;
 use App\Models\Piece;
@@ -98,6 +99,19 @@ class StartQuoting
 
             //Save the current nesting state (points offcuts to new batch)
             SaveNesting::run($piecesReadyForBatching, $batch, $business);
+
+            /*
+             * A cut longer than the longest stock length is in no bar, so it is in no order list: the
+             * merchant would be sent a correct-looking list with that part missing. The nest is only
+             * known once it is saved, so this is checked here and the throw rolls the whole batch back.
+             */
+            if ($batch->unmadeCuts() > 0) {
+                throw new UnorderableNestException(
+                    $batch->unmadeCuts().' cut(s) are longer than the longest stock length on sale, so no'
+                    .' order could include them. Shorten or split those parts (see "Pieces too long" on'
+                    .' the Nesting page) before locking.'
+                );
+            }
 
             return $batch;
         });

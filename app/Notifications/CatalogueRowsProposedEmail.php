@@ -51,11 +51,12 @@ class CatalogueRowsProposedEmail extends Notification implements ShouldQueue
             ));
 
         foreach (array_slice($this->descriptions, 0, 12) as $description) {
-            $message->line('- '.$description);
+            //Mail lines are markdown: strip what could make a link or markup out of text that began as a customer's
+            $message->line('- '.mb_substr(preg_replace('/[\[\]<>`*_#|\\\\]/u', ' ', $description), 0, 160));
         }
 
         return $message
-            ->line('Their mass was worked out, not looked up, and nobody has checked them. They stay flagged as unreviewed until somebody does.')
+            ->line('Their mass was worked out, not looked up, and nobody has checked them. They stay flagged as unreviewed until somebody does. Further sizes from the same project within the hour are not mailed separately; they are all in the queue.')
             ->action('Open the catalogue reviews', route('admin.catalogue-reviews.index'));
     }
 

@@ -33,9 +33,28 @@
     const emit = defineEmits(['removed','cancel']);
     const noteInput = ref(null);
 
+    /*
+     * Last reason used, offered again ticked. Whoever clears a rack tends to be recording one thing
+     * happening several times. Only ever a reason that is still on offer and needs no note - "Other"
+     * is never carried over, since its note is the whole of the record.
+     */
+    const LAST_REASON_KEY = 'offcutRemovalReason';
+
+    function lastReason(){
+        try{
+            const remembered = window.localStorage.getItem(LAST_REASON_KEY);
+
+            return props.reasons.some(reason => reason.value === remembered && !reason.requiresNote)
+                ? remembered
+                : null;
+        }catch(error){
+            return null;
+        }
+    }
+
     //Form
     const form = useForm({
-        reason: null,
+        reason: lastReason(),
         note: '',
     });
 
@@ -61,7 +80,15 @@
 
         form.post(route('offcuts.remove', props.offcut.id), {
             preserveScroll: true,
-            onSuccess: () => emit('removed'),
+            onSuccess: () => {
+                try{
+                    window.localStorage.setItem(LAST_REASON_KEY, form.reason);
+                }catch(error){
+                    //The default is a convenience only
+                }
+
+                emit('removed');
+            },
         });
     }
 

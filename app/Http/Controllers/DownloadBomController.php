@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Formatters\NestingFormatter;
 use App\Formatters\ProductFormatter;
+use App\Models\Business;
 use App\Models\Project;
+use App\Models\RawMaterialQuote;
 use App\Services\ProductService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -92,8 +94,14 @@ class DownloadBomController extends Controller
                     //Supplier group belongs to current plan
                     $supplierGroup = $getProductMatchOptions['supplierGroup'];
                     if ($business->supplierGroupIsCurrentPlan($supplierGroup)) {
+                        //What this business chose for the same line before, if anything - offered, never applied
+                        $suggested = $getProductMatchOptions['custom']
+                            ? null
+                            : $this->previouslyChosenOption($business, $rawMaterialQuote, $getProductMatchOptions['decodedOptions']);
+
                         $partialProductMatches[] = [
-                            'selected' => null,
+                            'selected' => $suggested,
+                            'suggested' => $suggested,
                             'data' => $rawMaterialQuote, //todo needs "nesting_algo"
                             'options' => $getProductMatchOptions['decodedOptions'],
                             'custom' => $getProductMatchOptions['custom'],
@@ -161,5 +169,71 @@ class DownloadBomController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * The option this business picked the last time it was asked about the same line, as its index.
+     *
+     * A clarification is the same question every time a description turns up again, and nothing
+     * remembered the answer. The choice is found where it was left: an earlier row of the business
+     * with this description that settled on exactly one stocked product. Only offered - the radio
+     * arrives ticked and the person still presses Save - so a wrong guess costs a click, not a
+     * purchase.
+     *
+     * Compared on the fields that make two products different, not on the whole option, which also
+     * carries the derived label and anything the price book adds later.
+     *
+     * @param  array<int, array<string, mixed>>  $options
+     */
+    private function previouslyChosenOption(Business $business, RawMaterialQuote $current, array $options): ?int
+    {
+        $description = trim((string) $current->description);
+
+        if ($description === '') {
+            return null;
+        }
+
+        $earlier = RawMaterialQuote::query()
+            ->ownedBy($business)
+            ->where('description', $description)
+            ->where('id', '!=', $current->id)
+            ->whereNotNull('general_product_matches')
+            ->latest('id')
+            ->limit(5)
+            ->pluck('general_product_matches');
+
+        $fields = ['product_category', 'material', 'grade', 'surface', 'nominal_units', 'nominal_length', 'nominal_width', 'nominal_height', 'wall', 'kg_per_m'];
+
+        foreach ($earlier as $stored) {
+            $decoded = @unserialize((string) $stored, ['allowed_classes' => false]);
+
+            if (is_string($decoded)) {
+                $decoded = @unserialize($decoded, ['allowed_classes' => false]);
+            }
+
+            $results = is_array($decoded) ? ($decoded['results'] ?? []) : [];
+
+            //Only a settled answer: several results is a question that was never answered
+            if (count($results) !== 1 || ! is_array($results[0])) {
+                continue;
+            }
+
+            foreach ($options as $index => $option) {
+                $same = true;
+
+                foreach ($fields as $field) {
+                    if (($option[$field] ?? null) != ($results[0][$field] ?? null)) {
+                        $same = false;
+                        break;
+                    }
+                }
+
+                if ($same) {
+                    return $index;
+                }
+            }
+        }
+
+        return null;
     }
 }

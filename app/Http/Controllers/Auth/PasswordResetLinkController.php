@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,8 +23,6 @@ class PasswordResetLinkController extends Controller
 
     /**
      * Handle an incoming password reset link request.
-     *
-     * @throws \Illuminate\Validation\ValidationException
      */
     public function store(Request $request): RedirectResponse
     {
@@ -33,19 +30,23 @@ class PasswordResetLinkController extends Controller
             'email' => 'required|email',
         ]);
 
-        // We will send the password reset link to this user. Once we have attempted
-        // to send the link, we will examine the response then see the message we
-        // need to show to the user. Finally, we'll send out a proper response.
-        $status = Password::sendResetLink(
-            $request->only('email')
-        );
+        /*
+         * The same answer whether or not the address has an account.
+         *
+         * The broker's own statuses were being shown: "We can't find a user with that email address"
+         * for an unknown one and "Please wait before retrying" for a known one inside a minute, so
+         * the form was an oracle for who has an account here - and an account here is a company's
+         * cutting lists. The outcome is no longer read at all.
+         *
+         * The send is deferred until the response has gone. Building the token and handing the mail
+         * to the mailer takes longer than doing nothing, so a known address answered measurably
+         * slower than an unknown one; now both return having done the same work. A failure in the
+         * send is reported, not shown, for the same reason.
+         */
+        $credentials = $request->only('email');
 
-        if ($status == Password::RESET_LINK_SENT) {
-            return back()->with('status', __($status));
-        }
+        defer(fn () => Password::sendResetLink($credentials));
 
-        throw ValidationException::withMessages([
-            'email' => [trans($status)],
-        ]);
+        return back()->with('status', 'If that address has an account, we have emailed a link to reset the password.');
     }
 }

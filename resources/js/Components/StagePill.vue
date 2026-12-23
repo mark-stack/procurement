@@ -23,6 +23,10 @@
      */
     //Props
     const props = defineProps({
+        //Prefix the word with "Stage:" so a bare "Quoting" is not read as an action
+        labelled: Boolean,
+        //Draws a caret: the pill is the trigger of a menu of the steps the batch can be moved to
+        menu: Boolean,
         //NESTING | QUOTING | QUOTED | ORDERING | ORDERED | DELIVERING | DELIVERED | CUT | COMPLETED
         stage: String,
     });
@@ -40,6 +44,21 @@
             CUT: 'Cut',
             COMPLETED: 'Completed',
         }[stage] ?? stage;
+    }
+
+    //What each step means, in the words of somebody who has never seen the page
+    function explain(stage) {
+        return {
+            NESTING: 'Waiting to be closed and sent for quoting',
+            QUOTING: 'Waiting for prices from every supplier',
+            QUOTED: 'Every supplier has priced it. Next: place the orders',
+            ORDERING: 'Some material is still to be ordered',
+            ORDERED: 'Everything is ordered. Waiting for delivery',
+            DELIVERING: 'On its way to the workshop',
+            DELIVERED: 'Steel has arrived',
+            CUT: 'Steel has been cut',
+            COMPLETED: 'Finished',
+        }[stage] ?? null;
     }
 
     /*
@@ -63,7 +82,8 @@
     <span
         :class="PILL_CLASSES"
         class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full ring-1"
+        :title="explain(stage)"
     >
-        {{ label(stage) }}
+        <template v-if="labelled"><span class="mr-1 font-normal opacity-70">Stage:</span></template>{{ label(stage) }}<i v-if="menu" class="ml-1.5 text-[9px] fa-solid fa-chevron-down"></i>
     </span>
 </template>

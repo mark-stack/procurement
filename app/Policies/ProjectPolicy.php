@@ -12,6 +12,8 @@ class ProjectPolicy
         /**
          * Is a user of this business
          */
-        return $project->user->business->id === $user->business->id;
+        //Null-safe: a user with no business owns nothing, and is refused rather than given a 500
+        return $user->business_id !== null
+            && $project->user?->business_id === $user->business_id;
     }
 }

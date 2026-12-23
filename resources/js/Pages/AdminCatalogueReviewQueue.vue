@@ -10,6 +10,7 @@
     defineProps({
         sizes: Array,
         overdueAfterHours: Number,
+        notShown: Number,
     });
 
     //Methods
@@ -22,7 +23,8 @@
             return;
         }
 
-        router.post(route(routeName), {ids: size.ids}, {preserveScroll: true});
+        //masses: what this page showed, so a row edited since is skipped rather than signed off unseen
+        router.post(route(routeName), {ids: size.ids, masses: size.masses}, {preserveScroll: true});
     }
 </script>
 
@@ -42,6 +44,10 @@
                         against them. Check the mass against your supplier guide, then approve. Retire one
                         that should not exist; retiring only stops new matches, so work already cut to it
                         is untouched. Anything past {{ overdueAfterHours }} hours is flagged.
+                    </p>
+
+                    <p v-if="notShown > 0" class="mb-4 text-sm text-amber-800">
+                        {{ notShown }} more row(s) are waiting and not shown. Decide the ones below and reload.
                     </p>
 
                     <p v-if="!sizes.length" class="text-sm text-gray-600 dark:text-gray-400">
@@ -67,11 +73,22 @@
                             >
                                 <td class="py-2 pr-4">
                                     <div class="font-medium">{{ size.description }}</div>
-                                    <div class="text-xs text-gray-500" :title="size.provenance">{{ size.provenance }}</div>
+                                    <div class="text-xs text-gray-500 max-w-md break-words">{{ size.provenance }}</div>
+                                    <div class="text-xs text-gray-500">
+                                        {{ size.project_id ? 'Asked for by project #' + size.project_id : 'The project that asked has been deleted' }}
+                                    </div>
                                 </td>
                                 <td class="py-2 pr-4">{{ size.category }} · {{ size.material }} · {{ size.grade }} · {{ size.surface }}</td>
                                 <td class="py-2 pr-4">{{ size.lengths.map(l => l / 1000 + 'm').join(', ') }}</td>
-                                <td class="py-2 pr-4">{{ size.kg_per_m }}</td>
+                                <td class="py-2 pr-4">
+                                    {{ size.kg_per_m }}
+                                    <div class="text-xs text-amber-700">Worked out, not looked up</div>
+                                    <div v-if="size.reference_kg_per_m" class="text-xs text-gray-500">
+                                        Cross-section says {{ size.reference_kg_per_m }} ({{ size.deviation > 0 ? '+' : '' }}{{ size.deviation }}%)
+                                    </div>
+                                    <div v-if="size.mass_suspect" class="text-xs font-semibold text-red-700">Mass is far from the cross-section. Check before approving.</div>
+                                    <div v-if="size.used_by > 0" class="text-xs text-gray-500">{{ size.used_by }} recorded item(s) already use this; retiring will not change them.</div>
+                                </td>
                                 <td class="py-2 pr-4">
                                     <span :title="size.proposed_at">{{ ago(size.proposed_at) }}</span>
                                     <span
@@ -84,12 +101,17 @@
                                         :href="route('admin.materials.index', {search: size.description})"
                                         class="mr-4 text-blue-600 hover:underline"
                                     >Open</Link>
+                                    <span
+                                        v-if="size.retired"
+                                        class="mr-4 px-2 py-0.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-full"
+                                    >Already retired</span>
                                     <button
                                         type="button"
                                         class="mr-4 text-gray-700 hover:underline dark:text-gray-200"
-                                        @click="decide('admin.catalogue-reviews.approve', size)"
-                                    >Approve</button>
+                                        @click="decide('admin.catalogue-reviews.approve', size, size.retired ? 'Close this review without un-retiring the row?' : `Approve ${size.description} at ${size.kg_per_m} kg/m? Check it against your supplier guide first.`)"
+                                    >{{ size.retired ? 'Close' : 'Approve' }}</button>
                                     <button
+                                        v-if="!size.retired"
                                         type="button"
                                         class="text-red-600 hover:underline"
                                         @click="decide('admin.catalogue-reviews.deprecate', size, 'Retire this size? It stops being matched; nothing already cut to it changes.')"

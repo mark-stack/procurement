@@ -8,6 +8,8 @@ use App\Models\Product;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\CatalogueRowsProposedEmail;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -46,9 +48,41 @@ class CatalogueProposer
             return 0;
         }
 
+        /*
+         * Never from test mode. The catalogue is the platform's and is not sandboxed: a proposal
+         * written from a test upload would be live, unreviewed, mailed to every admin, and left
+         * behind by a clear-out. The size is reported as not found, as it would be with proposals off.
+         */
+        if ($project->isSandbox()) {
+            return 0;
+        }
+
         $spec = $this->specFor($description, $declared, $project);
 
         if ($spec === null) {
+            return 0;
+        }
+
+        /*
+         * One proposal at a time, platform-wide. The check reads the catalogue and the insert writes
+         * it, and the table has no unique key on a spec to stop two uploads asking for the same size
+         * at once from each adding it. Whoever waits re-checks and finds the rows already there.
+         */
+        try {
+            return Cache::lock('catalogue-proposals', 30)->block(10, fn () => $this->propose($description, $spec, $project));
+        } catch (LockTimeoutException) {
+            Log::warning('A catalogue proposal gave up waiting for the proposals lock', ['description' => $description, 'project_id' => $project->id]);
+
+            return 0;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $spec
+     */
+    private function propose(string $description, array $spec, Project $project): int
+    {
+        if ($this->overCap($project, $description)) {
             return 0;
         }
 
@@ -88,6 +122,33 @@ class CatalogueProposer
     }
 
     /**
+     * The catalogue is shared and these rows are live at once, so one customer cannot add without
+     * limit: a ceiling per project and one across the platform per day. Past either, the size is
+     * reported as not found, as with proposals off, and the log says why.
+     */
+    private function overCap(Project $project, string $description): bool
+    {
+        $perProject = (int) config('catalogue.proposals.max_rows_per_project');
+        $perDay = (int) config('catalogue.proposals.max_rows_per_day');
+
+        $project_rows = Product::query()->where('proposed_from_project_id', $project->id)->count();
+        $today = Product::query()->where('proposed_at', '>=', now()->subDay())->count();
+
+        if (($perProject > 0 && $project_rows >= $perProject) || ($perDay > 0 && $today >= $perDay)) {
+            Log::warning('A catalogue proposal was refused: a cap was reached', [
+                'description' => $description,
+                'project_id' => $project->id,
+                'project_rows' => $project_rows,
+                'rows_last_24h' => $today,
+            ]);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Every admin, by email, once per size - see CatalogueRowsProposedEmail.
      *
      * After the commit and never allowed to throw: the rows are already live and the customer's
@@ -99,6 +160,11 @@ class CatalogueProposer
     private function tellTheAdmins(array $descriptions, Project $project): void
     {
         try {
+            //One email per project per hour: the rest of a big upload's sizes are in the queue the first one links to
+            if (! Cache::add('catalogue-proposal-mail:'.$project->id, 1, now()->addHour())) {
+                return;
+            }
+
             $admins = User::query()->where('is_admin', true)->get();
 
             if ($admins->isNotEmpty()) {

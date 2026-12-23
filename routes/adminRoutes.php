@@ -3,6 +3,9 @@
 use App\Http\Controllers\AdminBusinessPaidDestroyController;
 use App\Http\Controllers\AdminBusinessPaidStoreController;
 use App\Http\Controllers\AdminCatalogueProposalController;
+use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminDomainReviewController;
+use App\Http\Controllers\AdminDomainReviewQueueController;
 use App\Http\Controllers\AdminCatalogueReviewController;
 use App\Http\Controllers\AdminCatalogueReviewQueueController;
 use App\Http\Controllers\AdminImpersonationController;
@@ -30,6 +33,7 @@ use App\Http\Controllers\AdminUserIndexController;
 use App\Http\Controllers\MeasuresController;
 use App\Http\Controllers\ProofController;
 use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\TwoDimensionalNestingController;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\PlatformProductMiddleware;
@@ -45,6 +49,9 @@ use Illuminate\Support\Facades\Route;
  * whose address has never been confirmed should not be editing every business's templates either.
  */
 Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'verified'])->group(function () {
+    //The landing page: what is waiting for a person, with a link to each queue
+    Route::get('/', AdminDashboardController::class)->name('dashboard');
+
     //Templates
     //scoped(): {template} must belong to {business}, or a mistyped URL edits/deletes
     //another business's row while the page you are on shows nothing changed
@@ -58,12 +65,14 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     //takes a file and spends money at Anthropic, but it writes nothing - the form still has to be
     //submitted by hand afterwards.
     Route::post('businesses/{business}/templates/propose', AdminTemplateProposalController::class)
+        ->middleware('throttle:20,1')
         ->name('businesses.templates.propose');
 
     //Runs the importer over an uploaded sample using the values in the form, and reports every row
     //it would extract and what would become of each. POST because it takes a file; it writes
     //nothing at all - no template, no project, no material row.
     Route::post('businesses/{business}/templates/test', AdminTemplateTestController::class)
+        ->middleware('throttle:30,1')
         ->name('businesses.templates.test');
 
     //scopeBindings(): same reason as scoped() above - without it a mistyped business id
@@ -153,6 +162,15 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
         Route::delete('materials/{product}', AdminMaterialDestroyController::class)->name('materials.destroy');
     });
 
+    /*
+     * Email domains nobody has approved yet. A second person joining an unapproved domain is held
+     * out of that business's data until it is approved here - see EnsureMembershipApproved - so this
+     * is where somebody checks it is a company and not a free mail service the denylist missed.
+     */
+    Route::get('domain-reviews', AdminDomainReviewQueueController::class)->name('domain-reviews.index');
+    Route::post('businesses/{business}/domain/approve', [AdminDomainReviewController::class, 'approve'])->name('domain-reviews.approve');
+    Route::post('businesses/{business}/domain/reject', [AdminDomainReviewController::class, 'reject'])->name('domain-reviews.reject');
+
     //Users
     Route::get('users', AdminUserIndexController::class)->name('users.index');
 
@@ -167,7 +185,15 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
 
     //POST: this swaps which account the session is authenticated as, so it must not be
     //reachable by a link, a prefetch or a cross-site <img> pointed at a logged-in admin
-    Route::post('impersonate/{user}', AdminImpersonationController::class)->name('impersonate');
+    /*
+     * password.confirm: this is the one action that turns a stolen or left-open admin session into
+     * every customer's data, signed in as them. Asking for the admin's password again (good for
+     * three hours) means a hijacked session cookie alone is not enough to use it. Throttled so the
+     * confirm prompt is not the thing that gets brute-forced instead.
+     */
+    Route::post('impersonate/{user}', AdminImpersonationController::class)
+        ->middleware(['password.confirm', 'throttle:30,1'])
+        ->name('impersonate');
 
     //POST: this sends mail, so it must not be reachable by a link, a prefetch or the back
     //button. Per user rather than per business - see the controller
@@ -251,3 +277,26 @@ Route::get('proof', ProofController::class)
 Route::post('admin/stop-impersonating', AdminStopImpersonationController::class)
     ->middleware('auth')
     ->name('admin.stop.impersonating');
+
+/*
+ * Two-factor for the admin.
+ *
+ * The challenge is 'auth' only: it is where an admin who has not yet answered is sent, so it cannot
+ * sit behind the gate that sends them. It turns away anyone who is not an admin with a second factor.
+ * Setup is behind the admin gate in its 'setup' stage, which lets an admin with nothing set up reach
+ * it and nobody else - and makes an admin who has it set up answer the challenge first, so a hijacked
+ * session cannot swap the secret for its own.
+ */
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('two-factor-challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
+    Route::post('two-factor-challenge', [TwoFactorController::class, 'verify'])->name('two-factor.verify');
+});
+
+Route::prefix('admin/two-factor')->name('admin.two-factor.')
+    ->middleware([AdminMiddleware::class.':setup', 'verified'])
+    ->group(function () {
+        Route::get('/', [TwoFactorController::class, 'setup'])->name('setup');
+        Route::post('/', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('confirm');
+        Route::post('recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])
+            ->middleware('password.confirm')->name('recovery-codes');
+    });

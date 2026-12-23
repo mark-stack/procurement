@@ -127,6 +127,9 @@ class Project extends Model
         return $this->hasMany(Quote::class);
     }
 
+    /**
+     * @return HasMany<Piece, $this>
+     */
     public function pieces(): HasMany
     {
         return $this->hasMany(Piece::class);
@@ -372,6 +375,21 @@ class Project extends Model
      */
     public function everyOrderableRowOrdered(): bool
     {
+        /*
+         * Bought off the application. A shop that rings the merchant presses "All ordered" on the
+         * batch card, which writes batches.ordered_at and sends no order - so the sent-order count
+         * below reads zero and the manager was chased daily to order steel they had already bought.
+         * Every piece of the project has to be on a batch carrying the mark; a piece on no batch, or
+         * on one nobody has called bought, still has buying to do.
+         */
+        if ($this->pieces()->exists()
+            && ! $this->pieces()
+                ->where(fn ($piece) => $piece->whereNull('batch_id')
+                    ->orWhereDoesntHave('batch', fn ($batch) => $batch->whereNotNull('ordered_at')))
+                ->exists()) {
+            return true;
+        }
+
         $orderable = 0;
         $ordered = 0;
 

@@ -171,7 +171,7 @@ it('names the last step each batch has passed, down the three columns of live ba
             ->component('NestingIndex')
             ->has('batches', 3)
             //The open batch heads the page with nothing waiting on it - see the test below
-            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
             /*
              * Nothing to order by on either of the live ones: a nested batch has spent the deadline it
              * was waiting on. Nor anything to be required by - neither carries a project, so there is no
@@ -183,8 +183,8 @@ it('names the last step each batch has passed, down the three columns of live ba
              * batch's null above says for the other end of the page. False here because the gate
              * wants one of your own projects on the batch, and this one carries none at all.
              */
-            ->where('batches.1', ['id' => $quoting->id, 'stage' => 'QUOTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
-            ->where('batches.2', ['id' => $delivering->id, 'stage' => 'ORDERED', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.1', ['id' => $quoting->id, 'stage' => 'QUOTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => false, 'prerequisiteMarkQuoted' => false, 'prerequisiteMarkOrdered' => false, 'prerequisiteMarkDelivered' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.2', ['id' => $delivering->id, 'stage' => 'ORDERED', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => true])
         );
 });
 
@@ -369,7 +369,7 @@ it('calls a batch Ordering while there is material on it nobody has bought', fun
         ->assertInertia(fn (Assert $page) => $page
             //The open batch, with nothing waiting on it, and this one
             ->has('batches', 2)
-            ->where('batches.1', ['id' => $batch->id, 'stage' => 'ORDERING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [projectCard($project, $user)], 'cutCount' => cutsOf($project), 'categoryCount' => categoriesOf($project), 'mine' => true, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.1', ['id' => $batch->id, 'stage' => 'ORDERING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [projectCard($project, $user)], 'cutCount' => cutsOf($project), 'categoryCount' => categoriesOf($project), 'mine' => true, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
         );
 });
 
@@ -395,8 +395,8 @@ it('cards the batch that does not exist yet, ahead of the ones that do', functio
         ->assertInertia(fn (Assert $page) => $page
             ->has('batches', 2)
             //No fabrication date on the project, so there is no trigger - nothing will auto-quote it
-            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [projectCard($waiting, $user, true)], 'cutCount' => cutsOf($waiting), 'categoryCount' => categoriesOf($waiting), 'mine' => true, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
-            ->where('batches.1', ['id' => $existing->id, 'stage' => 'QUOTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [projectCard($waiting, $user, true)], 'cutCount' => cutsOf($waiting), 'categoryCount' => categoriesOf($waiting), 'mine' => true, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.1', ['id' => $existing->id, 'stage' => 'QUOTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => false, 'prerequisiteMarkQuoted' => false, 'prerequisiteMarkOrdered' => false, 'prerequisiteMarkDelivered' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
         );
 });
 
@@ -895,7 +895,7 @@ it('cards the open batch with nothing waiting on it, rather than leaving it off 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('batches', 1)
-            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.0', ['id' => null, 'stage' => 'NESTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => null, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
         );
 });
 
@@ -1576,8 +1576,8 @@ it('carries a batch bought over the phone all the way to cut, without a supplier
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('batches.1.stage', 'ORDERED')
-            //Nothing arrived yet, so nowhere for the merchant's paperwork to go either
-            ->where('batches.1.canAttachCertificates', null)
+            //The steel is on order, which is when the paperwork starts arriving
+            ->where('batches.1.canAttachCertificates', true)
         );
 
     $this->post(route('batch.all.delivered', $batch->id))->assertRedirect();
@@ -1649,7 +1649,7 @@ it('cuts a batch delivered the ordinary way, which the other marks never touch',
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('batches.1.canAttachCertificates', null)
+            ->where('batches.1.canAttachCertificates', true)
         );
 
     //Every sent order booked in, which is what the DELIVERED pill is read from
@@ -2019,7 +2019,8 @@ it('does not unpack every nest again for a second look at the same page', functi
 
     $readNests = 0;
     DB::listen(function ($query) use (&$readNests) {
-        if (str_contains($query->sql, 'nested_state')) {
+        //The fingerprint asks for the nest's length, which decodes nothing - it is the blob itself that costs
+        if (str_contains(str_replace('length(nested_state)', '', $query->sql), 'nested_state')) {
             $readNests++;
         }
     });
@@ -2599,4 +2600,90 @@ it('refuses a user with no business rather than failing with a server error', fu
     $user = User::factory()->create(['business_id' => null]);
 
     $this->actingAs($user)->get('/dashboard')->assertForbidden();
+});
+
+it('lists the jobs left at a clarification, and only the ones you can answer for', function () {
+    $business = createBusiness('biz1');
+    $me = createUser(1, $business, false, true);
+    $colleague = createUser(2, $business, false, true);
+
+    $candidates = fn () => serialize([
+        'supplierGroup' => 'STEEL_MERCHANT',
+        'results' => [
+            ['product_category' => 'PFC', 'nominal_height' => 200, 'grade' => 'GR300', 'surface' => 'NONE'],
+            ['product_category' => 'PFC', 'nominal_height' => 250, 'grade' => 'GR300', 'surface' => 'NONE'],
+        ],
+    ]);
+
+    $held = [];
+    foreach ([$me, $colleague] as $owner) {
+        $project = createProject($owner);
+        \App\Models\RawMaterialQuote::create([
+            'csv_index' => 1, 'description' => 'ambiguous', 'product_category' => 'PFC',
+            'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR300', 'surface' => 'NONE',
+            'nominal_units' => 'MILLIMETERS', 'length_required' => 6000, 'sub_qty' => 1,
+            'project_id' => $project->id, 'general_product_matches' => $candidates(), 'assembly_mark' => '',
+        ]);
+        $held[$owner->id] = $project;
+    }
+
+    $this->actingAs($me)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('awaitingClarification')
+            ->loadDeferredProps(fn (Assert $loaded) => $loaded
+                ->has('awaitingClarification', 1)
+                ->where('awaitingClarification.0.id', $held[$me->id]->id)
+            )
+        );
+});
+
+it('takes back a hand-made ordered mark, and only that', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+
+    $this->actingAs($user);
+
+    $this->post(route('batch.group.ordered', $batch), ['supplier_group' => 'STEEL_MERCHANT'])->assertRedirect();
+
+    $steel = fn () => collect($this->getJson(route('batch.order.list', $batch))->json('orderList.groups'))
+        ->firstWhere('supplierGroup', 'STEEL_MERCHANT');
+
+    //Ordered with the price never marked in: bought groups count as priced, so Ordered needs nothing first
+    expect($steel()['ordered'])->toBeTrue()
+        ->and($steel()['quoted'])->toBeTrue()
+        ->and($steel()['canUndoOrdered'])->toBeTrue();
+
+    $this->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'ordered'])
+        ->assertRedirect();
+
+    expect($steel()['ordered'])->toBeFalse()
+        ->and($steel()['canUndoOrdered'])->toBeFalse()
+        ->and($batch->fresh()->ordered_supplier_groups)->toBe([]);
+
+    //Nothing left to take back
+    $this->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'ordered'])
+        ->assertStatus(422);
+});
+
+it('will not take back an ordered mark once the merchant is marked delivered', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+
+    $this->actingAs($user);
+
+    $this->post(route('batch.group.ordered', $batch), ['supplier_group' => 'STEEL_MERCHANT']);
+    $this->post(route('batch.group.delivered', $batch), ['supplier_group' => 'STEEL_MERCHANT']);
+
+    $this->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'ordered'])
+        ->assertForbidden();
+
+    expect($batch->fresh()->ordered_supplier_groups)->toBe(['STEEL_MERCHANT']);
+});
+
+it('refuses to unmark a step that has no undo', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5]]);
+
+    $this->actingAs($user)
+        ->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'delivered'])
+        ->assertInvalid('step');
 });

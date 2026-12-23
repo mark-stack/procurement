@@ -337,7 +337,11 @@ it('explains why the rack is cleared on a calendar rather than by the nest', fun
  */
 function nestingSettingsPayload(Business $business, array $changes = []): array
 {
-    return [...NestingSettings::inForce($business), ...$changes];
+    return [
+        ...NestingSettings::inForce($business),
+        'settings_version' => App\Http\Requests\UpdateNestingSettingsRequest::versionOf($business),
+        ...$changes,
+    ];
 }
 
 it('saves a yard its own freight, which nothing could set before', function () {
@@ -468,4 +472,46 @@ it('leaves a batch already nested on the figures it was nested on', function () 
     //The snapshot is untouched, and so is what anything costing this batch again will read
     expect((float) $batch->nesting_settings['material_cost_per_tonne'])->toBe(2000.0)
         ->and((float) NestingSettings::asOf($batch, $business->fresh())->material_cost_per_tonne)->toBe(2000.0);
+});
+
+it('refuses a save made against figures somebody else has since changed', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $stale = nestingSettingsPayload($business);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['kerf_mm' => 3]))
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($admin)
+        ->patch(route('admin.nesting.settings.update', $business->id), [...$stale, 'labour_rate_per_hour' => 75])
+        ->assertSessionHasErrors('settings_version');
+
+    expect((int) $business->fresh()->kerf_mm)->toBe(3)
+        ->and((float) $business->fresh()->labour_rate_per_hour)->not->toBe(75.0);
+});
+
+it('records who changed which nesting figure', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['kerf_mm' => 3]));
+
+    $row = App\Models\RecordChange::query()->where('record_id', $business->id)->where('record_type', 'business')->latest('id')->first();
+
+    expect($row)->not->toBeNull()
+        ->and($row->user_id)->toBe($admin->id)
+        ->and($row->changes)->toHaveKey('kerf_mm')
+        ->and($row->changes)->not->toHaveKey('labour_rate_per_hour');
+});
+
+it('refuses a scrap threshold as long as the reference stock length', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['scrap_threshold_mm' => 12000]))
+        ->assertSessionHasErrors('scrap_threshold_mm');
 });

@@ -291,3 +291,50 @@ it('would be a disaster if a project with no date at all silenced every reminder
 
     Notification::assertSentTo($user, QuoteDueEmail::class);
 });
+
+it('would be a disaster if a queue that has not caught up let every hourly run queue another copy', function () {
+    /*
+     * hasBeenNotified() reads the notifications table, and a queued notification writes its row from
+     * the worker - so with the worker down, or busy behind a long import, the answer stays "no" and
+     * each hourly run queued another copy, all of which went out (email and bell row) the moment the
+     * worker caught up. The suite runs the queue synchronously and could not see it; Queue::fake()
+     * holds the jobs the way a stalled worker does.
+     */
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, false, true);
+    projectDueForQuoting($user);
+
+    Illuminate\Support\Facades\Queue::fake();
+
+    foreach (range(1, 3) as $_) {
+        (new NotificationQuotingOrderingDueImplementation)->hourlyCheck();
+    }
+
+    Illuminate\Support\Facades\Queue::assertPushed(Illuminate\Notifications\SendQueuedNotifications::class, 1);
+});
+
+it('retries a reminder next run when sending it threw, rather than silencing it for the day', function () {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, false, true);
+    $project = projectDueForQuoting($user);
+
+    $notification = new QuoteDueEmail($project, $user, 'Quote this');
+    $service = new App\Services\NotificationService;
+    $until = now()->addDay();
+
+    $broken = new class extends App\Models\User
+    {
+        public function notify($instance): void
+        {
+            throw new RuntimeException('smtp down');
+        }
+    };
+    $broken->id = $user->id;
+
+    expect(fn () => $service->notifyOnce($broken, $notification, $project->id, $until))->toThrow(RuntimeException::class);
+
+    //The claim was released, so the next run is allowed through
+    Notification::fake();
+    expect($service->notifyOnce($user, $notification, $project->id, $until))->toBeTrue()
+        ->and($service->notifyOnce($user, $notification, $project->id, $until))->toBeFalse();
+});

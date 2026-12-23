@@ -13,6 +13,7 @@ use App\Models\RawMaterialQuote;
 use App\Models\Template;
 use App\Models\User;
 use App\Notifications\AdminUnfoundItems;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -965,6 +966,11 @@ class CsvService
                 $maxQuantity = (int) config('templates.import.max_plausible_quantity');
                 $maxLength = (int) config('templates.import.max_plausible_length_mm');
 
+                //A part is cut whole: the nest rounds this up, so say it rather than let 2.5 become 3 unseen
+                if (floor((float) $subQty) !== (float) $subQty) {
+                    $implausible[] = $row['description'].' (quantity '.$subQty.' is not a whole number, ordered as '.(int) ceil((float) $subQty).')';
+                }
+
                 if ($maxQuantity > 0 && $subQty > $maxQuantity) {
                     $implausible[] = $row['description'].' (quantity '.$subQty.')';
                 }
@@ -1099,10 +1105,18 @@ class CsvService
             //Notify admin
             //Admin is a column, not an address: see User::isAdmin()
             $adminUser = User::query()->where('is_admin', true)->orderBy('id')->first();
-            if ($adminUser && count($itemsNotFound) > 0) {
+            //Not for a test project: nobody should be mailed about a list somebody uploaded to see what the button did
+            if ($adminUser && count($itemsNotFound) > 0 && ! $project->isSandbox()) {
                 $message = "The following items were not found: ".implode(", ",$itemsNotFound);
                 //After the import commits: a file that rolls back should not have told anybody about its rows
-                DB::afterCommit(fn () => Notification::send($adminUser, new AdminUnfoundItems($message)));
+                /*
+                 * The same list for the same project is said once a day. Fixing a BOM and uploading it
+                 * again, or a re-upload of the same file, finds the same unmatched sizes and used to
+                 * email the admin the same sentence each time. A different list - something new not
+                 * found - is a different key, and still goes.
+                 */
+                $once = fn () => Cache::add('admin-unfound-items:'.$project->id.':'.sha1($message), true, now()->addDay());
+                DB::afterCommit(fn () => $once() && Notification::send($adminUser, new AdminUnfoundItems($message)));
             }
 
             //Notify user

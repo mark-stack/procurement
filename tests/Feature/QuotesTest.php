@@ -148,7 +148,10 @@ it('still starts quoting when nothing is racing it', function () {
     $project = createProject($user);
     $piece = pieceReadyForBatching($project);
 
-    $this->actingAs($user)->post(route('quotes.store'))->assertValid();
+    $this->actingAs($user)->post(route('quotes.store'))
+        ->assertValid()
+        //The order list is the next thing anybody does with a batch they have just locked
+        ->assertSessionHas('openOrderList', Batch::firstOrFail()->id);
 
     $batch = Batch::firstOrFail();
 
@@ -208,14 +211,74 @@ it('would be a disaster if a project awaiting clarification were nested with no 
     $piecesReady = (new NestingFormatter)->piecesReadyForBatching($business);
     expect($business->projectsReadyForBatching($piecesReady)->pluck('id')->all())->not->toContain($theirs->id);
 
-    $this->actingAs($me)->post(route('quotes.store'))->assertRedirect();
+    /*
+     * Since the order-error audit the press is refused instead of sweeping their matched pieces in:
+     * locking would have ordered part of their project and left the rest for a second order.
+     */
+    $this->actingAs($me)->post(route('quotes.store'))->assertInvalid('batch');
 
-    $batch = Batch::firstOrFail();
+    expect(Batch::count())->toBe(0)
+        ->and(OrderApproval::count())->toBe(0)
+        ->and(Piece::whereNotNull('batch_id')->count())->toBe(0);
+});
 
-    //Their pieces were nested, so their project is owed an approval row
-    expect($batch->pieces()->where('project_id', $theirs->id)->exists())->toBeTrue()
-        ->and(OrderApproval::pluck('project_id')->sort()->values()->all())
-        ->toBe([$mine->id, $theirs->id]);
+/*
+ * What pieceReadyForBatching leaves out and a real nest needs: the algorithm, and the size that picks
+ * 200PFC out of the catalogue's stock lengths.
+ */
+function nestableSpec(): array
+{
+    return [
+        'nesting_algo' => 'METERAGE',
+        'nominal_height' => 200,
+        'nominal_units' => MeasurementUnitEnums::MILLIMETERS->value,
+    ];
+}
+
+it('would be a disaster if a cut no bar can hold were locked into an order', function () {
+    //PFC stock tops out at 12m in the catalogue; a 30m cut is in no bar, so in no order line
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+
+    $project = createProject($user);
+    seedMasterMaterials();
+    $piece = pieceReadyForBatching($project);
+    $piece->update(['actual_length' => 30000] + nestableSpec());
+
+    $this->actingAs($user)->post(route('quotes.store'))
+        ->assertInvalid(['batch' => 'longer than the longest stock length']);
+
+    expect(Batch::count())->toBe(0)
+        ->and(Offcut::count())->toBe(0)
+        ->and($piece->fresh()->batch_id)->toBeNull();
+});
+
+it('would be a disaster if a fractional or missing quantity ordered fewer parts than asked', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+
+    $project = createProject($user);
+    seedMasterMaterials();
+    $fraction = pieceReadyForBatching($project);
+    $fraction->update(['actual_length' => 1000, 'actual_qty' => '2.5'] + nestableSpec());
+    $missing = pieceReadyForBatching($project);
+    $missing->update(['actual_length' => 2000, 'actual_qty' => null] + nestableSpec());
+
+    $business = $business->fresh();
+    $pieces = (new NestingFormatter)->piecesReadyForBatching($business);
+    $nested = (new NestingFormatter)->piecesNested($pieces, (new NestingFormatter)->getLetterProjectArray($pieces), $business);
+
+    $cuts = collect($nested['METERAGE'])
+        ->flatMap(fn ($product) => collect($product->nested['utilisedBars'])
+            ->flatMap(fn ($group) => array_merge(...array_fill(
+                0,
+                $group['count'],
+                array_column($group['result']['pieces'], 'cutLength'),
+            ))))
+        ->all();
+
+    //2.5 rounds up to three 1000s; the missing quantity is one 2000
+    expect(array_count_values(array_map('intval', $cuts)))->toEqual([1000 => 3, 2000 => 1]);
 });
 
 //todo more

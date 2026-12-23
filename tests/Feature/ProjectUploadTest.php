@@ -96,11 +96,11 @@ it('would be a disaster if an oversized upload reached the extractor', function 
     expect(Project::count())->toBe(0);
 });
 
-it('would be a disaster if the five file limit was only enforced in the browser', function () {
+it('would be a disaster if the file limit was only enforced in the browser', function () {
     $business = createBusiness('gmail');
     $user = createUser(1, $business, false, true);
 
-    $files = collect(range(1, 6))
+    $files = collect(range(1, StoreProjectRequest::MAX_FILES + 1))
         ->map(fn ($i) => UploadedFile::fake()->create(
             "list{$i}.xlsx",
             10,

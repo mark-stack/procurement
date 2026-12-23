@@ -2,30 +2,64 @@ import moment from "moment";
 
 export default {
     /**
-     * What to buy from one supplier group, a line per stock length.
+     * What to buy from one supplier group: a line per stock length, and a line per pack for bundled
+     * material such as fasteners.
      *
      * Read by the Nesting page's Order list modal, whose Copy button is how the list leaves the
-     * screen and reaches a merchant.
-     *
-     * AREA and BUNDLE produce nothing yet - the nest has no order list for them - so they are left
-     * out rather than printed as empty lines.
+     * screen and reaches a merchant. Only things to buy go in here - what could not be put on the
+     * list is orderListWarnings(), which is shown beside it and never copied into a mail.
      */
     orderListLines(batchGroup) {
         const lines = [];
 
         Object.values(batchGroup ?? {}).forEach(item => {
-            if(item.algo !== 'METERAGE'){
-                return;
-            }
-
             const description = item.product_derived_label;
 
-            (item.nested?.orderList ?? []).forEach(bar => {
-                lines.push(" - " + description + ": " + bar.count + "x " + parseFloat(bar.result).toLocaleString() + "mm");
-            });
+            if(item.algo === 'METERAGE'){
+                (item.nested?.orderList ?? []).forEach(bar => {
+                    lines.push(" - " + description + ": " + bar.count + "x " + parseFloat(bar.result).toLocaleString() + "mm");
+                });
+            }
+
+            if(item.algo === 'BUNDLE'){
+                Object.entries(item.nested?.boxes ?? {}).forEach(([size, count]) => {
+                    if(count > 0){
+                        lines.push(" - " + description + ": " + count + "x pack of " + parseInt(size).toLocaleString());
+                    }
+                });
+            }
         });
 
         return lines;
+    },
+    /**
+     * What this group's list is missing, so a list that reads complete is not mistaken for one.
+     *
+     * A cut longer than any stock length is in no bar; sheet material has no nest yet; and a bundle
+     * with no pack size on sale buys nothing. Each is a part somebody has to order another way.
+     */
+    orderListWarnings(batchGroup) {
+        const warnings = [];
+
+        Object.values(batchGroup ?? {}).forEach(item => {
+            const description = item.product_derived_label;
+
+            if(item.algo === 'METERAGE'){
+                (item.nested?.tooLong ?? []).forEach(unfit => {
+                    warnings.push(description + ": a " + parseFloat(unfit.length).toLocaleString() + "mm cut is longer than any stock length, so it is NOT on this list");
+                });
+            }
+
+            if(item.algo === 'AREA'){
+                warnings.push(description + ": sheet material is not nested yet, so it is NOT on this list");
+            }
+
+            if(item.algo === 'BUNDLE' && Object.values(item.nested?.boxes ?? {}).every(count => !count)){
+                warnings.push(description + ": no pack size is on sale, so nothing is on this list for it");
+            }
+        });
+
+        return warnings;
     },
     capitalizeWords(input) {
         return input.replace(/\b\w/g, char => char.toUpperCase());

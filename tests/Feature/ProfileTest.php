@@ -159,6 +159,25 @@ it('names what is in the way when an account cannot be deleted', function () {
         ->toContain('1 batch');
 });
 
+it('refuses to delete a draftsman who has uploaded projects for a project manager', function () {
+    //They own none of them (user_id is the manager), but created_by_user_id restricts the delete too
+    $business = createBusiness('admin');
+    $draftsman = createUser(1, $business, false, true);
+    $manager = createUser(2, $business, false, true);
+    $project = createProject($manager);
+    $project->update(['created_by_user_id' => $draftsman->id]);
+
+    $this->actingAs($draftsman)
+        ->from('/profile')
+        ->delete('/profile', ['password' => UserFactory::PASSWORD])
+        ->assertInvalid('account')
+        ->assertRedirect('/profile');
+
+    expect($draftsman->fresh())->not->toBeNull()
+        ->and(session('errors')->get('account')[0])->toContain('1 project uploaded for a colleague');
+    $this->assertAuthenticatedAs($draftsman);
+});
+
 it('would be a disaster if a colleague’s board could be deleted with an account', function () {
     /**
      * The other reason this is refused rather than cascaded. A user's projects sit in their

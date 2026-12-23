@@ -41,6 +41,39 @@ class StandardSectionCheck
         'ALUMINIUM' => 2700.0,
     ];
 
+    /**
+     * How far a mass may sit from referenceMass() before the review queue calls it out. An angle's
+     * is wide because the reference leaves the root and toe radii out.
+     */
+    public const REVIEW_TOLERANCE = ['CHS' => 0.02, 'ROUND' => 0.05, 'EA' => 0.2];
+
+    /**
+     * What the section's own cross-section says it should weigh, for the reviewer to hold the stored
+     * mass against. Approximate for an angle (no radii). Null when the row lacks the dimensions.
+     */
+    public function referenceMass(Product $product): ?float
+    {
+        $density = self::DENSITY[$product->material] ?? null;
+        $wall = (float) $product->wall;
+
+        if ($density === null || ($product->product_category !== 'ROUND' && $wall <= 0)) {
+            return null;
+        }
+
+        return match ($product->product_category) {
+            'CHS' => (float) $product->precise_width > $wall
+                ? round($this->geometry('CHS', $product->getAttributes(), $density), 3)
+                : null,
+            'ROUND' => (float) $product->nominal_width > 0
+                ? round($this->geometry('ROUND', $product->getAttributes(), $density), 3)
+                : null,
+            'EA' => (float) $product->nominal_width > 0 && (float) $product->nominal_height > 0
+                ? round(((float) $product->nominal_width + (float) $product->nominal_height - $wall) * $wall * $density / 1e6, 3)
+                : null,
+            default => null,
+        };
+    }
+
     /** Categories with a rule. */
     private const CATEGORIES = ['CHS', 'ROUND', 'EA'];
 
@@ -281,6 +314,22 @@ class StandardSectionCheck
         });
 
         if ($sibling) {
+            $derived = round((float) $sibling->kg_per_m * $density / self::DENSITY[$sibling->material], 3);
+
+            /*
+             * A sibling is only as good as the row it was copied from. Where geometry can check it
+             * and the two disagree by more than the catalogue's own rows do, the sibling is the
+             * suspect, so the size is left for a person rather than stocked at a mass that is
+             * already known to be off.
+             */
+            if (isset(self::GEOMETRY_TOLERANCE[$category])) {
+                $geometry = $this->geometry($category, $attributes, $density);
+
+                if ($geometry > 0 && abs($derived - $geometry) / $geometry > self::GEOMETRY_TOLERANCE[$category]) {
+                    return null;
+                }
+            }
+
             return [
                 'kg_per_m' => round((float) $sibling->kg_per_m * $density / self::DENSITY[$sibling->material], 3),
                 'source' => 'sibling',
@@ -350,7 +399,8 @@ class StandardSectionCheck
     /** @param  array<string, mixed>  $row */
     private function alreadyStocked(array $row): bool
     {
-        return $this->family($row['product_category'])->contains(fn (Product $p) => $p->material === $row['material']
+        //Retired rows count: a size an admin retired must not be proposed again by the next upload that asks for it
+        return $this->family($row['product_category'], includeRetired: true)->contains(fn (Product $p) => $p->material === $row['material']
             && $p->grade === $row['grade']
             && $p->surface === $row['surface']
             && $this->same($p->nominal_length, $row['nominal_length'])
@@ -379,11 +429,11 @@ class StandardSectionCheck
      *
      * @return \Illuminate\Support\Collection<int, Product>
      */
-    private function family(string $category)
+    private function family(string $category, bool $includeRetired = false)
     {
-        return $this->family[$category] ??= Product::query()
+        return $this->family[$category.($includeRetired ? '+retired' : '')] ??= Product::query()
             ->platformCreated()
-            ->active()
+            ->when(! $includeRetired, fn ($query) => $query->active())
             ->where('product_category', $category)
             ->get();
     }

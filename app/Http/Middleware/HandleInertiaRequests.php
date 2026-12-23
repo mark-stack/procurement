@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Models\Batch;
 use App\Models\Product;
 use App\Models\Project;
+use App\Models\Template;
+use App\Http\Controllers\AdminTemplateReviewQueueController;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -43,7 +45,7 @@ class HandleInertiaRequests extends Middleware
                 //on the page can tell that the session is not really theirs
                 'impersonating' => (bool) $request->session()->get('impersonator_id'),
                 'notifications' => (new NotificationService)->getUnreadNotifications($request->user()),
-                "hasPastBatches" => (bool) $request->user()?->business?->batches()->inactive()->exists(),
+                "hasPastBatches" => fn () => (bool) $request->user()?->business?->batches()->inactive()->exists(),
             ],
             /*
              * Trial countdown and read-only state, for the banner that every authenticated page
@@ -72,6 +74,23 @@ class HandleInertiaRequests extends Middleware
              * asked for at all while it is off.
              */
             'sandbox' => fn () => $this->sandboxState($request),
+            /*
+             * What is waiting in the template review queue, for the nav badge. Admins only, and lazy:
+             * nobody else pays for the query, and an admin's page that never draws the nav does not
+             * either. The queue was the only place that said a template was overdue.
+             */
+            'templateReviews' => fn () => $request->user()?->isAdmin()
+                ? [
+                    'waiting' => Template::query()->awaitingReview()->where('active', true)->count(),
+                    'overdue' => Template::query()->awaitingReview()->where('active', true)
+                        ->where('created_at', '<=', now()->subHours(AdminTemplateReviewQueueController::OVERDUE_AFTER_HOURS))
+                        ->count(),
+                ]
+                : null,
+            //Businesses with somebody held on an unapproved domain - what the admin nav counts
+            'domainReviews' => fn () => $request->user()?->isAdmin()
+                ? \App\Models\User::query()->whereNotNull('membership_pending_since')->distinct()->count('business_id')
+                : 0,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'warning' => fn () => $request->session()->get('warning'),
@@ -139,7 +158,8 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
 
-        if ($user === null || ! $user->hasVerifiedEmail()) {
+        //Nothing about the business to someone still waiting to be let into it
+        if ($user === null || ! $user->hasVerifiedEmail() || $user->isMembershipPending()) {
             return null;
         }
 

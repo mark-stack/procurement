@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Notifications\BatchReadyToQuoteEmail;
 use App\Services\Interfaces\NotificationInterface;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Notifications\DatabaseNotification;
@@ -61,11 +62,16 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
          */
         $this->markPreviousAsRead($recipient, $project);
 
-        $recipient->notify(new BatchReadyToQuoteEmail(
-            $project,
+        (new NotificationService)->notifyOnce(
             $recipient,
-            $this->message($this->materialsRequiredDate($project), $project->name),
-        ));
+            new BatchReadyToQuoteEmail(
+                $project,
+                $recipient,
+                $this->message($this->materialsRequiredDate($project), $project->name),
+            ),
+            $project->id,
+            Carbon::now()->{config('env.test_mode') ? 'addMinutes' : 'addDays'}(1),
+        );
     }
 
     /**
@@ -141,7 +147,7 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
      * It used to send the reader to the page the button is on and leave them to find it. That is the
      * one screen in the application they were already being told about, and the press is the whole
      * point of the warning - so the green action is now the press itself, run through the same
-     * PressStartQuoting the card's own "Lock batch for quoting" runs: the same gate, the same nesting,
+     * PressStartQuoting the card's own "Close batch & start quoting" runs: the same gate, the same nesting,
      * the same notifications to the colleagues whose work goes into the batch.
      *
      * And then the order list of the batch it just made, which is what somebody warned that their

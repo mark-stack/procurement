@@ -682,7 +682,8 @@
          * token it handed back goes with the values being saved. The request only asks for one when
          * the edit changes what gets read, and sending it either way costs nothing.
          */
-        formTemplate.transform((data) => ({ ...data, template_test_token: lastTest.value?.token ?? null })).put(url, {
+        //version: the row as it was loaded, so the server can refuse a save over somebody else's
+        formTemplate.transform((data) => ({ ...data, template_test_token: lastTest.value?.token ?? null, version: editVersion.value })).put(url, {
             preserveScroll: true,
             onSuccess: () => {
                 resetForm();
@@ -691,6 +692,7 @@
     }
     function initiateUpdate(template){
         editId.value = template.id;
+        editVersion.value = template.version ?? null;
         editName.value = template.name;
 
         /*
@@ -1656,6 +1658,7 @@
                                 </p>
                                 <InputError :message="formTemplate.errors.sample"/>
                                 <InputError :message="formTemplate.errors.template_test_token"/>
+                                <InputError :message="formTemplate.errors.version"/>
                             </form>
 
                             <!--
@@ -1916,7 +1919,7 @@
                                             </tr>
                                         </thead>
                                         <tbody class="bg-white divide-y divide-gray-200 dark:divide-gray-700 dark:bg-gray-900">
-                                            <tr v-for="template in templates" :key="template.id">
+                                            <tr v-for="template in templates" :key="template.id" :id="`template-${template.id}`" class="target:bg-amber-50">
                                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                                         <div class="flex items-center gap-x-3">
                                                             <!--

@@ -607,7 +607,7 @@ it('would be a disaster if an edit could move the columns of a live template wit
     //The same edit, with proof that it was run over a sample
     $this->actingAs($admin)->put(
         route('admin.businesses.templates.update', [$business->id, $template->id]),
-        [...$moved, 'template_test_token' => (new TemplateTestCertificate)->issue($business, $moved)],
+        [...$moved, 'template_test_token' => (new TemplateTestCertificate)->issue($business, $moved, $admin->id)],
     )->assertSessionHasNoErrors();
 
     expect($template->fresh()->heading_cell)->toBe('B1');
@@ -641,4 +641,96 @@ it('refuses proof that was not signed by this application', function () {
             $business,
             gateCreatePayload(),
         ))->toBeTrue();
+});
+
+it('refuses a token that was issued to a different admin or has expired', function () {
+    [$business, $admin] = gateAdmin();
+    $other = User::factory()->create(['is_admin' => true]);
+    $payload = gateCreatePayload();
+    $certificate = new TemplateTestCertificate;
+
+    expect($certificate->matches($certificate->issue($business, $payload, $admin->id), $business, $payload, $admin->id))->toBeTrue()
+        ->and($certificate->matches($certificate->issue($business, $payload, $admin->id), $business, $payload, $other->id))->toBeFalse()
+        ->and($certificate->matches($certificate->issue($business, $payload, $admin->id, time() - 1), $business, $payload, $admin->id))->toBeFalse();
+});
+
+it('refuses to switch a template on beside a live one with identical heading labels', function () {
+    [$business, $admin] = gateAdmin();
+
+    $live = $business->templates()->create(collect(gateCreatePayload())->except('template_test_token')->all());
+    $off = $business->templates()->create([
+        ...collect(gateCreatePayload(['name' => 'Twin', 'active' => false]))->except('template_test_token')->all(),
+    ]);
+
+    $this->actingAs($admin)->put(
+        route('admin.businesses.templates.update', [$business->id, $off->id]),
+        gateCreatePayload(['name' => 'Twin', 'active' => true]),
+    )->assertSessionHasErrors('active');
+
+    expect($off->fresh()->active)->toBeFalse();
+
+    //Switching the first off first is the way through
+    $live->update(['active' => false]);
+
+    $this->actingAs($admin)->put(
+        route('admin.businesses.templates.update', [$business->id, $off->id]),
+        gateCreatePayload(['name' => 'Twin', 'active' => true]),
+    )->assertSessionHasNoErrors();
+
+    expect($off->fresh()->active)->toBeTrue();
+});
+
+it('refuses an edit made from a stale copy of the template', function () {
+    [$business, $admin] = gateAdmin();
+    $template = $business->templates()->create(collect(gateCreatePayload())->except('template_test_token')->all());
+
+    $this->actingAs($admin)->put(
+        route('admin.businesses.templates.update', [$business->id, $template->id]),
+        [...gateCreatePayload(['name' => 'Mine']), 'version' => $template->updated_at->getTimestamp() - 60],
+    )->assertSessionHasErrors('version');
+
+    $this->actingAs($admin)->put(
+        route('admin.businesses.templates.update', [$business->id, $template->id]),
+        [...gateCreatePayload(['name' => 'Mine']), 'version' => $template->updated_at->getTimestamp()],
+    )->assertSessionHasNoErrors();
+
+    expect($template->fresh()->name)->toBe('Mine');
+});
+
+it('refuses to delete a live template that has read an upload this month, and allows it once switched off', function () {
+    [$business, $admin] = gateAdmin();
+    $template = $business->templates()->create(collect(gateCreatePayload())->except('template_test_token')->all());
+
+    $project = \App\Models\Project::factory()->create();
+    \App\Models\ImportRun::unguard();
+    \App\Models\ImportRun::create(['project_id' => $project->id, 'template_id' => $template->id]);
+
+    $this->actingAs($admin)->delete(route('admin.businesses.templates.destroy', [$business->id, $template->id]))
+        ->assertSessionHas('warning');
+    expect(Template::find($template->id))->not->toBeNull();
+
+    $template->update(['active' => false]);
+
+    $this->actingAs($admin)->delete(route('admin.businesses.templates.destroy', [$business->id, $template->id]));
+    expect(Template::find($template->id))->toBeNull();
+});
+
+it('stamps a machine-written template as read when a person changes what it reads', function () {
+    [$business, $admin] = gateAdmin();
+    $template = $business->templates()->create([
+        ...collect(gateCreatePayload())->except('template_test_token')->all(),
+        'generated_by_ai' => true,
+    ]);
+
+    $moved = gateCreatePayload([
+        'heading_cell' => 'B1', 'first_description_cell' => 'B2',
+        'first_sub_qty_cell' => 'C2', 'first_length_required_cell' => 'D2',
+    ]);
+    $moved['template_test_token'] = (new TemplateTestCertificate)->issue($business, $moved, $admin->id);
+
+    $this->actingAs($admin)->put(route('admin.businesses.templates.update', [$business->id, $template->id]), $moved)
+        ->assertSessionHasNoErrors();
+
+    expect($template->fresh()->reviewed_at)->not->toBeNull()
+        ->and($template->fresh()->reviewed_by_user_id)->toBe($admin->id);
 });

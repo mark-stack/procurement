@@ -62,8 +62,14 @@ class NewPasswordController extends Controller
             return redirect()->route('login')->with('status', __($status));
         }
 
+        /*
+         * One message for every refusal. The broker says "We can't find a user" for an unknown
+         * address and "invalid token" for a known one with a bad token, which let anyone holding a
+         * token-shaped string probe which addresses have accounts. A dead link and a wrong address
+         * are the same thing to the person holding them.
+         */
         throw ValidationException::withMessages([
-            'email' => [trans($status)],
+            'email' => ['This password reset link is invalid or has expired. Please request a new one.'],
         ]);
     }
 }

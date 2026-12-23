@@ -168,7 +168,12 @@ class TemplateLearningService
                 Storage::disk(TemplateLearningAttempt::DISK)->path((string) $attempt->sample_path),
             );
 
-            if ($grid === null || ! $this->finds($grid, $spec)) {
+            /*
+             * Rows, not just a heading. A template that finds the table and reads nothing from under
+             * it has not answered this upload, and closing the attempt deletes the only copy of the
+             * customer's file - the one thing that would show why the template is wrong for it.
+             */
+            if ($grid === null || ! $this->reads($grid, $spec)) {
                 continue;
             }
 
@@ -403,6 +408,11 @@ class TemplateLearningService
      */
     private function tellTheAdmins(TemplateLearningAttempt $attempt): void
     {
+        //A failed test upload is not an admin's to chase. The template, where one is learned, is live and still announced
+        if ($attempt->sandbox_user_id !== null) {
+            return;
+        }
+
         try {
             $admins = User::query()->where('is_admin', true)->get();
 
@@ -504,15 +514,25 @@ class TemplateLearningService
     }
 
     /**
-     * Whether this spec finds a table anywhere in this sheet. CsvService's own matching, asked one
-     * row at a time, which is how TemplateProposalService and TemplateTestService both ask it.
+     * Whether this spec finds a table in this sheet AND reads at least one row from under it.
+     * CsvService's own matching, asked one row at a time, which is how TemplateProposalService and
+     * TemplateTestService both ask it.
      *
      * @param  array<string, mixed>  $spec
      */
-    private function finds(SpreadsheetGrid $grid, array $spec): bool
+    private function reads(SpreadsheetGrid $grid, array $spec): bool
     {
         for ($rowNumber = 1; $rowNumber <= $grid->rowCount(); $rowNumber++) {
-            if ($this->csv->headerStartIndex($grid->row($rowNumber), $spec) !== null) {
+            $headingColumn = $this->csv->headerStartIndex($grid->row($rowNumber), $spec);
+
+            if ($headingColumn === null) {
+                continue;
+            }
+
+            //getTableData() counts rows from zero, the way Excel::toArray() hands them back
+            $firstDataRowIndex = ($rowNumber - 1) + (int) $spec['OffsetFromHeaderToFirstDataRow'];
+
+            if ($this->csv->getTableData($grid->rows(), $firstDataRowIndex, $headingColumn, $spec) !== []) {
                 return true;
             }
         }

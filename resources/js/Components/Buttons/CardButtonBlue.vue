@@ -32,14 +32,14 @@
         :title="title"
         :class="[
             disabled
-                ? 'cursor-not-allowed border-gray-200 bg-gray-50 text-gray-400'
+                ? 'cursor-not-allowed border-gray-300 bg-gray-50 text-gray-400'
                 : (highlight
-                    ? 'bg-blue-700 border-blue-700 text-white hover:bg-blue-800 hover:border-blue-800 cursor-pointer shadow-sm'
-                    : 'bg-white border-gray-300 text-gray-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-800 cursor-pointer shadow-sm'),
+                    ? 'bg-[#0e3b4a] border-[#0e3b4a] text-white hover:shadow-[2px_2px_0_#e8541e] cursor-pointer shadow-[3px_3px_0_#e8541e]'
+                    : 'bg-white border-[#0e3b4a] text-[#0e3b4a] hover:bg-[#e4efec] cursor-pointer shadow-[3px_3px_0_#5aa6b8] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]'),
             //A second line needs the room; a single one keeps the row height the board sets
             sublabel ? 'py-1' : 'h-8',
         ]"
-        class="inline-flex w-full select-none items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors duration-150"
+        class="inline-flex w-full select-none items-center justify-center gap-1.5 border-2 px-2.5 text-xs font-semibold transition-colors duration-150"
     >
         <!-- Not fa-layer-group: that is already the batch chip's icon at the top of the card -->
         <i v-if="icon" class="fa-solid fa-bars-staggered text-[11px] opacity-70"></i>

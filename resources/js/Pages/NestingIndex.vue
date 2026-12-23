@@ -13,6 +13,7 @@
     import RequiredByPill from "@/Components/RequiredByPill.vue";
     import ActionRequiredFooter from "@/Components/ActionRequiredFooter.vue";
     import WaitingToQuoteFooter from "@/Components/WaitingToQuoteFooter.vue";
+    import NextStepFooter from "@/Components/NextStepFooter.vue";
     import moment from "moment";
     import PageLoadingOverlay from "@/Components/PageLoadingOverlay.vue";
     import BatchBomModal from "@/Components/Modals/BatchBomModal.vue";
@@ -41,6 +42,14 @@
          * NestingIndexController.
          */
         prerequisiteStartQuoting: Boolean,
+        /*
+         * Jobs left half imported, awaiting the user's answer at a price book clarification. Deferred
+         * by the server, so it is undefined until a moment after the page draws.
+         */
+        awaitingClarification: {
+            type: Array,
+            default: () => [],
+        },
     });
 
     //Forms
@@ -48,6 +57,9 @@
     const formBreakBatch = useForm({});
     //The press that takes the card off the page altogether - see confirmMarkDone()
     const formMarkDone = useForm({});
+    const formMarkQuoted = useForm({});
+    const formMarkOrdered = useForm({});
+    const formMarkDelivered = useForm({});
 
     //Confirmation
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
@@ -78,6 +90,8 @@
      */
     const batchEfficiency = ref(null);
     const pendingUsage = ref(null);
+    //A failed request has to read as failed, not as an endless "calculating..."
+    const efficiencyFailed = ref(false);
 
     //Computed
     /*
@@ -185,8 +199,9 @@
      * page that moves it, and a footer that cannot be cleared by doing what it says is the kind a
      * reader learns to scroll past, taking the ones that can be cleared with it.
      *
-     * The pill still goes red on those cards. That a bought batch is going to miss its date is worth
-     * knowing - it is what somebody rings the customer about - it is just not a job on this page.
+     * The pill does not go red on those cards either (it draws grey, see RequiredByPill's actionable
+     * prop). Red and amber are reserved for what a press on this page clears; that a bought batch is
+     * going to miss its date is still in the pill's tooltip, it is just not a job on this page.
      *
      * One working day behind is enough. The deadline is the last day the step could be finished and
      * still leave time for everything after it, so a card that is past it has already lost time it
@@ -295,6 +310,10 @@
     }
 
     function efficiencyLoading(batch) {
+        if (efficiencyFailed.value) {
+            return false;
+        }
+
         if (batch.stage === 'NESTING') {
             //Nothing waiting, so no figure was asked for and none is coming - see onMounted()
             return !isEmptyOpenBatch(batch) && pendingUsage.value === null;
@@ -315,6 +334,10 @@
 
         if (efficiency > 0) {
             return efficiency + '% usage';
+        }
+
+        if (efficiencyFailed.value) {
+            return 'usage unavailable';
         }
 
         return efficiencyLoading(batch) ? 'calculating...' : null;
@@ -338,43 +361,27 @@
      * the number is describing.
      */
     function categoryLabel(batch) {
-        return batch.categoryCount + (batch.categoryCount === 1 ? ' Category' : ' Categories');
+        return batch.categoryCount + (batch.categoryCount === 1 ? ' supplier' : ' suppliers');
     }
 
     /**
-     * The projects the card is headed by.
+     * The project the card is headed by: the same rule on every card, open or closed.
      *
-     * Your own work on the batch, all of it - a card headed by one job while another of yours is
-     * quietly inside it is a card you would scroll past looking for that job. Several names make a long
-     * heading, so it truncates and the whole of it is on hover.
-     *
-     * A batch with none of yours on it - which only the "Only my materials" switch can show you - is
-     * headed by the oldest job on it instead, named with its manager. Every card then says what the
-     * work is rather than what number it was given.
-     *
-     * The pending card is deliberately not headed by a job: it stands for everything waiting, which is
-     * about to become one batch, and no one of those jobs is more that batch than the others.
+     * Exactly one project on the batch - its name is the heading, with its pencil if it is yours.
+     * Two or more - no name at all, the heading is the "N projects" hover list (see
+     * otherProjects()). None - the open batch's own title, see cardTitle().
      */
     function headedProjects(batch) {
-        if (batch.id === null) {
-            return [];
-        }
+        return batch.projects.length === 1 ? batch.projects : [];
+    }
 
-        const mine = batch.projects.filter(project => project.mine);
-
-        if (mine.length) {
-            return mine;
-        }
-
-        /*
-         * Then the jobs you put on the system for somebody else, which is the other half of why a
-         * card is in front of you at all - see NestingIndexController::mineOf(). Without this a
-         * draftsman's own card is headed by whichever job happens to be oldest and says nothing
-         * about why the switch kept it.
-         */
-        const uploaded = batch.projects.filter(project => project.uploaded);
-
-        return uploaded.length ? uploaded : batch.projects.slice(0, 1);
+    /*
+     * What the heading actually prints: one job, however many are headed. Two long names and a pencil
+     * each filled the whole card, and a batch can carry five or a dozen of yours. The rest are counted
+     * in the "other projects" line under it, with their names and pencils on hover.
+     */
+    function headingProjects(batch) {
+        return headedProjects(batch).slice(0, 1);
     }
 
     /*
@@ -382,9 +389,7 @@
      * does not already name, which on the pending card is all of it.
      */
     function otherProjects(batch) {
-        const headed = headedProjects(batch);
-
-        return batch.projects.filter(project => !headed.includes(project));
+        return batch.projects.length > 1 ? batch.projects : [];
     }
 
     function projectNames(projects) {
@@ -392,6 +397,10 @@
     }
 
     function cardTitle(batch) {
+        if (batch.projects.length > 1) {
+            return projectNames(batch.projects);
+        }
+
         if (batch.id === null) {
             return 'Open batch';
         }
@@ -401,7 +410,7 @@
          * every batch is nested out of projects - but a card has to say something, and a blank heading
          * on a card carrying BOM and Material order buttons would read as a broken page.
          */
-        return projectNames(headedProjects(batch)) || ('Batch #' + batch.id);
+        return projectNames(batch.projects) || ('Batch #' + batch.id);
     }
 
     /*
@@ -410,7 +419,7 @@
      * whose job you are looking at.
      */
     function headingManager(batch) {
-        const headed = headedProjects(batch);
+        const headed = headingProjects(batch);
 
         if (headed.length !== 1 || headed[0].mine) {
             return null;
@@ -422,17 +431,7 @@
     }
 
     function otherProjectsLabel(batch) {
-        const others = otherProjects(batch);
-
-        /*
-         * "Other" than the jobs in the heading - so on the pending card, whose heading names none of
-         * them, they are not other than anything and the line is simply the count.
-         */
-        if (batch.id === null) {
-            return others.length + (others.length === 1 ? ' project' : ' projects');
-        }
-
-        return others.length + (others.length === 1 ? ' other project' : ' other projects');
+        return batch.projects.length + ' projects';
     }
 
     /*
@@ -470,36 +469,23 @@
         return route('batch.nesting', [batch.id, 'current', 1]);
     }
 
-    /**
-     * Whether this card has a menu behind its three dots - which is to say, whether it has anything
-     * in it.
-     *
-     * The open batch always does: it can be added to and it can be closed and quoted. Past that it is
-     * whichever of the three this batch is in a position to be given - unpicked while it is only
-     * priced, closed once its steel has arrived however it arrived, and given the merchant's
-     * paperwork over the same window. A card in the middle of the board with a real order out and
-     * nothing delivered has none of them, and keeps the space without drawing the dots, so the row of
-     * buttons still lines up down the page.
-     *
-     * Shorter than it was by the three "All" marks, which the order list asks a merchant at a time
-     * now. That makes the dots rarer: a batch being priced has Re-nest and nothing else, where it
-     * used to have three greyed items under it saying which steps were still to come.
-     *
-     * Each test is the item's own, exactly as the template writes it, because an item that is hidden
-     * rather than greyed cannot hold the menu open on its own. Re-nest asks for true - it is dropped
-     * from the moment the batch is past unpicking - while "Move to done" is still drawn greyed and so
-     * asks only that the card put the question. Get that wrong and a card opens on an empty panel.
-     *
-     * Every one of these is read off the server's gate rather than off the card's pill, null meaning
-     * "not a question this card asks". They are the gates the controllers abort 403 on, so anything
-     * else could draw an item leading nowhere.
-     */
-    function hasMenu(batch) {
-        return batch.id === null
-            || batch.prerequisiteUndoStartQuoting === true
-            || batch.prerequisiteMarkDone !== null
-            || batch.canAttachCertificates === true;
+    //The one press a closed card offers in its footer: certificates while the steel is on order,
+    //"Move to done" once it has arrived. Null on every other card.
+    function footerAction(batch) {
+        if (batch.id === null) {
+            return null;
+        }
+        if (batch.stage === 'ORDERED' && batch.canAttachCertificates) {
+            return 'certificates';
+        }
+        if (batch.stage === 'DELIVERED' && batch.prerequisiteMarkDone !== null) {
+            return 'done';
+        }
+        return null;
     }
+
+    const footerBtn = 'inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2 border-[#0e3b4a] text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]';
+    const footerBtnOff = 'inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold bg-white border-2 border-gray-300 text-gray-400 cursor-not-allowed';
 
     /**
      * Unpick a batch and send its projects back to the open one - the board's "Re-nest", pressed
@@ -573,6 +559,72 @@
         });
     }
 
+    /**
+     * The steps this batch can be moved to from its pill: the card menu's two moves, offered only
+     * while the server's gate for each is open. Same confirmations, same posts.
+     */
+    function stageMoves(batch) {
+        const moves = [];
+
+        if (batch.prerequisiteUndoStartQuoting) {
+            moves.push({
+                label: 'Back to Nesting (re-nest)',
+                icon: 'fa-circle-arrow-up',
+                title: 'Unpick this batch and send its projects back to nesting',
+                run: () => confirmReNest(batch),
+            });
+        }
+
+        if (batch.prerequisiteMarkQuoted) {
+            moves.push({
+                label: 'Mark as quoted',
+                icon: 'fa-file-invoice-dollar',
+                title: 'Every price for this batch is in',
+                run: () => markBatch(batch, 'batch.all.quoted', formMarkQuoted),
+            });
+        }
+
+        if (batch.prerequisiteMarkOrdered) {
+            moves.push({
+                label: 'Mark as ordered',
+                icon: 'fa-cart-shopping',
+                title: 'All the material on this batch has been bought',
+                run: () => askToConfirm({
+                    title: "Mark this batch as ordered?",
+                    message: `Batch ${batch.id} (${projectNames(batch.projects)}) will read as bought.`,
+                    note: "A batch marked ordered can no longer be re-nested.",
+                    confirmLabel: "Mark as ordered",
+                    onConfirmed: () => markBatch(batch, 'batch.all.ordered', formMarkOrdered),
+                }),
+            });
+        }
+
+        if (batch.prerequisiteMarkDelivered) {
+            moves.push({
+                label: 'Mark as delivered',
+                icon: 'fa-truck',
+                title: 'All the material on this batch has arrived',
+                run: () => askToConfirm({
+                    title: "Mark this batch as delivered?",
+                    message: `Batch ${batch.id} (${projectNames(batch.projects)}) will read as in the rack.`,
+                    confirmLabel: "Mark as delivered",
+                    onConfirmed: () => markBatch(batch, 'batch.all.delivered', formMarkDelivered),
+                }),
+            });
+        }
+
+        if (batch.prerequisiteMarkDone) {
+            moves.push({
+                label: 'Move to done',
+                icon: 'fa-circle-check',
+                title: 'Close this batch and read it from Past Batches',
+                run: () => confirmMarkDone(batch),
+            });
+        }
+
+        return moves;
+    }
+
     function markDoneTitle(batch) {
         return batch.prerequisiteMarkDone
             ? 'Close this batch and read it from Past Batches'
@@ -616,7 +668,7 @@
      * from the moment it runs that batch takes no more material.
      */
     function confirmStartQuoting() {
-        askToConfirm(startQuotingDialog(
+        const dialog = startQuotingDialog(
             openBatch.value?.projects ?? [],
             () => startQuoting(),
             /*
@@ -626,7 +678,24 @@
              * the steel has to be at the workshop, which is days later and a different argument.
              */
             openBatch.value?.orderingTriggerDate ?? null,
-        ));
+        );
+
+        /*
+         * The question is only worth a click when it has something to say: a colleague's project is
+         * about to be fixed to suppliers and dates, or waiting is still the cheaper choice (the
+         * dialog's note). With neither, it asked "Start quoting?" of somebody who had just pressed
+         * "Start quoting", and Re-nest is the way back until the batch is ordered.
+         */
+        const hasWarning = (openBatch.value?.projects ?? []).some(project => !project.mine)
+            || dialog.note !== null;
+
+        if (!hasWarning) {
+            startQuoting();
+
+            return;
+        }
+
+        askToConfirm(dialog);
     }
 
     function startQuoting() {
@@ -822,6 +891,7 @@
     function downloadEfficiencies() {
         batchEfficiency.value = null;
         pendingUsage.value = null;
+        efficiencyFailed.value = false;
 
         downloadEfficiency();
 
@@ -842,6 +912,7 @@
             batchEfficiency.value = response.data.efficiency ?? {};
         } catch (error) {
             console.error('Error fetching batch efficiency:', error);
+            efficiencyFailed.value = true;
         }
     }
 
@@ -852,6 +923,7 @@
             pendingUsage.value = response.data.usageData ?? {};
         } catch (error) {
             console.error('Error fetching usage data:', error);
+            efficiencyFailed.value = true;
         }
     }
 
@@ -897,6 +969,22 @@
      * NestingIndexController::projectCards(). Saving lands back on this page, so the heading, the
      * hover list and the "Required by" date all redraw with the new values; there is nothing to reload.
      */
+    /**
+     * Reopen the clarify step of a job left at "Decide later".
+     *
+     * Through the same handshake an upload uses: the modal is handed the job's BOM and shows its
+     * clarifications, and closes itself if there turn out to be none left.
+     */
+    function clarifyProject(project) {
+        newProjectBomData.value = null;
+        downloadNewProjectBom(project);
+    }
+
+    /** What the banner shows depends on the answers, so ask again once the modal is put away */
+    function refreshAwaitingClarification() {
+        router.reload({only: ["awaitingClarification", "batches", "prerequisiteStartQuoting"], preserveScroll: true, preserveState: true});
+    }
+
     function editProjectMode(project) {
         newProjectBomData.value = null;
         projectAfterUpload.value = null;
@@ -997,7 +1085,7 @@
     });
 
     /*
-     * There is deliberately nothing here that presses "Lock batch for quoting" as the page arrives,
+     * There is deliberately nothing here that presses "Close batch & start quoting" as the page arrives,
      * and the flash this page reads is only ever about opening a modal rather than about making a
      * write.
      *
@@ -1024,7 +1112,7 @@
             <!--
                 What the bell's green action could not do, where it could not do it.
 
-                That button presses "Lock batch for quoting" and lands here, so a press that was refused
+                That button presses "Close batch & start quoting" and lands here, so a press that was refused
                 has to say so on the page it lands on - otherwise a colleague having got to the column
                 first looks exactly like a successful one: the bell row goes, the page redraws, and
                 nothing anybody can see explains why there is no new batch. The two refusals are both
@@ -1048,27 +1136,39 @@
                 </button>
             </div>
 
+            <!--
+                Jobs left at "Decide later". They are held out of batching until answered, and nothing
+                else says so - this is the way back in to the clarify step.
+            -->
+            <div
+                v-if="awaitingClarification.length > 0"
+                role="status"
+                class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+                <p class="font-semibold">
+                    {{ awaitingClarification.length === 1 ? '1 project needs' : awaitingClarification.length + ' projects need' }}
+                    a material choice before it can be batched
+                </p>
+                <ul class="mt-1 space-y-1">
+                    <li v-for="project in awaitingClarification" :key="project.id" class="flex items-center justify-between gap-3">
+                        <span class="truncate">{{ project.name }}</span>
+                        <button
+                            type="button"
+                            @click="clarifyProject(project)"
+                            class="shrink-0 rounded border border-amber-400 bg-white px-3 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        >
+                            Clarify materials
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
             <!-- Wraps rather than squeezes: the switch and the button do not fit a phone beside the title -->
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-lg font-semibold text-gray-800">
+                <h1 class="font-display text-xl font-bold tracking-wide text-[#0e3b4a] uppercase">
                     Current batches
                 </h1>
 
-                <div class="flex items-center gap-3">
-                    <!--
-                        Whatever this creates joins the card at the top of the page, so the button
-                        belongs to the page and not to any one card: a batch that has been quoted cannot
-                        take new material. See addProject().
-                    -->
-                    <button
-                        type="button"
-                        @click="addProject()"
-                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 bg-blue-700 rounded-md hover:bg-blue-600 focus:outline-none focus:bg-blue-600"
-                    >
-                        <i class="fa-solid fa-plus text-xs"></i>
-                        Materials
-                    </button>
-                </div>
             </div>
 
             <!-- One card per batch, full width, stacked in the order the board's columns run -->
@@ -1080,19 +1180,36 @@
                         another card.
                     -->
                     <div v-if="dividerAbove(index) === 'OPEN'" class="flex items-center gap-2">
-                        <i class="fa-solid fa-lock-open text-[11px] text-emerald-600"></i>
-                        <span class="text-xs font-semibold text-gray-700">
-                            Open batch still accepting materials
+                        <i class="fa-solid fa-lock-open text-[11px] text-[#e8541e]"></i>
+                        <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
+                            Open: new materials lists join this batch
                         </span>
-                        <span class="flex-1 h-px bg-gray-200"></span>
+                        <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
+
+                        <!--
+                            The upload button lives on the open batch's own label row, not in the page
+                            header: whatever it creates joins this batch, and a batch that has been quoted
+                            cannot take new material (see addProject()). The row is there whether the batch
+                            is empty or full, so the button never moves. It pulses only while the batch is
+                            empty - the "fill this bucket" cue.
+                        -->
+                        <button
+                            type="button"
+                            @click="addProject()"
+                            class="inline-flex items-center gap-2 px-5 h-11 text-sm font-bold tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50"
+                            :class="{ 'upload-pulse': isEmptyOpenBatch(batch) }"
+                        >
+                            <i class="fa-solid fa-plus text-xs"></i>
+                            Upload materials list
+                        </button>
                     </div>
 
-                    <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2">
-                        <i class="fa-solid fa-lock text-[11px] text-gray-500"></i>
-                        <span class="text-xs font-semibold text-gray-700">
-                            Closed batches locked to further material lists
+                    <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2 pt-6">
+                        <i class="fa-solid fa-lock text-[11px] text-[#5aa6b8]"></i>
+                        <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
+                            Closed: sent for quoting, no more materials can be added
                         </span>
-                        <span class="flex-1 h-px bg-gray-200"></span>
+                        <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
                     </div>
 
                     <!--
@@ -1107,8 +1224,17 @@
                         with it however high the menu's z-index is. It came off the bottom of the page
                         on the cards near the top. The footer rounds its own two corners instead -
                         see the rounded-b-xl in ActionRequiredFooter.
+
+                        Squared, hard-bordered, with an offset shadow like the landing page's pricing
+                        cards: orange under the open batch (the one taking material), teal under the
+                        rest. The shadow is a box-shadow so it does not clip the menu either.
                     -->
-                    <div class="bg-white border border-gray-300 shadow-sm rounded-xl">
+                    <div
+                        class="mb-1.5 mr-1.5 border-2 border-[#0e3b4a]"
+                        :class="isEmptyOpenBatch(batch)
+                            ? 'border-dashed empty-slot'
+                            : ['bg-white', batch.id === null ? 'shadow-[6px_6px_0_#e8541e]' : 'shadow-[6px_6px_0_#5aa6b8]']"
+                    >
                         <div
                             class="flex items-center justify-between gap-4 px-4 py-3"
                         >
@@ -1130,16 +1256,16 @@
                                     what cardTitle() reads as on a card carrying several of yours.
                                 -->
                                 <span
+                                    v-if="batch.projects.length < 2 && !isEmptyOpenBatch(batch)"
                                     :title="cardTitle(batch)"
-                                    class="flex items-center min-w-0 text-sm font-semibold text-gray-800"
+                                    class="flex flex-wrap items-center min-w-0 text-sm font-semibold gap-x-2 text-[#0e3b4a]"
                                 >
-                                    <template v-if="headedProjects(batch).length">
+                                    <template v-if="headingProjects(batch).length">
                                         <span
-                                            v-for="(project, projectIndex) in headedProjects(batch)"
+                                            v-for="project in headingProjects(batch)"
                                             :key="project.id"
-                                            class="flex items-center min-w-0"
+                                            class="flex items-center max-w-full min-w-0"
                                         >
-                                            <span v-if="projectIndex > 0" class="mr-1">,</span>
                                             <span class="truncate">{{ project.name }}</span>
 
                                             <!--
@@ -1183,12 +1309,17 @@
                                     heading with nothing under it reads as a card that failed to
                                     load rather than as a batch waiting to be filled.
                                 -->
-                                <span
-                                    v-if="isEmptyOpenBatch(batch)"
-                                    class="block text-xs text-gray-400"
-                                >
-                                    Nothing waiting yet
-                                </span>
+<div v-if="isEmptyOpenBatch(batch)" class="flex items-center gap-4 py-2">
+                                    <i class="fa-solid fa-inbox text-4xl text-[#0e3b4a]/70 empty-bob"></i>
+                                    <div>
+                                        <div class="text-base font-semibold text-[#0e3b4a]">
+                                            Empty: upload a materials list to start this batch
+                                        </div>
+                                        <div class="text-sm text-gray-500">
+                                            Jobs nested together share bars and offcuts, so each costs less in material.
+                                        </div>
+                                    </div>
+                                </div>
 
                                 <!--
                                     And the rest of the batch. A count rather than the names, because a
@@ -1199,7 +1330,7 @@
                                     v-if="otherProjects(batch).length"
                                     class="relative block w-fit group"
                                 >
-                                    <span class="text-xs text-gray-500 underline cursor-help decoration-dotted">
+                                    <span class="text-sm font-semibold text-[#0e3b4a] underline cursor-help decoration-dotted">
                                         {{ otherProjectsLabel(batch) }}
                                     </span>
 
@@ -1277,7 +1408,33 @@
                                         to report. Nothing holds its place now that the buttons no
                                         longer line up against it - the row simply starts at the date.
                                     -->
-                                    <StagePill v-if="batch.id !== null" :stage="batch.stage" />
+                                    <!--
+                                        Where the batch can be moved to, as a shortcut to the same presses
+                                        the three-dot menu carries: only the steps the server's gates
+                                        say are open right now (never the greyed ones), so a pill with
+                                        nowhere to go is a plain pill rather than a dead dropdown.
+                                    -->
+                                    <Dropdown v-if="batch.id !== null && stageMoves(batch).length" align="left" width="60">
+                                        <template #trigger>
+                                            <button type="button" title="Move this batch to another step" class="rounded-full cursor-pointer hover:opacity-80">
+                                                <StagePill :stage="batch.stage" labelled menu />
+                                            </button>
+                                        </template>
+                                        <template #content>
+                                            <button
+                                                v-for="move in stageMoves(batch)"
+                                                :key="move.label"
+                                                type="button"
+                                                :title="move.title"
+                                                @click="move.run()"
+                                                class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-gray-700 transition-colors duration-150 hover:bg-gray-100"
+                                            >
+                                                <i class="text-xs fa-solid" :class="move.icon"></i>
+                                                {{ move.label }}
+                                            </button>
+                                        </template>
+                                    </Dropdown>
+                                    <StagePill v-else-if="batch.id !== null" :stage="batch.stage" labelled />
 
                                     <!--
                                         The day this card's steel has to be at the workshop - one working
@@ -1305,7 +1462,7 @@
                                     -->
                                     <span
                                         v-if="waitingToQuote(batch) && batch.orderingTriggerDate"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full shrink-0 bg-emerald-50 border-emerald-200 text-emerald-800"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-full ring-1 shrink-0 bg-emerald-50 ring-emerald-200 text-emerald-800"
                                         title="The day this batch has to stop filling and be quoted"
                                     >
                                         <i class="fa-solid fa-hourglass-half text-[11px]"></i>
@@ -1315,6 +1472,7 @@
                                         v-if="! ['DELIVERED', 'CUT'].includes(batch.stage)"
                                         :date="batch.materialsRequiredDate"
                                         :days-behind="batch.daysBehindCriticalPath"
+                                        :actionable="batch.daysBehindCriticalPath < 1 || actionRequired(batch)"
                                         class="shrink-0"
                                     />
                                 </div>
@@ -1341,6 +1499,7 @@
                                     CardButtonYellow is itself the button, so the click goes straight on it.
                                 -->
                                 <CardButtonYellow
+                                    v-if="!isEmptyOpenBatch(batch)"
                                     label="BOM"
                                     :sublabel="cutLabel(batch)"
                                     :disabled="isEmptyOpenBatch(batch)"
@@ -1360,6 +1519,7 @@
                                     this modal is where they get done - see orderListOutstanding().
                                 -->
                                 <CardButtonYellow
+                                    v-if="!isEmptyOpenBatch(batch)"
                                     label="Material order"
                                     :sublabel="categoryLabel(batch)"
                                     :attention="orderListOutstanding(batch)"
@@ -1391,21 +1551,6 @@
                                 </Link>
 
                                 <!--
-                                    And with nothing waiting, the same button with nowhere to go: the
-                                    nesting screen would open on an empty nest. Not dropped from the row,
-                                    which would leave the open batch's card a different shape from every
-                                    other one on the page.
-                                -->
-                                <div v-else class="w-28">
-                                    <CardButtonBlue
-                                        label="Nest"
-                                        :highlight="false"
-                                        disabled
-                                        title="Nothing is waiting on the open batch yet"
-                                    />
-                                </div>
-
-                                <!--
                                     What this card can have done to it, past the three things its
                                     buttons read. Kept out of the row of buttons because those are reads
                                     - a list, an order list, a nest - and what is in here changes the
@@ -1415,9 +1560,9 @@
                                     there is something behind them (see hasMenu), so a closed batch does
                                     not open an empty box and the buttons still line up down the page.
                                 -->
-                                <div class="flex justify-end w-8 shrink-0">
-                                    <!-- Wide enough for "Lock batch for quoting" to stay on one line -->
-                                    <Dropdown v-if="hasMenu(batch)" align="right" width="60">
+                                <div v-if="batch.id === null" class="flex justify-end w-8 shrink-0">
+                                    <!-- Wide enough for "Close batch & start quoting" to stay on one line -->
+                                    <Dropdown v-if="batch.id === null && !isEmptyOpenBatch(batch)" align="right" width="60">
                                         <template #trigger>
                                             <button
                                                 type="button"
@@ -1431,25 +1576,7 @@
 
                                         <template #content>
                                             <!-- The open batch: what can be put on it, and the press that closes it -->
-                                            <template v-if="batch.id === null">
-                                                <!--
-                                                    The open batch is the only card new material can
-                                                    join, so the page's "+ Materials" is repeated here -
-                                                    same addProject(), same modal. Somebody reading this
-                                                    card is already looking at where the upload lands,
-                                                    and the button it duplicates is up at the top of the
-                                                    page.
-                                                -->
-                                                <button
-                                                    type="button"
-                                                    title="Upload a material list onto the open batch"
-                                                    @click="addProject()"
-                                                    class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-gray-700 transition-colors duration-150 hover:bg-gray-100"
-                                                >
-                                                    <i class="fa-solid fa-plus text-xs"></i>
-                                                    Materials
-                                                </button>
-
+                                            <template v-if="true">
                                                 <!--
                                                     The board's own "Start quoting", pressed from the
                                                     card it acts on - see confirmStartQuoting(). Greyed
@@ -1467,98 +1594,10 @@
                                                         : 'text-gray-400 cursor-not-allowed'"
                                                 >
                                                     <i class="fa-solid fa-circle-arrow-down text-xs"></i>
-                                                    Lock batch for quoting
+                                                    Close batch & start quoting
                                                 </button>
                                             </template>
 
-                                            <!--
-                                                And on a batch out with the suppliers, the three
-                                                presses it has: the way back, then the two steps it can
-                                                be moved on by without naming a supplier.
-                                            -->
-                                            <template v-else>
-                                                <!--
-                                                    The way back - the board's "Re-nest" (see
-                                                    confirmReNest). Red, because it destroys the quotes
-                                                    and draft orders on the batch and the offcuts it
-                                                    cut. First, because it is the one people come to
-                                                    this menu for.
-
-                                                    Dropped rather than greyed when the batch is past
-                                                    unpicking, which is every card from Ordered on.
-                                                    The board greyed it to say why, and that reading
-                                                    stopped paying its way once the three marks left
-                                                    this menu: a delivered card now opens on a single
-                                                    dead red item above the two live ones, which reads
-                                                    as a menu that is mostly broken rather than as an
-                                                    answer to a question nobody asked there.
-                                                -->
-                                                <button
-                                                    v-if="batch.prerequisiteUndoStartQuoting"
-                                                    type="button"
-                                                    title="Unpick this batch and send its projects back to nesting"
-                                                    @click="confirmReNest(batch)"
-                                                    class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-red-700 transition-colors duration-150 hover:bg-red-50"
-                                                >
-                                                    <i class="fa-solid fa-circle-arrow-up text-xs"></i>
-                                                    Re-nest
-                                                </button>
-
-                                                <!--
-                                                    The merchant's paperwork, against the batch itself.
-                                                    Drawn only where certificates can still be attached,
-                                                    which is a live delivered batch - a closed one is
-                                                    its own record.
-
-                                                    The three marks this menu used to carry - "All
-                                                    quoted", "All ordered", "All delivered" - are gone
-                                                    from it. Each of them claimed one thing about every
-                                                    merchant on the job at once, which is the wrong size
-                                                    of answer for the shop that rings one merchant and
-                                                    sends a quote request to the next; the order list
-                                                    asks it a block at a time instead, and the card
-                                                    reads the whole job off those blocks (see
-                                                    OrderListModal.vue and
-                                                    NestingIndexController::milestoneOf).
-                                                -->
-                                                <button
-                                                    v-if="batch.canAttachCertificates"
-                                                    type="button"
-                                                    title="Attach the mill certificates that came in with this batch"
-                                                    @click="openCertificates(batch)"
-                                                    class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-gray-700 transition-colors duration-150 hover:bg-gray-100"
-                                                >
-                                                    <i class="fa-solid fa-plus text-xs"></i>
-                                                    Certificates
-                                                </button>
-
-                                                <!--
-                                                    And the way off the page - the board's "Move to
-                                                    done", which went with the board and left nothing
-                                                    in the application able to finish a batch. Last
-                                                    in the menu because it is the last thing that
-                                                    happens to a job, and separated by a rule because
-                                                    it is the only item here that makes the card
-                                                    disappear. See confirmMarkDone().
-                                                -->
-                                                <template v-if="batch.prerequisiteMarkDone !== null">
-                                                    <span class="block my-1 border-t border-gray-100"></span>
-
-                                                    <button
-                                                        type="button"
-                                                        :disabled="!batch.prerequisiteMarkDone"
-                                                        :title="markDoneTitle(batch)"
-                                                        @click="confirmMarkDone(batch)"
-                                                        class="flex items-center w-full gap-2 px-4 py-2 text-sm text-left transition-colors duration-150"
-                                                        :class="batch.prerequisiteMarkDone
-                                                            ? 'font-semibold text-gray-700 hover:bg-gray-100'
-                                                            : 'text-gray-400 cursor-not-allowed'"
-                                                    >
-                                                        <i class="fa-solid fa-circle-check text-xs"></i>
-                                                        Move to done
-                                                    </button>
-                                                </template>
-                                            </template>
                                         </template>
                                     </Dropdown>
                                 </div>
@@ -1591,19 +1630,43 @@
                                 in it. Same confirmStartQuoting(), same gate, same reason when it
                                 is greyed - see the menu item it repeats.
                             -->
-                            <template v-if="batch.id === null" #action>
+                            <template v-if="['QUOTING', 'QUOTED', 'ORDERING'].includes(batch.stage)" #action>
+                                <button
+                                    type="button"
+                                    @click="showOrderList(batch)"
+                                    class="inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2 border-[#0e3b4a] text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]"
+                                >
+                                    Open material order
+                                    <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                                </button>
+                            </template>
+                            <template v-else-if="footerAction(batch)" #action>
+                                <template v-if="footerAction(batch) === 'certificates'">
+                                    <button type="button" title="Attach the mill certificates that came in with this batch" @click="openCertificates(batch)" :class="footerBtn">
+                                        <i class="fa-solid fa-plus text-[11px]"></i>
+                                        Add certificates
+                                    </button>
+                                </template>
+                                <template v-else-if="footerAction(batch) === 'done'">
+                                    <button type="button" :disabled="!batch.prerequisiteMarkDone" :title="markDoneTitle(batch)" @click="confirmMarkDone(batch)" :class="batch.prerequisiteMarkDone ? footerBtn : footerBtnOff">
+                                        <i class="fa-solid fa-circle-check text-[11px]"></i>
+                                        Move to done
+                                    </button>
+                                </template>
+                            </template>
+                            <template v-else-if="batch.id === null" #action>
                                 <button
                                     type="button"
                                     :disabled="!canStartQuoting"
                                     :title="startQuotingTitle"
                                     @click="confirmStartQuoting()"
-                                    class="inline-flex items-center gap-1.5 px-2.5 h-7 text-xs font-semibold transition-colors duration-150 bg-white border rounded-lg shadow-sm"
+                                    class="inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2"
                                     :class="canStartQuoting
-                                        ? 'border-green-300 text-green-800 hover:bg-green-50 hover:border-green-400'
-                                        : 'border-gray-200 text-gray-400 cursor-not-allowed'"
+                                        ? 'border-green-800 text-green-800 shadow-[3px_3px_0_#4ade80] hover:bg-green-50 hover:shadow-[1px_1px_0_#4ade80] hover:translate-x-[2px] hover:translate-y-[2px]'
+                                        : 'border-gray-300 text-gray-400 cursor-not-allowed'"
                                 >
                                     <i class="fa-solid fa-circle-arrow-down text-[11px]"></i>
-                                    Lock batch for quoting
+                                    Close batch & start quoting
                                 </button>
                             </template>
                         </ActionRequiredFooter>
@@ -1615,6 +1678,28 @@
                             whether the advice is still true. The two footers are exclusive: the green
                             one is suppressed on a card the amber one has already claimed.
                         -->
+                        <!--
+                            And on every other closed batch that is not behind, what it is waiting
+                            for. A late one has the strip above instead, so the two never stack.
+                        -->
+                        <NextStepFooter
+                            v-if="batch.id !== null && !actionRequired(batch)"
+                            :stage="batch.stage"
+                        >
+                            <template v-if="footerAction(batch) === 'certificates'">
+                                <button type="button" title="Attach the mill certificates that came in with this batch" @click="openCertificates(batch)" :class="footerBtn">
+                                    <i class="fa-solid fa-plus text-[11px]"></i>
+                                    Add certificates
+                                </button>
+                            </template>
+                            <template v-else-if="footerAction(batch) === 'done'">
+                                <button type="button" :disabled="!batch.prerequisiteMarkDone" :title="markDoneTitle(batch)" @click="confirmMarkDone(batch)" :class="batch.prerequisiteMarkDone ? footerBtn : footerBtnOff">
+                                    <i class="fa-solid fa-circle-check text-[11px]"></i>
+                                    Move to done
+                                </button>
+                            </template>
+                        </NextStepFooter>
+
                         <WaitingToQuoteFooter
                             v-if="waitingToQuote(batch)"
                             :deadline="batch.orderingTriggerDate"
@@ -1679,8 +1764,26 @@
         :refreshNewProject="refreshNewProject"
         :projectAfterUpload="projectAfterUpload"
         :colleagues="colleagues"
-        @closeModal="showNewProjectModal = false; newProjectBomData = null;"
-        @closeModalOnSuccess="showNewProjectModal = false;"
+        @closeModal="showNewProjectModal = false; newProjectBomData = null; refreshAwaitingClarification();"
+        @closeModalOnSuccess="showNewProjectModal = false; refreshAwaitingClarification();"
         @redownload="project => downloadNewProjectBom(project)"
     />
 </template>
+
+<style scoped>
+.empty-slot {
+    background-color: #fbfdfb;
+    background-image: repeating-linear-gradient(135deg, rgba(14, 59, 74, 0.05) 0 10px, transparent 10px 20px);
+}
+.upload-pulse { animation: upload-ring 2.2s ease-out infinite; }
+.empty-bob { animation: empty-bob 1.6s ease-in-out infinite; }
+@keyframes upload-ring {
+    0% { box-shadow: 4px 4px 0 #e8541e, 0 0 0 0 rgba(232, 84, 30, 0.55); }
+    70% { box-shadow: 4px 4px 0 #e8541e, 0 0 0 12px rgba(232, 84, 30, 0); }
+    100% { box-shadow: 4px 4px 0 #e8541e, 0 0 0 0 rgba(232, 84, 30, 0); }
+}
+@keyframes empty-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+    .upload-pulse, .empty-bob { animation: none; }
+}
+</style>

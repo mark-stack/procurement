@@ -308,7 +308,7 @@ class RawMaterialListCustomisationsController extends Controller
                 'surface' => SurfaceEnums::NONE->value, //todo this is ok?,
                 'nominal_units' => MeasurementUnitEnums::MILLIMETERS->value,
                 'nesting_algo' => $preparedFormData['nesting_algo'],
-                'certificates' => $productService->getCertificateFromProductCategory($preparedFormData['product_category']),
+                'certificates' => $productService->getCertificateFromProductCategory($preparedFormData['product_category'], $business),
                 'nominal_length' => $variation['nominal_length'],
                 'nominal_width' => $variation['nominal_width'],
                 'nominal_height' => $variation['nominal_height'],

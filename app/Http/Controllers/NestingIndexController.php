@@ -18,6 +18,7 @@ use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\BatchStages;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -191,6 +192,9 @@ class NestingIndexController extends Controller
             'prerequisiteUndoStartQuoting' => null,
             //And no job to call finished: this batch has not been nested, let alone bought
             'prerequisiteMarkDone' => null,
+            'prerequisiteMarkQuoted' => null,
+            'prerequisiteMarkOrdered' => null,
+            'prerequisiteMarkDelivered' => null,
             //Nor anything for a certificate to be evidence of - nothing here has been bought yet
             'canAttachCertificates' => null,
         ];
@@ -387,6 +391,34 @@ class NestingIndexController extends Controller
                      * deleted; without it on this card nothing in the application closes a batch at
                      * all and this list only grows. See PrerequisiteConditions::markBatchDone.
                      */
+                    /*
+                     * The two batch-wide marks the stage pill's dropdown offers, the same gates
+                     * BatchMarkQuotedController and BatchMarkOrderedController abort 403 on, fed
+                     * the answers already worked out above so no card asks the database again.
+                     * Null where the pill is already past that step.
+                     */
+                    'prerequisiteMarkQuoted' => $milestone === 'QUOTING'
+                        ? (new PrerequisiteConditions)->markBatchQuoted(
+                            $user,
+                            $batch,
+                            in_array($batch->id, $fullyQuoted, true)
+                                || in_array($batch->id, $fullyMarkedQuoted, true),
+                        )
+                        : null,
+                    'prerequisiteMarkOrdered' => in_array($milestone, ['QUOTING', 'QUOTED'], true)
+                        ? (new PrerequisiteConditions)->markBatchOrdered(
+                            $user,
+                            $batch,
+                            in_array($batch->id, $fullyMarkedOrdered, true),
+                        )
+                        : null,
+                    'prerequisiteMarkDelivered' => in_array($milestone, ['QUOTING', 'QUOTED', 'ORDERED'], true)
+                        ? (new PrerequisiteConditions)->markBatchDelivered(
+                            $user,
+                            $batch,
+                            in_array($batch->id, $fullyMarkedDelivered, true),
+                        )
+                        : null,
                     'prerequisiteMarkDone' => in_array($milestone, ['DELIVERED', 'CUT'], true)
                         ? (new PrerequisiteConditions)->markBatchDone($user, $batch, true)
                         : null,
@@ -397,7 +429,7 @@ class NestingIndexController extends Controller
                      * delivered has nothing to show one for. A closed batch is its own record and
                      * takes no more.
                      */
-                    'canAttachCertificates' => in_array($milestone, ['DELIVERED', 'CUT'], true)
+                    'canAttachCertificates' => in_array($milestone, ['ORDERED', 'DELIVERED', 'CUT'], true)
                         ? ! $batch->done
                         : null,
                 ];
@@ -490,6 +522,19 @@ class NestingIndexController extends Controller
                 $categoriesByBatch->get($batch['id'], []),
                 $supplierGroups,
             );
+
+            /*
+             * A batch carrying material but bought from no merchant at all. Every "has every merchant
+             * priced / ordered / delivered" test skips a batch with nothing required, so such a card
+             * sits on QUOTING for good with nothing on the page to say why. Said in the log instead.
+             */
+            if ($batches[$index]['categoryCount'] === 0 && $categoriesByBatch->get($batch['id'], []) !== []) {
+                Log::warning('Batch has product categories that no supplier group buys', [
+                    'batch_id' => $batch['id'],
+                    'business_id' => $business->id,
+                    'categories' => $categoriesByBatch->get($batch['id']),
+                ]);
+            }
             $batches[$index]['mine'] = $this->mineOf($batchProjects, $user);
         }
 
@@ -508,9 +553,35 @@ class NestingIndexController extends Controller
              * for it, by a partial reload when it is opened.
              */
             'addableProjects' => Inertia::optional(fn () => $this->addableProjects($user)),
+            /*
+             * The jobs left half imported, for the banner that reopens their clarify step. Deferred:
+             * finding them is a price book match per material row of every job the business has, which
+             * the page - held flat at 29 queries - cannot carry on its first draw. It arrives a moment
+             * after, and the banner simply is not there until it does.
+             */
+            'awaitingClarification' => Inertia::defer(fn () => $this->awaitingClarification($user, $business)),
             //The business's clients, for the modal's "Client" suggestions - asked for with the list above
             'clientNames' => Inertia::optional(fn () => $user->business->clients()->orderBy('name')->pluck('name')->all()),
         ]);
+    }
+
+    /**
+     * The jobs this user left at a price book clarification - "Decide later" - or that are otherwise
+     * waiting on one, and that they are the one to answer for.
+     *
+     * Only their own, by the same test the clarify endpoint applies (Project::isManagedBy): a banner
+     * offering a colleague's unfinished import would open a form that can only answer 403. Jobs that
+     * are done, or already on a batch, are left out by Business::projectsWithUnfinishedImport().
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    private function awaitingClarification(User $user, Business $business): array
+    {
+        return $business->projectsWithUnfinishedImport()
+            ->filter(fn (Project $project) => $project->isManagedBy($user))
+            ->map(fn (Project $project) => ['id' => $project->id, 'name' => $project->name])
+            ->values()
+            ->all();
     }
 
     /**

@@ -12,6 +12,8 @@ class BatchPolicy
         /**
          * Is a user of this business
          */
-        return $batch->user->business->id === $user->business->id;
+        //Null-safe: a user with no business owns nothing, and is refused rather than given a 500
+        return $user->business !== null
+            && $batch->user?->business?->id === $user->business->id;
     }
 }

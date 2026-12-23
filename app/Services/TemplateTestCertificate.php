@@ -68,17 +68,34 @@ class TemplateTestCertificate
     ];
 
     /**
-     * The token a passing test hands back.
+     * How long a passing test stays good for. A test is run and the form saved in one sitting; a
+     * token that lived for ever could be kept and spent weeks later, on a catalogue and plan that
+     * have since changed.
+     */
+    public const LIFETIME_SECONDS = 7200;
+
+    /**
+     * The token a passing test hands back: "user.expires.signature".
+     *
+     * Bound to the admin who ran the test and to a moment, as well as to the values. Without those a
+     * token was a bearer credential - any admin could spend any other's, indefinitely.
      *
      * @param  array<string, mixed>  $attributes
      */
-    public function issue(Business $business, array $attributes): string
+    public function issue(Business $business, array $attributes, ?int $userId = null, ?int $expires = null): string
     {
-        return hash_hmac('sha256', $this->fingerprint($business, $attributes), $this->secret());
+        $expires ??= time() + self::LIFETIME_SECONDS;
+
+        return implode('.', [
+            (string) $userId,
+            $expires,
+            $this->signature($business, $attributes, $userId, $expires),
+        ]);
     }
 
     /**
-     * Whether this token was issued for exactly these values, for this business.
+     * Whether this token was issued for exactly these values, for this business, to this admin, and
+     * has not expired.
      *
      * Bound to the business because the verdict on every row is: the descriptions are matched against
      * that business's own catalogue, and the plan it is on decides which products it may buy at all.
@@ -86,13 +103,31 @@ class TemplateTestCertificate
      *
      * @param  array<string, mixed>  $attributes
      */
-    public function matches(mixed $token, Business $business, array $attributes): bool
+    public function matches(mixed $token, Business $business, array $attributes, ?int $userId = null): bool
     {
-        if (! is_string($token) || $token === '') {
+        if (! is_string($token) || substr_count($token, '.') !== 2) {
             return false;
         }
 
-        return hash_equals($this->issue($business, $attributes), $token);
+        [$tokenUser, $expires, $signature] = explode('.', $token);
+
+        if ($tokenUser !== (string) $userId || ! ctype_digit($expires) || (int) $expires < time()) {
+            return false;
+        }
+
+        return hash_equals($this->signature($business, $attributes, $userId, (int) $expires), $signature);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function signature(Business $business, array $attributes, ?int $userId, int $expires): string
+    {
+        return hash_hmac(
+            'sha256',
+            $this->fingerprint($business, $attributes).'|'.$userId.'|'.$expires,
+            $this->secret(),
+        );
     }
 
     /**

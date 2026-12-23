@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,38 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        /*
+         * Exception detail is for the developer's screen and nobody else's. APP_DEBUG=true in
+         * production puts the stack trace, the source around each frame, the request body and every
+         * environment value (database password, APP_KEY, API keys) on the page of whoever triggers a
+         * 500. .env.example ships with it on for local work, so a deploy that copies the example
+         * would expose all of that. Production overrides it off, and says so in the log so the
+         * misconfiguration gets fixed rather than hidden.
+         */
+        if (app()->isProduction() && config('app.debug')) {
+            config(['app.debug' => false]);
+
+            \Illuminate\Support\Facades\Log::critical('APP_DEBUG was true in production and has been forced off. Set APP_DEBUG=false in the environment.');
+        }
+
+        /*
+         * A stack trace records the arguments of every frame, and a frame such as Hash::check or
+         * attempt() holds a plaintext password. Traces reach the log file, failed_jobs and Telescope,
+         * so argument capture is switched off outside local development.
+         */
+        if (! app()->environment('local')) {
+            ini_set('zend.exception_ignore_args', '1');
+        }
+
+        /*
+         * Passwords. An account here opens a company's cutting lists, so production wants twelve
+         * characters that are not in a known breach. The breach check calls out to a third party, so
+         * it is production only; everywhere else keeps the eight-character minimum.
+         */
+        Password::defaults(fn () => app()->isProduction()
+            ? Password::min(12)->uncompromised()
+            : Password::min(8));
 
         /*
          * Uploads per business per hour. Keyed on the business, not the person or the address: the
@@ -80,6 +113,7 @@ class AppServiceProvider extends ServiceProvider
             'material_certificate' => MaterialCertificate::class,
             'product' => Product::class,
             'template' => Template::class,
+            'business' => \App\Models\Business::class,
         ]);
     }
 }

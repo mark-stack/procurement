@@ -121,3 +121,19 @@ it('will not derive an angle from its cross-section when no other metal gives a 
 it('has no rule for a category it was not written for', function () {
     expect($this->check->check(['product_category' => 'UB', 'material' => 'PLAIN_CARBON_STEEL'])['standard'])->toBeFalse();
 });
+
+
+it('will not copy a tube mass from a sibling that disagrees with the cross-section', function () {
+    //Corrupt the one published tube, so the sibling the size would be scaled from is wrong
+    $sibling = Product::query()->where('product_category', 'CHS')->whereNotNull('kg_per_m')->where('wall', '>', 0)->first();
+    Product::query()->where('product_category', 'CHS')
+        ->where('precise_width', $sibling->precise_width)->where('wall', $sibling->wall)
+        ->update(['kg_per_m' => $sibling->kg_per_m * 1.5]);
+
+    $result = $this->check->check([
+        'product_category' => 'CHS', 'material' => $sibling->material, 'grade' => 'GR350', 'surface' => 'NONE',
+        'precise_width' => $sibling->precise_width, 'wall' => $sibling->wall,
+    ]);
+
+    expect($result['standard'])->toBeFalse();
+});

@@ -123,7 +123,9 @@
         .join(''));
 
     //An empty catalogue only ever announced itself inside the closed menu, where nobody saw it
-    const hasAlert = computed(() => isAdmin && !hasSeedImport.value);
+    const domainReviews = computed(() => page.props.domainReviews ?? 0);
+    const templateReviews = computed(() => page.props.templateReviews ?? {waiting: 0, overdue: 0});
+    const hasAlert = computed(() => isAdmin && (!hasSeedImport.value || templateReviews.value.overdue > 0));
 </script>
 
 <template>
@@ -336,6 +338,11 @@
                                 <p class="px-3 pt-1 pb-1 text-xs font-semibold tracking-wider text-gray-400 uppercase">
                                     Admin
                                 </p>
+                                <NavButton
+                                    :route="route('admin.dashboard')"
+                                    label="Overview"
+                                    icon="fa-solid fa-gauge"
+                                />
                                 <!-- Users -->
                                 <NavButton
                                     :route="route('admin.users.index')"
@@ -345,8 +352,15 @@
                                 <!-- Templates a customer's upload wrote that nobody here has read yet -->
                                 <NavButton
                                     :route="route('admin.template-reviews.index')"
-                                    label="Template Reviews"
+                                    :label="templateReviews.waiting ? `Template Reviews (${templateReviews.waiting})` : 'Template Reviews'"
+                                    :alert="templateReviews.overdue > 0"
                                     icon="fa-solid fa-clipboard-check"
+                                />
+                                <!-- Email domains a second person tried to join before anyone had approved them -->
+                                <NavButton
+                                    :route="route('admin.domain-reviews.index')"
+                                    :label="domainReviews ? `Domain Reviews (${domainReviews})` : 'Domain Reviews'"
+                                    icon="fa-solid fa-at"
                                 />
                                 <!-- Catalogue rows a customer's upload added that nobody here has read yet -->
                                 <NavButton

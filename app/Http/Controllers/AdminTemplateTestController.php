@@ -44,7 +44,7 @@ class AdminTemplateTestController extends Controller
              * that were actually tried. Editing any cell after reading this makes the token stop
              * matching, which is the same thing the screen says when it calls the result stale.
              */
-            'token' => $result['passed'] ? $certificate->issue($business, $attributes) : null,
+            'token' => $result['passed'] ? $certificate->issue($business, $attributes, $request->user()?->id) : null,
         ]);
     }
 }

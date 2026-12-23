@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Notifications\ColleagueOrderingBatchTodayEmail;
 use App\Sandbox\Sandbox;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -80,7 +81,12 @@ class NotificationColleagueOrderingTodayImplementation extends ColleagueNotifica
             //Yesterday's copy of the same warning, superseded
             $this->markPreviousAsRead($owner, $project);
 
-            $owner->notify(new ColleagueOrderingBatchTodayEmail($project, $trigger, $triggerUser));
+            (new NotificationService)->notifyOnce(
+                $owner,
+                new ColleagueOrderingBatchTodayEmail($project, $trigger, $triggerUser),
+                $project->id,
+                Carbon::now()->{config('env.test_mode') ? 'addMinutes' : 'addDays'}(1),
+            );
         }
     }
 

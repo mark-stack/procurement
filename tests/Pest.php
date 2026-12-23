@@ -652,7 +652,7 @@ function offcutGenerations(User $user, Batch $rootBatch, int $generations, int $
  * @param  array<int, array{0: int, 1: int}>  $nest  length vs qty, as nestingTestCases() uses
  * @return array{0: Business, 1: User, 2: Batch}
  */
-function nestedBatch(array $nest, string $businessName = 'fabricator'): array
+function nestedBatch(array $nest, string $businessName = 'fabricator', bool $allowUnplaceable = false): array
 {
     $dataClassificationService = new App\Services\DataClassificationService;
 
@@ -669,6 +669,21 @@ function nestedBatch(array $nest, string $businessName = 'fabricator'): array
     createPieces($sampleBOM, $project, $dataClassificationService);
 
     test()->actingAs($user);
+
+    if ($allowUnplaceable) {
+        /*
+         * A batch holding cuts no bar can take, as one nested before StartQuoting refused them still
+         * does. Built from the actions underneath it, because the lock itself now says no.
+         */
+        $pieces = (new App\Formatters\NestingFormatter)->piecesReadyForBatching($business);
+        $batch = Batch::create(['user_id' => $user->id]);
+        App\Actions\Piece\AttachPiecesToBatch::run($pieces, $batch);
+        App\Actions\OrderApproval\CreatePendingOrderApprovals::run($batch);
+        App\Actions\Batch\SaveNesting::run($pieces, $batch, $business);
+
+        return [$business, $user, $batch->fresh()];
+    }
+
     test()->post(route('quotes.store'));
 
     return [$business, $user, Batch::first()];

@@ -942,3 +942,64 @@ it('refuses to release under a name the customer has since taken, and lets the a
 
     expect(Project::query()->pluck('name')->all())->toContain('Warehouse 4 (steel)');
 });
+
+it('leaves a template switched off out of the review queue, and out of the nav count', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $definition = collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List');
+
+    createBusiness('livefab')->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null]);
+    createBusiness('offfab')->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null, 'active' => false]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.template-reviews.index'))
+        ->assertInertia(fn ($page) => $page
+            ->has('templates', 1)
+            ->where('total', 1)
+            ->where('templateReviews.waiting', 1)
+            ->where('templateReviews.overdue', 0));
+});
+
+it('shows how much each unread template has imported lately', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $definition = collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List');
+    $template = createBusiness('busyfab')->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null]);
+
+    $project = Project::factory()->create();
+    \App\Models\ImportRun::unguard();
+    \App\Models\ImportRun::create(['project_id' => $project->id, 'template_id' => $template->id]);
+    \App\Models\ImportRun::create(['project_id' => $project->id, 'template_id' => $template->id]);
+    $old = \App\Models\ImportRun::create(['project_id' => $project->id, 'template_id' => $template->id]);
+    $old->forceFill(['created_at' => now()->subDays(45)])->save();
+
+    $this->actingAs($admin)
+        ->get(route('admin.template-reviews.index'))
+        ->assertInertia(fn ($page) => $page->where('templates.0.imports', 2));
+});
+
+it('refuses to review a template an admin wrote, and does not overwrite the first reviewer', function () {
+    $first = createUser(1, createBusiness('platform'), true, true);
+    $second = User::factory()->create(['is_admin' => true, 'email_verified_at' => now(), 'business_id' => createBusiness('platform2')->id]);
+    $business = createBusiness('twofab');
+    $definition = collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List');
+
+    $typed = $business->templates()->create([...$definition, 'name' => 'Typed', 'generated_by_ai' => false, 'reviewed_at' => null]);
+    $this->actingAs($first)->post(route('admin.businesses.templates.reviewed', [$business->id, $typed->id]))->assertSessionHas('warning');
+    expect($typed->fresh()->reviewed_at)->toBeNull();
+
+    $machine = $business->templates()->create([...$definition, 'name' => 'Machine', 'generated_by_ai' => true, 'reviewed_at' => null]);
+    $this->actingAs($first)->post(route('admin.businesses.templates.reviewed', [$business->id, $machine->id]));
+    $this->actingAs($second)->post(route('admin.businesses.templates.reviewed', [$business->id, $machine->id]));
+
+    expect($machine->fresh()->reviewed_by_user_id)->toBe($first->id);
+});
+
+it('will not review a template through another business', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $definition = collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List');
+    $owner = createBusiness('ownerfab');
+    $other = createBusiness('otherfab');
+    $template = $owner->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null]);
+
+    $this->actingAs($admin)->post(route('admin.businesses.templates.reviewed', [$other->id, $template->id]))->assertNotFound();
+    expect($template->fresh()->reviewed_at)->toBeNull();
+});

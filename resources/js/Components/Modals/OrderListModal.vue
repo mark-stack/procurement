@@ -27,6 +27,8 @@
 
     //Shared methods
     import shared from "@/Shared/shared.js";
+    import useConfirm from "@/Shared/useConfirm.js";
+    import ConfirmModal from "@/Components/Modals/ConfirmModal.vue";
 
     //Props
     const props = defineProps({
@@ -56,10 +58,14 @@
             return {
                 ...group,
                 lines,
+                warnings: shared.orderListWarnings(group.batchGroup),
                 tabs: tabsFor(group),
             };
         })
-        .filter(group => group.lines.length > 0));
+        .filter(group => group.lines.length > 0 || group.warnings.length > 0));
+
+    //Material in no supplier group: in no block above, so in no order unless somebody buys it another way
+    const unassigned = computed(() => props.orderList?.unassigned ?? []);
 
     /*
      * The card with no batch row behind it - the one everything waiting is sitting on. Its nest is a
@@ -99,10 +105,18 @@
                 label: 'Certificates',
                 icon: 'fa-solid fa-file-lines',
                 badge: group.certificates.length > 0 ? String(group.certificates.length) : null,
-                available: group.certificates.length > 0,
+                /*
+                 * Also once the steel is in, with none attached: the tab is where they are attached
+                 * from, so it has to open to be asked. Never on the open batch, which has no batch row
+                 * to hold a file.
+                 */
+                available: group.certificates.length > 0
+                    || (group.delivered && (props.orderList?.batch_id ?? null) !== null),
                 title: group.certificates.length > 0
                     ? 'The mill certificates that have come in for this order'
-                    : 'No mill certificate has come in for this group yet',
+                    : (group.delivered
+                        ? 'Attach the mill certificates that came with this delivery'
+                        : 'No mill certificate has come in for this group yet'),
             });
         }
 
@@ -119,8 +133,50 @@
         supplier_group: null,
     });
 
+    const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
+
     const formMarkDelivered = useForm({
         supplier_group: null,
+    });
+
+    //Certificates are attached from this modal, straight after the steel is marked delivered
+    const formCertificates = useForm({
+        supplier_group: null,
+        certificates: [],
+    });
+    const certificateInputs = ref({});
+
+    function chooseCertificates(group) {
+        certificateInputs.value[group.supplierGroup]?.click();
+    }
+
+    function certificatesPicked(group, event) {
+        const picked = Array.from(event.target.files ?? []);
+
+        if (picked.length === 0 || formCertificates.processing) {
+            return;
+        }
+
+        formCertificates.supplier_group = group.supplierGroup;
+        formCertificates.certificates = picked;
+
+        formCertificates.post(route('batch.certificates.store', props.orderList.batch_id), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                formCertificates.reset();
+                emit('refresh');
+            },
+            //So the same file can be chosen again after a refusal
+            onFinish: () => {
+                event.target.value = '';
+            },
+        });
+    }
+
+    const formUnmark = useForm({
+        supplier_group: null,
+        step: null,
     });
 
     //Variables
@@ -188,6 +244,34 @@
      * would be gone on the next open.
      */
     function markOrdered(group) {
+        /*
+         * No confirmation: the mark is reversible - see unmark() - so asking first only added a click
+         * to the step most blocks take. Delivered, which cannot be withdrawn, still asks.
+         */
+        submitMarkOrdered(group);
+    }
+
+    /**
+     * Take back a quoted or ordered mark made on this block by hand.
+     *
+     * Both are only a merchant's name in a list on the batch, so this restores exactly what was there
+     * before. Delivered is not offered: it writes the batch's retained delivery measurement.
+     */
+    function unmark(group, step) {
+        if (formUnmark.processing) {
+            return;
+        }
+
+        formUnmark.supplier_group = group.supplierGroup;
+        formUnmark.step = step;
+
+        formUnmark.post(route('batch.group.unmark', props.orderList.batch_id), {
+            preserveScroll: true,
+            onSuccess: () => emit('refresh'),
+        });
+    }
+
+    function submitMarkOrdered(group) {
         if (formMarkOrdered.processing) {
             return;
         }
@@ -218,6 +302,17 @@
      * back false for that block and the route refuses it.
      */
     function markDelivered(group) {
+        askToConfirm({
+            title: "Record this material as delivered?",
+            message: `This tells the page the ${shared.supplierGroupLabel(group.supplierGroup)} steel is in the rack.`
+                + ` When every merchant is marked, the card reads Delivered and stops being chased against its deadline.`,
+            note: "There is no undo for this mark. Only press it once the steel has actually arrived.",
+            confirmLabel: "Mark as delivered",
+            onConfirmed: () => submitMarkDelivered(group),
+        });
+    }
+
+    function submitMarkDelivered(group) {
         if (formMarkDelivered.processing) {
             return;
         }
@@ -226,7 +321,14 @@
 
         formMarkDelivered.post(route('batch.group.delivered', props.orderList.batch_id), {
             preserveScroll: true,
-            onSuccess: () => emit('refresh'),
+            onSuccess: () => {
+                //The paperwork is the next thing somebody does with steel that has just turned up
+                if (group.certificated) {
+                    selectTab(group, 'certificates');
+                }
+
+                emit('refresh');
+            },
         });
     }
 
@@ -291,7 +393,7 @@
 <template>
     <Modal @closeModal="$emit('closeModal')">
         <div class="px-4 sm:px-6 w-[90vw] max-w-3xl">
-            <h3 id="modal-title" class="text-2xl font-bold text-center text-gray-900">
+            <h3 id="modal-title" class="text-2xl font-bold tracking-wide text-center text-[#0e3b4a] uppercase">
                 Order
             </h3>
             <p class="mt-1 text-sm text-center text-gray-500">
@@ -311,15 +413,20 @@
                 Nothing to buy. On a nested batch that means no nest was saved against it; on the
                 pending card it means nothing in the Nesting column is cut from stock lengths yet.
             -->
-            <p v-else-if="groups.length === 0" class="py-16 text-center text-gray-600">
+            <p v-else-if="groups.length === 0 && unassigned.length === 0" class="py-16 text-center text-gray-600">
                 There is nothing to order on this batch.
             </p>
 
             <div v-else class="mt-5 space-y-4">
+                <div v-if="unassigned.length > 0" class="p-3 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
+                    <p class="font-semibold">Not on any order below - buy these another way:</p>
+                    <p>{{ unassigned.join(', ') }}</p>
+                </div>
+
                 <div
                     v-for="group in groups"
                     :key="group.supplierGroup"
-                    class="p-3 border-2 border-gray-300 rounded-xl"
+                    class="p-3 border-2 border-[#0e3b4a]"
                 >
                     <div class="flex items-start justify-between gap-4">
                         <div class="min-w-0">
@@ -359,13 +466,13 @@
                             -->
                             <p
                                 :class="group.delivered
-                                    ? 'text-teal-800 bg-teal-100'
+                                    ? 'text-teal-800'
                                     : (group.ordered
-                                        ? 'text-green-800 bg-green-100'
+                                        ? 'text-green-800'
                                         : (group.quoted
-                                            ? 'text-blue-800 bg-blue-100'
-                                            : 'text-yellow-800 bg-yellow-100'))"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold rounded-lg shrink-0"
+                                            ? 'text-blue-800'
+                                            : 'text-yellow-800'))"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold shrink-0"
                             >
                                 <i
                                     :class="group.delivered
@@ -428,38 +535,49 @@
                                 :title="'Record that the price for the '
                                     + shared.supplierGroupLabel(group.supplierGroup)
                                     + ' material is in, without asking for a quote here'"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-blue-800 transition-colors duration-150 bg-white border border-blue-300 rounded-lg shadow-sm hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-blue-800 transition-all duration-150 bg-white border-2 border-blue-800 shadow-[3px_3px_0_#93c5fd] hover:bg-blue-50 hover:shadow-[1px_1px_0_#93c5fd] hover:translate-x-[2px] hover:translate-y-[2px] disabled:cursor-not-allowed disabled:border-gray-200 disabled:shadow-none disabled:text-gray-400"
                             >
                                 <i class="fa-solid fa-tags text-[10px]"></i>
                                 Mark as quoted
                             </button>
 
                             <button
-                                v-else-if="!group.ordered && group.canMarkOrdered && !isOpenBatch"
+                                v-if="!group.ordered && group.canMarkOrdered && !isOpenBatch"
                                 type="button"
                                 @click="markOrdered(group)"
                                 :disabled="formMarkOrdered.processing"
                                 :title="'Record that you have ordered the '
                                     + shared.supplierGroupLabel(group.supplierGroup)
                                     + ' material, without placing an order here'"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-indigo-800 transition-colors duration-150 bg-white border border-indigo-300 rounded-lg shadow-sm hover:bg-indigo-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-indigo-800 transition-all duration-150 bg-white border-2 border-indigo-800 shadow-[3px_3px_0_#a5b4fc] hover:bg-indigo-50 hover:shadow-[1px_1px_0_#a5b4fc] hover:translate-x-[2px] hover:translate-y-[2px] disabled:cursor-not-allowed disabled:border-gray-200 disabled:shadow-none disabled:text-gray-400"
                             >
                                 <i class="fa-solid fa-cart-shopping text-[10px]"></i>
                                 Mark as ordered
                             </button>
 
                             <button
-                                v-else-if="!group.delivered && group.canMarkDelivered && !isOpenBatch"
+                                v-if="group.ordered && !group.delivered && group.canMarkDelivered && !isOpenBatch"
                                 type="button"
                                 @click="markDelivered(group)"
                                 :disabled="formMarkDelivered.processing"
                                 :title="'Record that the '
                                     + shared.supplierGroupLabel(group.supplierGroup)
                                     + ' material has arrived, without booking in a delivery here'"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-teal-800 transition-colors duration-150 bg-white border border-teal-300 rounded-lg shadow-sm hover:bg-teal-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-teal-800 transition-all duration-150 bg-white border-2 border-teal-800 shadow-[3px_3px_0_#5eead4] hover:bg-teal-50 hover:shadow-[1px_1px_0_#5eead4] hover:translate-x-[2px] hover:translate-y-[2px] disabled:cursor-not-allowed disabled:border-gray-200 disabled:shadow-none disabled:text-gray-400"
                             >
                                 <i class="fa-solid fa-truck text-[10px]"></i>
                                 Mark as delivered
+                            </button>
+
+                            <!-- Takes back a mark made by hand, which is what lets the ordered one go unconfirmed -->
+                            <button
+                                v-if="group.canUndoOrdered || group.canUndoQuoted"
+                                type="button"
+                                @click="unmark(group, group.canUndoOrdered ? 'ordered' : 'quoted')"
+                                :disabled="formUnmark.processing"
+                                class="h-8 px-1.5 text-xs font-medium text-gray-500 underline transition-colors duration-150 hover:text-gray-800 disabled:cursor-not-allowed"
+                            >
+                                Undo
                             </button>
                         </div>
                     </div>
@@ -481,7 +599,7 @@
                             :class="activeTab(group) === tab.key
                                 ? 'border-blue-300 bg-blue-50 text-blue-900'
                                 : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors duration-150 border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors duration-150 border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
                         >
                             <!-- The state's colour only while the tab can be opened: a dead tab is grey all through -->
                             <i
@@ -523,8 +641,12 @@
                             -->
                             <pre
                                 :class="isOpenBatch ? 'min-h-[5.5rem] sm:min-h-[6.5rem]' : null"
-                                class="p-3 pr-24 overflow-x-auto text-sm text-gray-800 rounded-lg bg-gray-50"
-                            >{{ group.lines.join('\n') }}</pre>
+                                class="p-3 pr-24 overflow-auto max-h-[45vh] text-sm text-gray-800 bg-gray-50"
+                            >{{ group.lines.length > 0 ? group.lines.join('\n') : 'Nothing on this list.' }}</pre>
+
+                            <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
+                                <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>
+                            </ul>
 
                             <!--
                                 In the corner of the lines it copies, rather than under them or in
@@ -545,7 +667,7 @@
                                 type="button"
                                 @click="copyGroup(group)"
                                 :title="'Copy the ' + shared.supplierGroupLabel(group.supplierGroup) + ' list'"
-                                class="absolute inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-gray-600 transition-colors duration-150 bg-white border border-gray-300 rounded-lg shadow-sm top-2 right-2 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
+                                class="absolute inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-gray-600 transition-colors duration-150 bg-white border border-gray-300 shadow-sm top-2 right-2 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
                             >
                                 <i
                                     :class="copiedGroup === group.supplierGroup
@@ -573,23 +695,63 @@
                         somebody picks the one they are after. Links, not contents: they live on the
                         private disk, and the route checks the certificate's order belongs to you.
                     -->
-                    <div
-                        v-else-if="activeTab(group) === 'certificates'"
-                        class="mt-3 overflow-hidden border border-green-200 divide-y divide-green-100 rounded-lg"
-                    >
-                        <a
-                            v-for="certificate in group.certificates"
-                            :key="certificate.id"
-                            :href="certificate.url"
-                            class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-green-900 transition-colors duration-150 bg-green-50 hover:bg-green-100"
+                    <div v-else-if="activeTab(group) === 'certificates'">
+                        <div
+                            v-if="group.certificates.length > 0"
+                            class="overflow-hidden border border-green-200 divide-y divide-green-100"
                         >
-                            <i class="fa-solid fa-file-arrow-down text-[11px] shrink-0"></i>
-                            <span class="truncate">{{ certificate.filename }}</span>
-                        </a>
+                            <a
+                                v-for="certificate in group.certificates"
+                                :key="certificate.id"
+                                :href="certificate.url"
+                                class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-green-900 transition-colors duration-150 bg-green-50 hover:bg-green-100"
+                            >
+                                <i class="fa-solid fa-file-arrow-down text-[11px] shrink-0"></i>
+                                <span class="truncate">{{ certificate.filename }}</span>
+                            </a>
+                        </div>
+                        <p v-else class="text-xs text-gray-500">Nothing attached yet.</p>
+
+                        <template v-if="!isOpenBatch">
+                            <input
+                                :ref="element => certificateInputs[group.supplierGroup] = element"
+                                type="file"
+                                multiple
+                                accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.tif,.tiff"
+                                class="hidden"
+                                @change="event => certificatesPicked(group, event)"
+                            />
+                            <button
+                                type="button"
+                                @click="chooseCertificates(group)"
+                                :disabled="formCertificates.processing"
+                                class="mt-2.5 inline-flex items-center gap-2 border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                            >
+                                <i class="text-xs fa-solid fa-paperclip"></i>
+                                {{ formCertificates.processing && formCertificates.supplier_group === group.supplierGroup
+                                    ? 'Uploading...'
+                                    : (group.certificates.length > 0 ? 'Attach another' : 'Attach certificates') }}
+                            </button>
+                            <p v-if="formCertificates.errors.certificates && formCertificates.supplier_group === group.supplierGroup" class="mt-1.5 text-xs font-medium text-red-600">
+                                {{ formCertificates.errors.certificates }}
+                            </p>
+                        </template>
                     </div>
 
                 </div>
             </div>
         </div>
     </Modal>
+
+    <ConfirmModal
+        v-if="confirmDialog"
+        :title="confirmDialog.title"
+        :message="confirmDialog.message"
+        :note="confirmDialog.note"
+        :confirmLabel="confirmDialog.confirmLabel"
+        :tone="confirmDialog.tone"
+        :acknowledgeOnly="confirmDialog.acknowledgeOnly ?? false"
+        @confirm="confirmDialogAccepted()"
+        @cancel="confirmDialogCancelled()"
+    />
 </template>
