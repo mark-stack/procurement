@@ -350,7 +350,8 @@ class StandardSectionCheck
     /** @param  array<string, mixed>  $row */
     private function alreadyStocked(array $row): bool
     {
-        return $this->family($row['product_category'])->contains(fn (Product $p) => $p->material === $row['material']
+        //Retired rows count: a size an admin retired must not be proposed again by the next upload that asks for it
+        return $this->family($row['product_category'], includeRetired: true)->contains(fn (Product $p) => $p->material === $row['material']
             && $p->grade === $row['grade']
             && $p->surface === $row['surface']
             && $this->same($p->nominal_length, $row['nominal_length'])
@@ -379,11 +380,11 @@ class StandardSectionCheck
      *
      * @return \Illuminate\Support\Collection<int, Product>
      */
-    private function family(string $category)
+    private function family(string $category, bool $includeRetired = false)
     {
-        return $this->family[$category] ??= Product::query()
+        return $this->family[$category.($includeRetired ? '+retired' : '')] ??= Product::query()
             ->platformCreated()
-            ->active()
+            ->when(! $includeRetired, fn ($query) => $query->active())
             ->where('product_category', $category)
             ->get();
     }

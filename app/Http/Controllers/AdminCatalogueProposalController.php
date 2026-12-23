@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What an admin decides about a row a customer's upload added.
@@ -28,14 +29,27 @@ class AdminCatalogueProposalController extends Controller
     {
         $count = $this->close($request, deprecate: false);
 
-        return back()->with('success', $count === 1 ? 'Row approved.' : "{$count} rows approved.");
+        return $this->answer($request, $count, 'approved');
     }
 
     public function deprecate(Request $request): RedirectResponse
     {
         $count = $this->close($request, deprecate: true);
 
-        return back()->with('success', $count === 1 ? 'Row retired.' : "{$count} rows retired.");
+        return $this->answer($request, $count, 'retired');
+    }
+
+    private function answer(Request $request, int $count, string $verb): RedirectResponse
+    {
+        $asked = count($request->input('ids', []));
+
+        if ($count === 0) {
+            return back()->with('warning', 'Nothing was '.$verb.': the rows were already decided, or their mass changed since the page loaded. Reload and look again.');
+        }
+
+        $message = $count === 1 ? "Row {$verb}." : "{$count} rows {$verb}.";
+
+        return back()->with($count < $asked ? 'warning' : 'success', $count < $asked ? $message.' Some were skipped - already decided, or their mass changed. Reload to check.' : $message);
     }
 
     private function close(Request $request, bool $deprecate): int
@@ -43,25 +57,38 @@ class AdminCatalogueProposalController extends Controller
         $validated = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['integer'],
+            //What the page showed, id => kg_per_m. A row whose mass has moved since is left for another look
+            'masses' => ['sometimes', 'array'],
+            'masses.*' => ['numeric'],
         ]);
 
-        $count = 0;
+        $seen = $validated['masses'] ?? [];
 
-        //One at a time, through the model, so each decision is written to the change log
-        Product::query()
-            ->platformCreated()
-            ->awaitingReview()
-            ->whereIn('id', $validated['ids'])
-            ->get()
-            ->each(function (Product $product) use ($deprecate, &$count) {
-                $product->update([
-                    'reviewed_at' => now(),
-                    'reviewed_by' => auth()->id(),
-                    ...($deprecate ? ['deprecated' => true] : []),
-                ]);
-                $count++;
-            });
+        //Locked, so two admins deciding on one size cannot both pass the awaiting-review test
+        return DB::transaction(function () use ($validated, $seen, $deprecate) {
+            $count = 0;
 
-        return $count;
+            //One at a time, through the model, so each decision is written to the change log
+            Product::query()
+                ->platformCreated()
+                ->awaitingReview()
+                ->whereIn('id', $validated['ids'])
+                ->lockForUpdate()
+                ->get()
+                ->each(function (Product $product) use ($deprecate, $seen, &$count) {
+                    if (isset($seen[$product->id]) && abs((float) $seen[$product->id] - (float) $product->kg_per_m) > 0.0001) {
+                        return;
+                    }
+
+                    $product->update([
+                        'reviewed_at' => now(),
+                        'reviewed_by' => auth()->id(),
+                        ...($deprecate ? ['deprecated' => true] : []),
+                    ]);
+                    $count++;
+                });
+
+            return $count;
+        });
     }
 }

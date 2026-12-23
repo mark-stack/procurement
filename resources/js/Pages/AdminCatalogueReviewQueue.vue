@@ -22,7 +22,8 @@
             return;
         }
 
-        router.post(route(routeName), {ids: size.ids}, {preserveScroll: true});
+        //masses: what this page showed, so a row edited since is skipped rather than signed off unseen
+        router.post(route(routeName), {ids: size.ids, masses: size.masses}, {preserveScroll: true});
     }
 </script>
 
@@ -67,11 +68,17 @@
                             >
                                 <td class="py-2 pr-4">
                                     <div class="font-medium">{{ size.description }}</div>
-                                    <div class="text-xs text-gray-500" :title="size.provenance">{{ size.provenance }}</div>
+                                    <div class="text-xs text-gray-500 max-w-md break-words">{{ size.provenance }}</div>
+                                    <div class="text-xs text-gray-500">
+                                        {{ size.project_id ? 'Asked for by project #' + size.project_id : 'The project that asked has been deleted' }}
+                                    </div>
                                 </td>
                                 <td class="py-2 pr-4">{{ size.category }} · {{ size.material }} · {{ size.grade }} · {{ size.surface }}</td>
                                 <td class="py-2 pr-4">{{ size.lengths.map(l => l / 1000 + 'm').join(', ') }}</td>
-                                <td class="py-2 pr-4">{{ size.kg_per_m }}</td>
+                                <td class="py-2 pr-4">
+                                    {{ size.kg_per_m }}
+                                    <div class="text-xs text-amber-700">Worked out, not looked up</div>
+                                </td>
                                 <td class="py-2 pr-4">
                                     <span :title="size.proposed_at">{{ ago(size.proposed_at) }}</span>
                                     <span
@@ -84,12 +91,17 @@
                                         :href="route('admin.materials.index', {search: size.description})"
                                         class="mr-4 text-blue-600 hover:underline"
                                     >Open</Link>
+                                    <span
+                                        v-if="size.retired"
+                                        class="mr-4 px-2 py-0.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-full"
+                                    >Already retired</span>
                                     <button
                                         type="button"
                                         class="mr-4 text-gray-700 hover:underline dark:text-gray-200"
-                                        @click="decide('admin.catalogue-reviews.approve', size)"
-                                    >Approve</button>
+                                        @click="decide('admin.catalogue-reviews.approve', size, size.retired ? 'Close this review without un-retiring the row?' : `Approve ${size.description} at ${size.kg_per_m} kg/m? Check it against your supplier guide first.`)"
+                                    >{{ size.retired ? 'Close' : 'Approve' }}</button>
                                     <button
+                                        v-if="!size.retired"
                                         type="button"
                                         class="text-red-600 hover:underline"
                                         @click="decide('admin.catalogue-reviews.deprecate', size, 'Retire this size? It stops being matched; nothing already cut to it changes.')"

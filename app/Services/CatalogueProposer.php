@@ -8,6 +8,8 @@ use App\Models\Product;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\CatalogueRowsProposedEmail;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -61,6 +63,23 @@ class CatalogueProposer
             return 0;
         }
 
+        /*
+         * One proposal at a time, platform-wide. The check reads the catalogue and the insert writes
+         * it, and the table has no unique key on a spec to stop two uploads asking for the same size
+         * at once from each adding it. Whoever waits re-checks and finds the rows already there.
+         */
+        try {
+            return Cache::lock('catalogue-proposals', 30)->block(10, fn () => $this->propose($description, $spec, $project));
+        } catch (LockTimeoutException) {
+            return 0;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $spec
+     */
+    private function propose(string $description, array $spec, Project $project): int
+    {
         //Fresh each time: its view of the catalogue is read once, and a row added a moment ago must be in it
         $check = (new StandardSectionCheck)->check($spec);
 

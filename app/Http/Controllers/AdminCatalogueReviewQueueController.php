@@ -59,6 +59,9 @@ class AdminCatalogueReviewQueueController extends Controller
                     'surface' => $first->surface,
                     'kg_per_m' => $first->kg_per_m,
                     'provenance' => $first->baseline_supplier,
+                    'masses' => $rows->mapWithKeys(fn (Product $row) => [$row->id => $row->kg_per_m])->all(),
+                    //Retired by hand on the materials screen while still unread: nothing left to approve
+                    'retired' => (bool) $first->deprecated,
                     'project_id' => $first->proposed_from_project_id,
                     'proposed_at' => $first->proposed_at?->toIso8601String(),
                     'overdue' => $first->proposed_at?->lte(now()->subHours(self::OVERDUE_AFTER_HOURS)) ?? false,
