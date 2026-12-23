@@ -41,7 +41,7 @@
      * Limits. Kept in step with App\Http\Requests\StoreProjectRequest, which is
      * where they are actually enforced.
      */
-    const MAX_FILES = 5;
+    const MAX_FILES = 10;
     const MAX_FILE_BYTES = 1024 * 1024;
 
     //Matches Project::MAX_NAME_CHARACTERS, which is where it is actually enforced
@@ -577,18 +577,31 @@
         freezeView.value = true;
         addMaterialsError.value = null;
 
+        const refusals = [];
+
         for(const file of files){
             const outcome = await postOneToExisting(project, file);
 
             if(!outcome.ok){
-                importWarning.value = outcome.message;
-                warningDismissed.value = false;
-                freezeView.value = false;
-                return;
+                //Kept going: one file refused (a bolt list, say) says nothing about the files after it
+                refusals.push(outcome.message);
+                continue;
             }
 
             //A file that went through is no longer waiting to be sent, whatever the next one does
             removeFile(file.name);
+        }
+
+        if(refusals.length > 0){
+            importWarning.value = refusals.join(" ");
+            warningDismissed.value = false;
+            freezeView.value = false;
+
+            //Only when nothing went in is there nothing to open; otherwise the refused files stay listed
+            if(refusals.length < files.length){
+                router.reload({preserveScroll: true});
+            }
+            return;
         }
 
         reloadAndDownloadModal({id: project.id, name: project.name});
