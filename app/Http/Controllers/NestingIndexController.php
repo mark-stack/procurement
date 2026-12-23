@@ -429,7 +429,7 @@ class NestingIndexController extends Controller
                      * delivered has nothing to show one for. A closed batch is its own record and
                      * takes no more.
                      */
-                    'canAttachCertificates' => in_array($milestone, ['DELIVERED', 'CUT'], true)
+                    'canAttachCertificates' => in_array($milestone, ['ORDERED', 'DELIVERED', 'CUT'], true)
                         ? ! $batch->done
                         : null,
                 ];
