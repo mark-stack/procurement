@@ -172,6 +172,14 @@ class BatchOrderListController extends Controller
                 'orderedByMark' => $order === null
                     && ($wholeBatchOrdered || in_array($supplierGroup, $markedGroups, true)),
                 'purchaseOrderNumber' => $order?->purchase_order_number,
+                //Marks this very block carries, which are the two that can be taken back - see BatchUnmarkGroupController
+                'canUndoOrdered' => $canMarkOrdered === true
+                    && $order === null
+                    && in_array($supplierGroup, $markedGroups, true)
+                    && ! in_array($supplierGroup, $deliveredGroups, true),
+                'canUndoQuoted' => $canMarkQuoted === true
+                    && ! $ordered
+                    && in_array($supplierGroup, $quotedGroups, true),
                 /*
                  * And whether its price is in, which is the step the block offers before that one.
                  *

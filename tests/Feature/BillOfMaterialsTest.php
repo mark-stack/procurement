@@ -2,6 +2,7 @@
 
 use App\Enums\GradeEnums;
 use App\Enums\MaterialEnums;
+use App\Enums\MeasurementUnitEnums;
 use App\Enums\ProductEnums;
 use App\Enums\SurfaceEnums;
 use App\Models\Batch;
@@ -423,4 +424,44 @@ it('does not fall over on an option index that is not there, and says the row is
 
     expect(RawMaterialQuote::find($row->id))->not->toBeNull()
         ->and(count(unserialize($row->fresh()->general_product_matches)['results']))->toBe(2);
+});
+
+it('ticks the product this business chose the last time the same line was clarified', function () {
+    $business = createBusiness('biz1');
+    $user = createUser(1, $business, false, true);
+
+    $options = [
+        ['product_category' => ProductEnums::PFC->value, 'nominal_height' => 200, 'grade' => GradeEnums::GR300->value, 'surface' => SurfaceEnums::NONE->value],
+        ['product_category' => ProductEnums::PFC->value, 'nominal_height' => 250, 'grade' => GradeEnums::GR300->value, 'surface' => SurfaceEnums::NONE->value],
+    ];
+
+    $row = fn ($project, array $results) => RawMaterialQuote::create([
+        'csv_index' => 1,
+        'description' => '200PFC',
+        'product_category' => ProductEnums::PFC->value,
+        'material' => MaterialEnums::PLAIN_CARBON_STEEL->value,
+        'grade' => GradeEnums::GR300->value,
+        'surface' => SurfaceEnums::NONE->value,
+        'nominal_units' => MeasurementUnitEnums::MILLIMETERS->value,
+        'length_required' => 6000,
+        'sub_qty' => 1,
+        'project_id' => $project->id,
+        'general_product_matches' => serialize(['supplierGroup' => 'STEEL_MERCHANT', 'results' => $results]),
+        'assembly_mark' => '',
+    ]);
+
+    $earlier = createProject($user);
+    $row($earlier, [$options[1]]);
+
+    $project = createProject($user, 'Second job');
+    $row($project, $options);
+
+    $matches = $this->actingAs($user)->getJson(route('download.bom', $project))
+        ->assertOk()
+        ->json('downloadedBomData.data.partialProductMatches');
+
+    //Offered, not applied: the radio arrives ticked and the person still presses Save
+    expect($matches)->toHaveCount(1)
+        ->and($matches[0]['selected'])->toBe(1)
+        ->and($matches[0]['suggested'])->toBe(1);
 });

@@ -105,10 +105,18 @@
                 label: 'Certificates',
                 icon: 'fa-solid fa-file-lines',
                 badge: group.certificates.length > 0 ? String(group.certificates.length) : null,
-                available: group.certificates.length > 0,
+                /*
+                 * Also once the steel is in, with none attached: the tab is where they are attached
+                 * from, so it has to open to be asked. Never on the open batch, which has no batch row
+                 * to hold a file.
+                 */
+                available: group.certificates.length > 0
+                    || (group.delivered && (props.orderList?.batch_id ?? null) !== null),
                 title: group.certificates.length > 0
                     ? 'The mill certificates that have come in for this order'
-                    : 'No mill certificate has come in for this group yet',
+                    : (group.delivered
+                        ? 'Attach the mill certificates that came with this delivery'
+                        : 'No mill certificate has come in for this group yet'),
             });
         }
 
@@ -129,6 +137,46 @@
 
     const formMarkDelivered = useForm({
         supplier_group: null,
+    });
+
+    //Certificates are attached from this modal, straight after the steel is marked delivered
+    const formCertificates = useForm({
+        supplier_group: null,
+        certificates: [],
+    });
+    const certificateInputs = ref({});
+
+    function chooseCertificates(group) {
+        certificateInputs.value[group.supplierGroup]?.click();
+    }
+
+    function certificatesPicked(group, event) {
+        const picked = Array.from(event.target.files ?? []);
+
+        if (picked.length === 0 || formCertificates.processing) {
+            return;
+        }
+
+        formCertificates.supplier_group = group.supplierGroup;
+        formCertificates.certificates = picked;
+
+        formCertificates.post(route('batch.certificates.store', props.orderList.batch_id), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                formCertificates.reset();
+                emit('refresh');
+            },
+            //So the same file can be chosen again after a refusal
+            onFinish: () => {
+                event.target.value = '';
+            },
+        });
+    }
+
+    const formUnmark = useForm({
+        supplier_group: null,
+        step: null,
     });
 
     //Variables
@@ -196,13 +244,30 @@
      * would be gone on the next open.
      */
     function markOrdered(group) {
-        askToConfirm({
-            title: "Record this material as ordered?",
-            message: `This tells the page the ${shared.supplierGroupLabel(group.supplierGroup)} material has been bought.`
-                + ` Its card stops counting the quoting time against the deadline.`,
-            note: "There is no undo for this mark.",
-            confirmLabel: "Mark as ordered",
-            onConfirmed: () => submitMarkOrdered(group),
+        /*
+         * No confirmation: the mark is reversible - see unmark() - so asking first only added a click
+         * to the step most blocks take. Delivered, which cannot be withdrawn, still asks.
+         */
+        submitMarkOrdered(group);
+    }
+
+    /**
+     * Take back a quoted or ordered mark made on this block by hand.
+     *
+     * Both are only a merchant's name in a list on the batch, so this restores exactly what was there
+     * before. Delivered is not offered: it writes the batch's retained delivery measurement.
+     */
+    function unmark(group, step) {
+        if (formUnmark.processing) {
+            return;
+        }
+
+        formUnmark.supplier_group = group.supplierGroup;
+        formUnmark.step = step;
+
+        formUnmark.post(route('batch.group.unmark', props.orderList.batch_id), {
+            preserveScroll: true,
+            onSuccess: () => emit('refresh'),
         });
     }
 
@@ -256,7 +321,14 @@
 
         formMarkDelivered.post(route('batch.group.delivered', props.orderList.batch_id), {
             preserveScroll: true,
-            onSuccess: () => emit('refresh'),
+            onSuccess: () => {
+                //The paperwork is the next thing somebody does with steel that has just turned up
+                if (group.certificated) {
+                    selectTab(group, 'certificates');
+                }
+
+                emit('refresh');
+            },
         });
     }
 
@@ -470,7 +542,7 @@
                             </button>
 
                             <button
-                                v-else-if="!group.ordered && group.canMarkOrdered && !isOpenBatch"
+                                v-if="!group.ordered && group.canMarkOrdered && !isOpenBatch"
                                 type="button"
                                 @click="markOrdered(group)"
                                 :disabled="formMarkOrdered.processing"
@@ -484,7 +556,7 @@
                             </button>
 
                             <button
-                                v-else-if="!group.delivered && group.canMarkDelivered && !isOpenBatch"
+                                v-if="group.ordered && !group.delivered && group.canMarkDelivered && !isOpenBatch"
                                 type="button"
                                 @click="markDelivered(group)"
                                 :disabled="formMarkDelivered.processing"
@@ -495,6 +567,17 @@
                             >
                                 <i class="fa-solid fa-truck text-[10px]"></i>
                                 Mark as delivered
+                            </button>
+
+                            <!-- Takes back a mark made by hand, which is what lets the ordered one go unconfirmed -->
+                            <button
+                                v-if="group.canUndoOrdered || group.canUndoQuoted"
+                                type="button"
+                                @click="unmark(group, group.canUndoOrdered ? 'ordered' : 'quoted')"
+                                :disabled="formUnmark.processing"
+                                class="h-8 px-1.5 text-xs font-medium text-gray-500 underline transition-colors duration-150 hover:text-gray-800 disabled:cursor-not-allowed"
+                            >
+                                Undo
                             </button>
                         </div>
                     </div>
@@ -612,19 +695,47 @@
                         somebody picks the one they are after. Links, not contents: they live on the
                         private disk, and the route checks the certificate's order belongs to you.
                     -->
-                    <div
-                        v-else-if="activeTab(group) === 'certificates'"
-                        class="mt-3 overflow-hidden border border-green-200 divide-y divide-green-100 rounded-lg"
-                    >
-                        <a
-                            v-for="certificate in group.certificates"
-                            :key="certificate.id"
-                            :href="certificate.url"
-                            class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-green-900 transition-colors duration-150 bg-green-50 hover:bg-green-100"
+                    <div v-else-if="activeTab(group) === 'certificates'">
+                        <div
+                            v-if="group.certificates.length > 0"
+                            class="overflow-hidden border border-green-200 divide-y divide-green-100 rounded-lg"
                         >
-                            <i class="fa-solid fa-file-arrow-down text-[11px] shrink-0"></i>
-                            <span class="truncate">{{ certificate.filename }}</span>
-                        </a>
+                            <a
+                                v-for="certificate in group.certificates"
+                                :key="certificate.id"
+                                :href="certificate.url"
+                                class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-green-900 transition-colors duration-150 bg-green-50 hover:bg-green-100"
+                            >
+                                <i class="fa-solid fa-file-arrow-down text-[11px] shrink-0"></i>
+                                <span class="truncate">{{ certificate.filename }}</span>
+                            </a>
+                        </div>
+                        <p v-else class="text-xs text-gray-500">Nothing attached yet.</p>
+
+                        <template v-if="!isOpenBatch">
+                            <input
+                                :ref="element => certificateInputs[group.supplierGroup] = element"
+                                type="file"
+                                multiple
+                                accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.tif,.tiff"
+                                class="hidden"
+                                @change="event => certificatesPicked(group, event)"
+                            />
+                            <button
+                                type="button"
+                                @click="chooseCertificates(group)"
+                                :disabled="formCertificates.processing"
+                                class="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                            >
+                                <i class="text-xs fa-solid fa-paperclip"></i>
+                                {{ formCertificates.processing && formCertificates.supplier_group === group.supplierGroup
+                                    ? 'Uploading...'
+                                    : (group.certificates.length > 0 ? 'Attach another' : 'Attach certificates') }}
+                            </button>
+                            <p v-if="formCertificates.errors.certificates && formCertificates.supplier_group === group.supplierGroup" class="mt-1.5 text-xs font-medium text-red-600">
+                                {{ formCertificates.errors.certificates }}
+                            </p>
+                        </template>
                     </div>
 
                 </div>
