@@ -184,8 +184,66 @@ class StoreTemplateRequest extends FormRequest
     {
         return [
             $this->recordChecks(),
+            $this->noLiveTwin(),
             $this->passingTest(),
         ];
+    }
+
+    /**
+     * Whether the live-twin check applies. Always when creating; an update narrows it.
+     */
+    protected function checksLiveTwin(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Refuses a live template whose heading labels are exactly another live template's.
+     *
+     * The test reports a template that reads the same heading row as another, but only at the moment
+     * it is run: switching a template on later, or saving two that were each tested before the other
+     * existed, never meets that check - and both would then read the same table, so the customer
+     * orders twice the steel. Identical labels in the same order find the same row of every sheet, so
+     * it is the one case that can be refused without a sample. Overlapping-but-different labels are
+     * still the test's to report.
+     */
+    protected function noLiveTwin(): callable
+    {
+        return function (Validator $validator) {
+            $business = $this->route('business');
+
+            if ($validator->errors()->isNotEmpty() || ! $business instanceof Business
+                || ! $this->boolean('active') || ! $this->checksLiveTwin()) {
+                return;
+            }
+
+            $labels = $this->labelKey($this->input('expected_heading_labels'));
+            $self = $this->route('template');
+
+            $twin = $business->detectableTemplates()
+                ->where('active', true)
+                ->when($self instanceof Template, fn ($query) => $query->whereKeyNot($self->getKey()))
+                ->get()
+                ->first(fn (Template $other) => $this->labelKey($other->expected_heading_labels) === $labels);
+
+            if ($twin) {
+                $validator->errors()->add('active', sprintf(
+                    'Live template "%s" already finds a table by exactly these heading labels, so both would read it and the customer would order twice the steel. Switch that one off first.',
+                    $twin->name,
+                ));
+            }
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function labelKey(mixed $labels): array
+    {
+        return array_values(array_map(
+            fn ($label) => Str::lower(trim((string) $label)),
+            is_array($labels) ? $labels : [],
+        ));
     }
 
     /**
@@ -232,7 +290,7 @@ class StoreTemplateRequest extends FormRequest
                 return;
             }
 
-            if ((new TemplateTestCertificate)->matches($this->input('template_test_token'), $business, $this->all())) {
+            if ((new TemplateTestCertificate)->matches($this->input('template_test_token'), $business, $this->all(), $this->user()?->id)) {
                 return;
             }
 

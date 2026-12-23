@@ -63,7 +63,12 @@ function templatePayload(array $overrides = [], ?Business $business = null): arr
     ], $overrides);
 
     if ($business !== null) {
-        $payload['template_test_token'] = (new TemplateTestCertificate)->issue($business, $payload);
+        $payload['template_test_token'] = (new TemplateTestCertificate)->issue(
+            $business,
+            $payload,
+            //The token is bound to the admin who ran the test; these tests post as the one admin they made
+            \App\Models\User::where('is_admin', true)->orderBy('id')->value('id'),
+        );
     }
 
     return $payload;

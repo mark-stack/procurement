@@ -7,6 +7,7 @@ use App\Enums\TemplateSourceEnums;
 use App\Http\Requests\StoreTemplateRequest;
 use App\Http\Requests\UpdateTemplateRequest;
 use App\Models\Business;
+use App\Models\ImportRun;
 use App\Models\Template;
 use App\Models\TemplateLearningAttempt;
 use App\Services\TemplateChecks;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class TemplateController extends Controller
 {
@@ -28,6 +30,9 @@ class TemplateController extends Controller
      *
      * The same mistake on the admin users page measured an 11.5MB response.
      */
+    //How recent a read makes a template "in use" for the delete guard
+    private const IN_USE_DAYS = 30;
+
     private const COLUMNS = [
         'id',
         'business_id',
@@ -110,7 +115,17 @@ class TemplateController extends Controller
          * the ones they were not looking at, which is the case worth having: one customer's format
          * usually arrives several times before anybody gets to it.
          */
-        $resolved = $learning->resolveSettled($business, $template, $request->user());
+        /*
+         * The template is already saved, so a sample that cannot be read must not turn this into a 500:
+         * the admin would press Create again and be told the name is taken. The attempts stay open and
+         * the next template recorded tries them again.
+         */
+        try {
+            $resolved = $learning->resolveSettled($business, $template, $request->user());
+        } catch (Throwable $e) {
+            report($e);
+            $resolved = 0;
+        }
 
         return back()->with($resolved > 0 ? [
             'success' => sprintf(
@@ -133,9 +148,20 @@ class TemplateController extends Controller
          * read now has to carry one - see UpdateTemplateRequest - and it is proof of a test rather
          * than a column of the table.
          */
-        $template->update(
-            collect($request->validated())->except('template_test_token')->all(),
-        );
+        $attributes = collect($request->validated())->except(['template_test_token', 'version'])->all();
+
+        /*
+         * A person has just changed what a machine-written template reads and watched it pass a test
+         * against a real sheet, which is more than a review is. Leaving the old stamp would show a
+         * template as read by somebody last month when its cells are not the ones they read; leaving
+         * it empty would keep a template an admin has just rewritten in the unread queue.
+         */
+        if ($request->changesWhatIsRead() && ($template->generated_by_ai || $template->reviewed_at !== null)) {
+            $attributes['reviewed_at'] = now();
+            $attributes['reviewed_by_user_id'] = $request->user()?->id;
+        }
+
+        $template->update($attributes);
 
         return back();
     }
@@ -145,6 +171,19 @@ class TemplateController extends Controller
      */
     public function destroy(Business $business, Template $template): RedirectResponse
     {
+        /*
+         * A template that has read an upload in the last month is in use, and the delete is a hard one:
+         * the row goes and so does its screenshot, which the change log leaves out. Switching it off is
+         * the same thing for the customer and can be undone.
+         */
+        if ($template->active && ImportRun::where('template_id', $template->id)->where('created_at', '>=', now()->subDays(self::IN_USE_DAYS))->exists()) {
+            return back()->with('warning', sprintf(
+                '"%s" has read an upload in the last %d days. Switch it off instead - that stops it matching and can be undone.',
+                $template->name,
+                self::IN_USE_DAYS,
+            ));
+        }
+
         $template->delete();
 
         return back();
@@ -240,6 +279,8 @@ class TemplateController extends Controller
              * the 750KB this whole select exists to leave behind.
              */
             'has_screenshot' => str_starts_with((string) $template->screenshot_head, 'data:image/'),
+            //The row as loaded; the edit sends it back so a save over somebody else's can be refused
+            'version' => $template->updated_at?->getTimestamp(),
             'detection' => $this->detectionSummary($template),
             /*
              * Written by a customer's own upload and never read by a person. Both halves are needed

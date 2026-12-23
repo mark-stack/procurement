@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Models\Batch;
 use App\Models\Product;
 use App\Models\Project;
+use App\Models\Template;
+use App\Http\Controllers\AdminTemplateReviewQueueController;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -72,6 +74,19 @@ class HandleInertiaRequests extends Middleware
              * asked for at all while it is off.
              */
             'sandbox' => fn () => $this->sandboxState($request),
+            /*
+             * What is waiting in the template review queue, for the nav badge. Admins only, and lazy:
+             * nobody else pays for the query, and an admin's page that never draws the nav does not
+             * either. The queue was the only place that said a template was overdue.
+             */
+            'templateReviews' => fn () => $request->user()?->isAdmin()
+                ? [
+                    'waiting' => Template::query()->awaitingReview()->where('active', true)->count(),
+                    'overdue' => Template::query()->awaitingReview()->where('active', true)
+                        ->where('created_at', '<=', now()->subHours(AdminTemplateReviewQueueController::OVERDUE_AFTER_HOURS))
+                        ->count(),
+                ]
+                : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'warning' => fn () => $request->session()->get('warning'),
