@@ -40,6 +40,9 @@ class Piece extends Model
         return $this->belongsTo(RawMaterialQuote::class);
     }
 
+    /**
+     * @return BelongsTo<Batch, $this>
+     */
     public function batch(): BelongsTo
     {
         return $this->belongsTo(Batch::class);

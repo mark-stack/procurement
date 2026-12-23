@@ -198,8 +198,9 @@
      * page that moves it, and a footer that cannot be cleared by doing what it says is the kind a
      * reader learns to scroll past, taking the ones that can be cleared with it.
      *
-     * The pill still goes red on those cards. That a bought batch is going to miss its date is worth
-     * knowing - it is what somebody rings the customer about - it is just not a job on this page.
+     * The pill does not go red on those cards either (it draws grey, see RequiredByPill's actionable
+     * prop). Red and amber are reserved for what a press on this page clears; that a bought batch is
+     * going to miss its date is still in the pill's tooltip, it is just not a job on this page.
      *
      * One working day behind is enough. The deadline is the last day the step could be finished and
      * still leave time for everything after it, so a card that is past it has already lost time it
@@ -399,11 +400,20 @@
     }
 
     /*
+     * What the heading actually prints: one job, however many are headed. Two long names and a pencil
+     * each filled the whole card, and a batch can carry five or a dozen of yours. The rest are counted
+     * in the "other projects" line under it, with their names and pencils on hover.
+     */
+    function headingProjects(batch) {
+        return headedProjects(batch).slice(0, 1);
+    }
+
+    /*
      * The rest of the batch - what the "other projects" label counts and lists. Everything the heading
      * does not already name, which on the pending card is all of it.
      */
     function otherProjects(batch) {
-        const headed = headedProjects(batch);
+        const headed = headingProjects(batch);
 
         return batch.projects.filter(project => !headed.includes(project));
     }
@@ -431,7 +441,7 @@
      * whose job you are looking at.
      */
     function headingManager(batch) {
-        const headed = headedProjects(batch);
+        const headed = headingProjects(batch);
 
         if (headed.length !== 1 || headed[0].mine) {
             return null;
@@ -1269,14 +1279,13 @@
                                     :title="cardTitle(batch)"
                                     class="flex items-center min-w-0 text-sm font-semibold text-gray-800"
                                 >
-                                    <template v-if="headedProjects(batch).length">
+                                    <template v-if="headingProjects(batch).length">
                                         <span
-                                            v-for="(project, projectIndex) in headedProjects(batch)"
+                                            v-for="project in headingProjects(batch)"
                                             :key="project.id"
                                             class="flex items-center min-w-0"
                                         >
                                             <span class="truncate">{{ project.name }}</span>
-                                            <span v-if="projectIndex < headedProjects(batch).length - 1" class="mr-1.5">,</span>
 
                                             <!--
                                                 Rename it, or move the fabrication date that decides
@@ -1467,7 +1476,7 @@
                                     -->
                                     <span
                                         v-if="waitingToQuote(batch) && batch.orderingTriggerDate"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-full shrink-0 bg-emerald-50 border-emerald-200 text-emerald-800"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-full ring-1 shrink-0 bg-emerald-50 ring-emerald-200 text-emerald-800"
                                         title="The day this batch has to stop filling and be quoted"
                                     >
                                         <i class="fa-solid fa-hourglass-half text-[11px]"></i>
@@ -1477,6 +1486,7 @@
                                         v-if="! ['DELIVERED', 'CUT'].includes(batch.stage)"
                                         :date="batch.materialsRequiredDate"
                                         :days-behind="batch.daysBehindCriticalPath"
+                                        :actionable="batch.daysBehindCriticalPath < 1 || actionRequired(batch)"
                                         class="shrink-0"
                                     />
                                 </div>

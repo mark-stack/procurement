@@ -30,7 +30,7 @@ class NotificationUnmatchedLinesImplementation extends StepReminderImplementatio
     {
         return Project::query()
             ->active()
-            ->whereHas('pieces.batch', fn ($batch) => $batch->active())
+            ->whereHas('pieces', fn ($piece) => $piece->whereHas('batch', fn ($batch) => $batch->active()))
             ->whereHas('rawMaterialQuotes', fn ($row) => $row->doesntHave('piece'))
             ->with('user')
             ->get()
