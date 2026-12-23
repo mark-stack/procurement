@@ -22,6 +22,7 @@ class AdminDomainReviewQueueController extends Controller
 
     public function __invoke(Request $request): Response
     {
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Business> $businesses */
         $businesses = Business::query()
             ->whereNull('domain_approved_at')
             ->withCount(['users as held_count' => fn ($users) => $users->whereNotNull('membership_pending_since')])
@@ -40,8 +41,8 @@ class AdminDomainReviewQueueController extends Controller
                 'domain' => $business->domain,
                 'rejected' => $business->domain_rejected_at !== null,
                 'created_at' => $business->created_at?->toIso8601String(),
-                'held_count' => $business->held_count,
-                'users' => $business->users->map(fn (\App\Models\User $user) => [
+                'held_count' => (int) $business->held_count,
+                'users' => $business->users->map(fn (\App\Models\User $user): array => [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
