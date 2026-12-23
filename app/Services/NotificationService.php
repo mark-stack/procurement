@@ -10,7 +10,10 @@ use App\Services\NotificationImplementations\NotificationColleagueOrderedImpleme
 use App\Services\NotificationImplementations\NotificationColleagueOrderingTodayImplementation;
 use App\Services\NotificationImplementations\NotificationColleagueQuotedImplementation;
 use App\Services\NotificationImplementations\NotificationMaterialsDateImplementation;
+use App\Services\NotificationImplementations\NotificationCertificatesMissingImplementation;
+use App\Services\NotificationImplementations\NotificationDeliveryLateImplementation;
 use App\Services\NotificationImplementations\NotificationNewColleagueImplementation;
+use App\Services\NotificationImplementations\NotificationUnmatchedLinesImplementation;
 use App\Services\NotificationImplementations\NotificationOffcutCleanoutImplementation;
 use App\Services\NotificationImplementations\NotificationProjectAwardedImplementation;
 use App\Services\NotificationImplementations\NotificationQuotingOrderingDueImplementation;
@@ -50,6 +53,15 @@ class NotificationService
              * to sweep for, because the controller that did the thing says so at the time.
              */
             new NotificationNewColleagueImplementation,
+
+            /*
+             * The steps of the board that wait on somebody pressing a button, or on a merchant:
+             * a delivery that is late, certificates that never came, and material lines that can
+             * never be bought. Daily, and addressed to whoever placed the order or owns the job.
+             */
+            new NotificationDeliveryLateImplementation,
+            new NotificationCertificatesMissingImplementation,
+            new NotificationUnmatchedLinesImplementation,
             new NotificationColleagueQuotedImplementation,
             new NotificationColleagueOrderedImplementation,
             /*
