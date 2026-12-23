@@ -65,7 +65,7 @@
         <div class="px-4 sm:px-6 sm:flex sm:items-start" style="max-width:min(32rem, calc(100vw - 2rem))">
             <!-- icon -->
             <div
-                class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 sm:h-10 sm:w-10"
+                class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center sm:mx-0 sm:h-10 sm:w-10"
                 :class="isDanger ? 'bg-red-100 dark:bg-red-900/40' : 'bg-blue-100 dark:bg-blue-900/40'"
             >
                 <svg
@@ -118,10 +118,10 @@
             <button
                 type="button"
                 :data-modal-autofocus="acknowledgeOnly ? '' : null"
-                class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 text-base font-medium text-white focus:outline-none focus:ring-2 focus:ring-offset-2 sm:ml-3 sm:w-auto sm:text-sm"
+                class="w-full inline-flex justify-center items-center h-9 border-2 px-4 text-sm font-semibold text-white transition-all duration-150 hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:ml-3 sm:w-auto"
                 :class="isDanger
-                    ? 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-                    : 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500'"
+                    ? 'bg-red-600 border-red-900 shadow-[3px_3px_0_#fca5a5] hover:shadow-[1px_1px_0_#fca5a5] focus-visible:ring-red-500'
+                    : 'bg-[#0e3b4a] border-[#0e3b4a] shadow-[3px_3px_0_#e8541e] hover:shadow-[1px_1px_0_#e8541e] focus-visible:ring-[#e8541e]'"
                 @click="$emit('confirm')"
             >
                 {{ confirmLabel }}
@@ -131,7 +131,7 @@
                 v-if="!acknowledgeOnly"
                 type="button"
                 data-modal-autofocus
-                class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-900 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:w-auto sm:text-sm"
+                class="mt-3 w-full inline-flex justify-center items-center h-9 border-2 border-[#0e3b4a] px-4 bg-white text-sm font-semibold text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] transition-all duration-150 hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8541e] focus-visible:ring-offset-2 sm:mt-0 sm:w-auto"
                 @click="$emit('cancel')"
             >
                 {{ cancelLabel }}

@@ -196,10 +196,10 @@
     .app-graph{
         background-color:#f3f8f3;
         background-image:
-            linear-gradient(rgba(90,166,184,.16) 1px,transparent 1px),
-            linear-gradient(90deg,rgba(90,166,184,.16) 1px,transparent 1px),
-            linear-gradient(rgba(90,166,184,.32) 1.5px,transparent 1.5px),
-            linear-gradient(90deg,rgba(90,166,184,.32) 1.5px,transparent 1.5px);
+            linear-gradient(rgba(90,166,184,.07) 1px,transparent 1px),
+            linear-gradient(90deg,rgba(90,166,184,.07) 1px,transparent 1px),
+            linear-gradient(rgba(90,166,184,.14) 1.5px,transparent 1.5px),
+            linear-gradient(90deg,rgba(90,166,184,.14) 1.5px,transparent 1.5px);
         background-size:24px 24px,24px 24px,120px 120px,120px 120px;
         color:#0e3b4a;
     }

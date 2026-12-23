@@ -393,7 +393,7 @@
 <template>
     <Modal @closeModal="$emit('closeModal')">
         <div class="px-4 sm:px-6 w-[90vw] max-w-3xl">
-            <h3 id="modal-title" class="text-2xl font-bold text-center text-gray-900">
+            <h3 id="modal-title" class="text-2xl font-bold tracking-wide text-center text-[#0e3b4a] uppercase">
                 Order
             </h3>
             <p class="mt-1 text-sm text-center text-gray-500">
@@ -418,7 +418,7 @@
             </p>
 
             <div v-else class="mt-5 space-y-4">
-                <div v-if="unassigned.length > 0" class="p-3 text-sm text-amber-900 border-2 border-amber-400 rounded-xl bg-amber-50">
+                <div v-if="unassigned.length > 0" class="p-3 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
                     <p class="font-semibold">Not on any order below - buy these another way:</p>
                     <p>{{ unassigned.join(', ') }}</p>
                 </div>
@@ -426,7 +426,7 @@
                 <div
                     v-for="group in groups"
                     :key="group.supplierGroup"
-                    class="p-3 border-2 border-gray-300 rounded-xl"
+                    class="p-3 border-2 border-[#0e3b4a]"
                 >
                     <div class="flex items-start justify-between gap-4">
                         <div class="min-w-0">
@@ -466,13 +466,13 @@
                             -->
                             <p
                                 :class="group.delivered
-                                    ? 'text-teal-800 bg-teal-100'
+                                    ? 'text-teal-800'
                                     : (group.ordered
-                                        ? 'text-green-800 bg-green-100'
+                                        ? 'text-green-800'
                                         : (group.quoted
-                                            ? 'text-blue-800 bg-blue-100'
-                                            : 'text-yellow-800 bg-yellow-100'))"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold rounded-lg shrink-0"
+                                            ? 'text-blue-800'
+                                            : 'text-yellow-800'))"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold shrink-0"
                             >
                                 <i
                                     :class="group.delivered
@@ -535,7 +535,7 @@
                                 :title="'Record that the price for the '
                                     + shared.supplierGroupLabel(group.supplierGroup)
                                     + ' material is in, without asking for a quote here'"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-blue-800 transition-colors duration-150 bg-white border border-blue-300 rounded-lg shadow-sm hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-blue-800 transition-all duration-150 bg-white border-2 border-blue-800 shadow-[3px_3px_0_#93c5fd] hover:bg-blue-50 hover:shadow-[1px_1px_0_#93c5fd] hover:translate-x-[2px] hover:translate-y-[2px] disabled:cursor-not-allowed disabled:border-gray-200 disabled:shadow-none disabled:text-gray-400"
                             >
                                 <i class="fa-solid fa-tags text-[10px]"></i>
                                 Mark as quoted
@@ -549,7 +549,7 @@
                                 :title="'Record that you have ordered the '
                                     + shared.supplierGroupLabel(group.supplierGroup)
                                     + ' material, without placing an order here'"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-indigo-800 transition-colors duration-150 bg-white border border-indigo-300 rounded-lg shadow-sm hover:bg-indigo-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-indigo-800 transition-all duration-150 bg-white border-2 border-indigo-800 shadow-[3px_3px_0_#a5b4fc] hover:bg-indigo-50 hover:shadow-[1px_1px_0_#a5b4fc] hover:translate-x-[2px] hover:translate-y-[2px] disabled:cursor-not-allowed disabled:border-gray-200 disabled:shadow-none disabled:text-gray-400"
                             >
                                 <i class="fa-solid fa-cart-shopping text-[10px]"></i>
                                 Mark as ordered
@@ -563,7 +563,7 @@
                                 :title="'Record that the '
                                     + shared.supplierGroupLabel(group.supplierGroup)
                                     + ' material has arrived, without booking in a delivery here'"
-                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-teal-800 transition-colors duration-150 bg-white border border-teal-300 rounded-lg shadow-sm hover:bg-teal-50 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-teal-800 transition-all duration-150 bg-white border-2 border-teal-800 shadow-[3px_3px_0_#5eead4] hover:bg-teal-50 hover:shadow-[1px_1px_0_#5eead4] hover:translate-x-[2px] hover:translate-y-[2px] disabled:cursor-not-allowed disabled:border-gray-200 disabled:shadow-none disabled:text-gray-400"
                             >
                                 <i class="fa-solid fa-truck text-[10px]"></i>
                                 Mark as delivered
@@ -599,7 +599,7 @@
                             :class="activeTab(group) === tab.key
                                 ? 'border-blue-300 bg-blue-50 text-blue-900'
                                 : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors duration-150 border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors duration-150 border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
                         >
                             <!-- The state's colour only while the tab can be opened: a dead tab is grey all through -->
                             <i
@@ -641,10 +641,10 @@
                             -->
                             <pre
                                 :class="isOpenBatch ? 'min-h-[5.5rem] sm:min-h-[6.5rem]' : null"
-                                class="p-3 pr-24 overflow-x-auto text-sm text-gray-800 rounded-lg bg-gray-50"
+                                class="p-3 pr-24 overflow-x-auto text-sm text-gray-800 bg-gray-50"
                             >{{ group.lines.length > 0 ? group.lines.join('\n') : 'Nothing on this list.' }}</pre>
 
-                            <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 rounded-lg bg-amber-50">
+                            <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
                                 <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>
                             </ul>
 
@@ -667,7 +667,7 @@
                                 type="button"
                                 @click="copyGroup(group)"
                                 :title="'Copy the ' + shared.supplierGroupLabel(group.supplierGroup) + ' list'"
-                                class="absolute inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-gray-600 transition-colors duration-150 bg-white border border-gray-300 rounded-lg shadow-sm top-2 right-2 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
+                                class="absolute inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-gray-600 transition-colors duration-150 bg-white border border-gray-300 shadow-sm top-2 right-2 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
                             >
                                 <i
                                     :class="copiedGroup === group.supplierGroup
@@ -698,7 +698,7 @@
                     <div v-else-if="activeTab(group) === 'certificates'">
                         <div
                             v-if="group.certificates.length > 0"
-                            class="overflow-hidden border border-green-200 divide-y divide-green-100 rounded-lg"
+                            class="overflow-hidden border border-green-200 divide-y divide-green-100"
                         >
                             <a
                                 v-for="certificate in group.certificates"
@@ -725,7 +725,7 @@
                                 type="button"
                                 @click="chooseCertificates(group)"
                                 :disabled="formCertificates.processing"
-                                class="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                                class="mt-2.5 inline-flex items-center gap-2 border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
                             >
                                 <i class="text-xs fa-solid fa-paperclip"></i>
                                 {{ formCertificates.processing && formCertificates.supplier_group === group.supplierGroup
