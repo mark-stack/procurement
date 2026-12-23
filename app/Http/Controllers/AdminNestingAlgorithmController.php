@@ -67,13 +67,17 @@ class AdminNestingAlgorithmController extends Controller
             $business = $ownBusiness instanceof Business ? $ownBusiness : new Business();
         }
 
+        //Built once and handed to both the dials and the merchant boxes that read them
+        $settings = $this->settings($business);
+
         return Inertia::render('AdminNestingAlgorithm', [
             'business' => [
                 'id' => $business->id,
                 'name' => $business->name,
                 'isUnsaved' => ! $business->exists,
             ],
-            'settings' => $this->settings($business),
+            'settings' => $settings,
+            'settingsVersion' => \App\Http\Requests\UpdateNestingSettingsRequest::versionOf($business),
 
             /*
              * The five dials a merchant may differ on, and what each merchant has been given.
@@ -83,7 +87,7 @@ class AdminNestingAlgorithmController extends Controller
              * these say where that is not the whole story. A yard that buys only steel never opens
              * it and loses nothing by its being there.
              */
-            'merchantCoefficients' => $this->merchantCoefficients($business),
+            'merchantCoefficients' => $this->merchantCoefficients($settings),
             'merchants' => $this->merchants($business),
 
             'referenceLengthMm' => self::REFERENCE_LENGTH_MM,
@@ -124,13 +128,14 @@ class AdminNestingAlgorithmController extends Controller
      * placeholder - an empty box means "whatever the yard charges", and the only way to read that
      * box is to be shown what it would fall back to.
      *
+     * @param  array<int, array<string, mixed>>  $settings
      * @return array<int, array<string, mixed>>
      */
-    private function merchantCoefficients(Business $business): array
+    private function merchantCoefficients(array $settings): array
     {
         $byKey = [];
 
-        foreach ($this->settings($business) as $setting) {
+        foreach ($settings as $setting) {
             $byKey[$setting['key']] = $setting;
         }
 

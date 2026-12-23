@@ -8,6 +8,7 @@
 
     //Props
     const props = defineProps({
+        settingsVersion: String,
         business: Object,
         settings: Array,
         referenceLengthMm: Number,
@@ -72,6 +73,8 @@
      * nest and restates nothing already nested, already scrapped or already measured.
      */
     const settingsForm = useForm({
+        //Which stored figures this form was drawn from - the server refuses a save made against stale ones
+        settings_version: props.settingsVersion,
         ...Object.fromEntries(props.settings.map(setting => [setting.key, setting.value])),
 
         /*
@@ -131,7 +134,10 @@
              * values the page loaded with, so a saved change still reads as unsaved and "Put them
              * back" would undo the save rather than the edit.
              */
-            onSuccess: () => settingsForm.defaults(),
+            onSuccess: () => {
+                settingsForm.settings_version = props.settingsVersion;
+                settingsForm.defaults();
+            },
         });
     }
 
@@ -1246,6 +1252,10 @@
                         >
                             Put them back
                         </button>
+
+                        <p v-if="settingsForm.errors.settings_version" class="text-xs font-medium text-red-700">
+                            {{ settingsForm.errors.settings_version }}
+                        </p>
 
                         <p v-if="savedMessage" class="text-xs font-medium text-emerald-700">
                             {{ savedMessage.message }}

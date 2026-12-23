@@ -80,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
             'material_certificate' => MaterialCertificate::class,
             'product' => Product::class,
             'template' => Template::class,
+            'business' => \App\Models\Business::class,
         ]);
     }
 }
