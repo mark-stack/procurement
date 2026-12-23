@@ -184,7 +184,7 @@ it('names the last step each batch has passed, down the three columns of live ba
              * wants one of your own projects on the batch, and this one carries none at all.
              */
             ->where('batches.1', ['id' => $quoting->id, 'stage' => 'QUOTING', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => false, 'prerequisiteMarkQuoted' => false, 'prerequisiteMarkOrdered' => false, 'prerequisiteMarkDelivered' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
-            ->where('batches.2', ['id' => $delivering->id, 'stage' => 'ORDERED', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => null])
+            ->where('batches.2', ['id' => $delivering->id, 'stage' => 'ORDERED', 'materialsRequiredDate' => null, 'criticalPathDeadline' => null, 'daysBehindCriticalPath' => 0, 'orderingTriggerDate' => null, 'businessDaysToOrderingTrigger' => null, 'projects' => [], 'cutCount' => 0, 'categoryCount' => 0, 'mine' => false, 'prerequisiteUndoStartQuoting' => null, 'prerequisiteMarkQuoted' => null, 'prerequisiteMarkOrdered' => null, 'prerequisiteMarkDelivered' => false, 'prerequisiteMarkDone' => null, 'canAttachCertificates' => true])
         );
 });
 
@@ -1576,8 +1576,8 @@ it('carries a batch bought over the phone all the way to cut, without a supplier
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('batches.1.stage', 'ORDERED')
-            //Nothing arrived yet, so nowhere for the merchant's paperwork to go either
-            ->where('batches.1.canAttachCertificates', null)
+            //The steel is on order, which is when the paperwork starts arriving
+            ->where('batches.1.canAttachCertificates', true)
         );
 
     $this->post(route('batch.all.delivered', $batch->id))->assertRedirect();
@@ -1649,7 +1649,7 @@ it('cuts a batch delivered the ordinary way, which the other marks never touch',
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('batches.1.canAttachCertificates', null)
+            ->where('batches.1.canAttachCertificates', true)
         );
 
     //Every sent order booked in, which is what the DELIVERED pill is read from

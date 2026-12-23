@@ -28,9 +28,11 @@
 <template>
     <div
         v-if="next[stage]"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs text-gray-700 border-t-2 border-[#0e3b4a]/20 bg-gray-50"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 min-h-[3rem] text-xs text-gray-700 border-t-2 border-[#0e3b4a]/20 bg-gray-50"
     >
         <i class="fa-solid fa-arrow-right text-[11px] opacity-70"></i>
         <span class="font-semibold">Next: {{ next[stage] }}</span>
+        <!-- The card's one action, at the right-hand end -->
+        <div class="ml-auto"><slot /></div>
     </div>
 </template>

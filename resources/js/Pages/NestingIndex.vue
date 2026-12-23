@@ -469,38 +469,23 @@
         return route('batch.nesting', [batch.id, 'current', 1]);
     }
 
-    /**
-     * Whether this card has a menu behind its three dots - which is to say, whether it has anything
-     * in it.
-     *
-     * The open batch always does: it can be added to and it can be closed and quoted. Past that it is
-     * whichever of the three this batch is in a position to be given - unpicked while it is only
-     * priced, closed once its steel has arrived however it arrived, and given the merchant's
-     * paperwork over the same window. A card in the middle of the board with a real order out and
-     * nothing delivered has none of them, and keeps the space without drawing the dots, so the row of
-     * buttons still lines up down the page.
-     *
-     * Shorter than it was by the three "All" marks, which the order list asks a merchant at a time
-     * now. That makes the dots rarer: a batch being priced has Re-nest and nothing else, where it
-     * used to have three greyed items under it saying which steps were still to come.
-     *
-     * Each test is the item's own, exactly as the template writes it, because an item that is hidden
-     * rather than greyed cannot hold the menu open on its own. Re-nest asks for true - it is dropped
-     * from the moment the batch is past unpicking - while "Move to done" is still drawn greyed and so
-     * asks only that the card put the question. Get that wrong and a card opens on an empty panel.
-     *
-     * Every one of these is read off the server's gate rather than off the card's pill, null meaning
-     * "not a question this card asks". They are the gates the controllers abort 403 on, so anything
-     * else could draw an item leading nowhere.
-     */
-    function hasMenu(batch) {
-        //The open batch has one item, "Close batch & start quoting", and an empty one cannot run it -
-        //so there is nothing behind the dots, and a greyed-out lone item is not worth a menu
-        return (batch.id === null && !isEmptyOpenBatch(batch))
-            || batch.prerequisiteUndoStartQuoting === true
-            || batch.prerequisiteMarkDone !== null
-            || batch.canAttachCertificates === true;
+    //The one press a closed card offers in its footer: certificates while the steel is on order,
+    //"Move to done" once it has arrived. Null on every other card.
+    function footerAction(batch) {
+        if (batch.id === null) {
+            return null;
+        }
+        if (batch.stage === 'ORDERED' && batch.canAttachCertificates) {
+            return 'certificates';
+        }
+        if (batch.stage === 'DELIVERED' && batch.prerequisiteMarkDone !== null) {
+            return 'done';
+        }
+        return null;
     }
+
+    const footerBtn = 'inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2 border-[#0e3b4a] text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]';
+    const footerBtnOff = 'inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold bg-white border-2 border-gray-300 text-gray-400 cursor-not-allowed';
 
     /**
      * Unpick a batch and send its projects back to the open one - the board's "Re-nest", pressed
@@ -1575,9 +1560,9 @@
                                     there is something behind them (see hasMenu), so a closed batch does
                                     not open an empty box and the buttons still line up down the page.
                                 -->
-                                <div class="flex justify-end w-8 shrink-0">
+                                <div v-if="batch.id === null" class="flex justify-end w-8 shrink-0">
                                     <!-- Wide enough for "Close batch & start quoting" to stay on one line -->
-                                    <Dropdown v-if="hasMenu(batch)" align="right" width="60">
+                                    <Dropdown v-if="batch.id === null && !isEmptyOpenBatch(batch)" align="right" width="60">
                                         <template #trigger>
                                             <button
                                                 type="button"
@@ -1591,7 +1576,7 @@
 
                                         <template #content>
                                             <!-- The open batch: what can be put on it, and the press that closes it -->
-                                            <template v-if="batch.id === null">
+                                            <template v-if="true">
                                                 <!--
                                                     The board's own "Start quoting", pressed from the
                                                     card it acts on - see confirmStartQuoting(). Greyed
@@ -1613,94 +1598,6 @@
                                                 </button>
                                             </template>
 
-                                            <!--
-                                                And on a batch out with the suppliers, the three
-                                                presses it has: the way back, then the two steps it can
-                                                be moved on by without naming a supplier.
-                                            -->
-                                            <template v-else>
-                                                <!--
-                                                    The way back - the board's "Re-nest" (see
-                                                    confirmReNest). Red, because it destroys the quotes
-                                                    and draft orders on the batch and the offcuts it
-                                                    cut. First, because it is the one people come to
-                                                    this menu for.
-
-                                                    Dropped rather than greyed when the batch is past
-                                                    unpicking, which is every card from Ordered on.
-                                                    The board greyed it to say why, and that reading
-                                                    stopped paying its way once the three marks left
-                                                    this menu: a delivered card now opens on a single
-                                                    dead red item above the two live ones, which reads
-                                                    as a menu that is mostly broken rather than as an
-                                                    answer to a question nobody asked there.
-                                                -->
-                                                <button
-                                                    v-if="batch.prerequisiteUndoStartQuoting"
-                                                    type="button"
-                                                    title="Unpick this batch and send its projects back to nesting"
-                                                    @click="confirmReNest(batch)"
-                                                    class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-red-700 transition-colors duration-150 hover:bg-red-50"
-                                                >
-                                                    <i class="fa-solid fa-circle-arrow-up text-xs"></i>
-                                                    Re-nest
-                                                </button>
-
-                                                <!--
-                                                    The merchant's paperwork, against the batch itself.
-                                                    Drawn only where certificates can still be attached,
-                                                    which is a live delivered batch - a closed one is
-                                                    its own record.
-
-                                                    The three marks this menu used to carry - "All
-                                                    quoted", "All ordered", "All delivered" - are gone
-                                                    from it. Each of them claimed one thing about every
-                                                    merchant on the job at once, which is the wrong size
-                                                    of answer for the shop that rings one merchant and
-                                                    sends a quote request to the next; the order list
-                                                    asks it a block at a time instead, and the card
-                                                    reads the whole job off those blocks (see
-                                                    OrderListModal.vue and
-                                                    NestingIndexController::milestoneOf).
-                                                -->
-                                                <button
-                                                    v-if="batch.canAttachCertificates"
-                                                    type="button"
-                                                    title="Attach the mill certificates that came in with this batch"
-                                                    @click="openCertificates(batch)"
-                                                    class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-gray-700 transition-colors duration-150 hover:bg-gray-100"
-                                                >
-                                                    <i class="fa-solid fa-plus text-xs"></i>
-                                                    Certificates
-                                                </button>
-
-                                                <!--
-                                                    And the way off the page - the board's "Move to
-                                                    done", which went with the board and left nothing
-                                                    in the application able to finish a batch. Last
-                                                    in the menu because it is the last thing that
-                                                    happens to a job, and separated by a rule because
-                                                    it is the only item here that makes the card
-                                                    disappear. See confirmMarkDone().
-                                                -->
-                                                <template v-if="batch.prerequisiteMarkDone !== null">
-                                                    <span class="block my-1 border-t border-gray-100"></span>
-
-                                                    <button
-                                                        type="button"
-                                                        :disabled="!batch.prerequisiteMarkDone"
-                                                        :title="markDoneTitle(batch)"
-                                                        @click="confirmMarkDone(batch)"
-                                                        class="flex items-center w-full gap-2 px-4 py-2 text-sm text-left transition-colors duration-150"
-                                                        :class="batch.prerequisiteMarkDone
-                                                            ? 'font-semibold text-gray-700 hover:bg-gray-100'
-                                                            : 'text-gray-400 cursor-not-allowed'"
-                                                    >
-                                                        <i class="fa-solid fa-circle-check text-xs"></i>
-                                                        Move to done
-                                                    </button>
-                                                </template>
-                                            </template>
                                         </template>
                                     </Dropdown>
                                 </div>
@@ -1743,6 +1640,20 @@
                                     <i class="fa-solid fa-arrow-right text-[10px]"></i>
                                 </button>
                             </template>
+                            <template v-else-if="footerAction(batch)" #action>
+                                <template v-if="footerAction(batch) === 'certificates'">
+                                    <button type="button" title="Attach the mill certificates that came in with this batch" @click="openCertificates(batch)" :class="footerBtn">
+                                        <i class="fa-solid fa-plus text-[11px]"></i>
+                                        Add certificates
+                                    </button>
+                                </template>
+                                <template v-else-if="footerAction(batch) === 'done'">
+                                    <button type="button" :disabled="!batch.prerequisiteMarkDone" :title="markDoneTitle(batch)" @click="confirmMarkDone(batch)" :class="batch.prerequisiteMarkDone ? footerBtn : footerBtnOff">
+                                        <i class="fa-solid fa-circle-check text-[11px]"></i>
+                                        Move to done
+                                    </button>
+                                </template>
+                            </template>
                             <template v-else-if="batch.id === null" #action>
                                 <button
                                     type="button"
@@ -1774,7 +1685,20 @@
                         <NextStepFooter
                             v-if="batch.id !== null && !actionRequired(batch)"
                             :stage="batch.stage"
-                        />
+                        >
+                            <template v-if="footerAction(batch) === 'certificates'">
+                                <button type="button" title="Attach the mill certificates that came in with this batch" @click="openCertificates(batch)" :class="footerBtn">
+                                    <i class="fa-solid fa-plus text-[11px]"></i>
+                                    Add certificates
+                                </button>
+                            </template>
+                            <template v-else-if="footerAction(batch) === 'done'">
+                                <button type="button" :disabled="!batch.prerequisiteMarkDone" :title="markDoneTitle(batch)" @click="confirmMarkDone(batch)" :class="batch.prerequisiteMarkDone ? footerBtn : footerBtnOff">
+                                    <i class="fa-solid fa-circle-check text-[11px]"></i>
+                                    Move to done
+                                </button>
+                            </template>
+                        </NextStepFooter>
 
                         <WaitingToQuoteFooter
                             v-if="waitingToQuote(batch)"
