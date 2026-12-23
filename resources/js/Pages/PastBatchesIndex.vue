@@ -14,6 +14,7 @@
     //Props
     const props = defineProps({
         pastBatches: Object,
+        pagination: Object,
     });
 
     //Form
@@ -243,8 +244,8 @@
                 </h1>
 
                 <!-- The list only grows, so say how big it is rather than leaving it to scrolling -->
-                <span v-if="pastBatches.length" class="text-xs text-gray-500">
-                    {{ pastBatches.length }} closed {{ pastBatches.length === 1 ? 'batch' : 'batches' }}
+                <span v-if="pagination.total" class="text-xs text-gray-500">
+                    {{ pagination.total }} closed {{ pagination.total === 1 ? 'batch' : 'batches' }}
                 </span>
             </div>
 
@@ -270,7 +271,7 @@
                                 see PastBatchesController, which joins the distinct managers into
                                 this line precisely because a batch can span two of them.
                             -->
-                            <span class="block text-xs text-gray-500 truncate">
+                            <span v-if="batch.projectManagers" class="block text-xs text-gray-500 truncate">
                                 {{ batch.projectManagers }}'s
                             </span>
 
@@ -419,6 +420,17 @@
                     this is all but unreachable - but "all but" is why it is here rather than an
                     empty page that looks like it failed to load.
                 -->
+                <div
+                    v-if="pagination.lastPage > 1"
+                    class="flex items-center justify-between text-xs text-gray-600"
+                >
+                    <Link v-if="pagination.prevUrl" :href="pagination.prevUrl" class="font-semibold text-blue-700">&larr; Newer</Link>
+                    <span v-else></span>
+                    <span>Page {{ pagination.currentPage }} of {{ pagination.lastPage }}</span>
+                    <Link v-if="pagination.nextUrl" :href="pagination.nextUrl" class="font-semibold text-blue-700">Older &rarr;</Link>
+                    <span v-else></span>
+                </div>
+
                 <div
                     v-if="!pastBatches.length"
                     class="px-4 py-8 text-sm text-center text-gray-500 bg-white border border-gray-200 shadow-sm rounded-xl"

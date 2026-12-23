@@ -3,6 +3,7 @@
 namespace App\Actions\Batch;
 
 use App\Models\Batch;
+use Illuminate\Support\Facades\DB;
 use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
@@ -23,6 +24,19 @@ class MarkAsDone
     use AsAction;
 
     public function handle(Batch $batch): bool
+    {
+        /*
+         * Check and write under one lock on the batch row, so an order marked sent between the two
+         * cannot be closed over.
+         */
+        return DB::transaction(function () use ($batch): bool {
+            Batch::query()->whereKey($batch->id)->lockForUpdate()->first();
+
+            return $this->close($batch);
+        });
+    }
+
+    private function close(Batch $batch): bool
     {
         /*
          * Read off the SENT orders rather than the kanban's own
