@@ -42,6 +42,14 @@
          * Moment also has no notion of a working day, which is the unit the lead times are in.
          */
         daysBehind: Number,
+        /*
+         * Whether being behind is something the person looking can do anything about from this page.
+         * Amber and red are instructions - they promise that a press somewhere on the card clears them -
+         * so a batch that is late with nothing to press (the steel is bought and on a merchant's lorry)
+         * draws quiet grey instead and says why in its tooltip. The parent owns the answer, being the
+         * one that also decides whether the action footer is drawn: see NestingIndex's actionRequired().
+         */
+        actionable: {type: Boolean, default: true},
     });
 
     /*
@@ -129,8 +137,11 @@
      */
     const daysBehind = computed(() => props.daysBehind ?? 0);
 
-    const slipping = computed(() => daysBehind.value === 1);
-    const late = computed(() => daysBehind.value >= 2);
+    const behind = computed(() => daysBehind.value >= 1);
+    const slipping = computed(() => props.actionable && daysBehind.value === 1);
+    const late = computed(() => props.actionable && daysBehind.value >= 2);
+    //Behind, and nothing on this page to press about it
+    const waitingOnOthers = computed(() => behind.value && ! props.actionable);
 
     /*
      * The tooltip spells the date out, the pill having stopped doing so.
@@ -140,6 +151,10 @@
      */
     const title = computed(() => {
         const required = `The material on this batch is wanted at the workshop on ${exactDate.value}`;
+
+        if (waitingOnOthers.value) {
+            return `${required}. This batch is behind where it has to be to make that date, but the order is placed and it is waiting on the merchant, so there is nothing to action here`;
+        }
 
         if (late.value) {
             return `${required}. This batch is ${daysBehind.value} working days behind where it has to be to make that date`;
@@ -170,7 +185,9 @@
             ? 'bg-red-50 text-red-800 ring-red-200'
             : (slipping
                 ? 'bg-amber-50 text-amber-900 ring-amber-200'
-                : 'bg-emerald-50 text-emerald-800 ring-emerald-200')"
+                : (waitingOnOthers
+                    ? 'bg-gray-100 text-gray-700 ring-gray-300'
+                    : 'bg-emerald-50 text-emerald-800 ring-emerald-200'))"
         :title="title"
     >
         <i class="fa-solid fa-truck text-[10px] opacity-70"></i>
