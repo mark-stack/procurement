@@ -13,7 +13,7 @@ class StoreProjectRequest extends FormRequest
      * Keep in step with the limits the modal advertises
      * (resources/js/Components/Modals/NewProjectModal.vue).
      */
-    public const MAX_FILES = 5;
+    public const MAX_FILES = 10;
 
     /**
      * The ceiling on one bill of materials, and the only one.

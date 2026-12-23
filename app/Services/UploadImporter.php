@@ -267,7 +267,7 @@ class UploadImporter
          * there is one, because it says we have the file and are dealing with it.
          */
         if ($detected === []) {
-            return UploadOutcome::refused($learning === null ? $this->supportMessage() : $learning->message);
+            return UploadOutcome::refused($learning === null ? $this->supportMessage() : ($learning->outcome?->customerMessage([$file->getClientOriginalName()]) ?? $learning->message));
         }
 
         $progress(UploadImport::STAGE_IMPORTING, $file->getClientOriginalName());
