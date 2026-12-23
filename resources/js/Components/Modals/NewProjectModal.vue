@@ -139,6 +139,58 @@
             .slice(0, 8);
     });
 
+    /*
+     * What the form can work out for itself, so it is not typed afresh on every upload.
+     *
+     * The last fabrication date and project manager are remembered in this browser and offered again;
+     * the name is taken from the first file attached, until somebody types one of their own. All three
+     * are only defaults - they are in the fields to be changed.
+     */
+    const REMEMBERED_KEY = "newProjectDefaults";
+
+    function rememberedDefaults(){
+        try{
+            return JSON.parse(window.localStorage.getItem(REMEMBERED_KEY)) ?? {};
+        }catch(error){
+            return {};
+        }
+    }
+
+    function applyRememberedDefaults(){
+        const remembered = rememberedDefaults();
+        const today = new Date().toISOString().slice(0, 10);
+
+        //A date already gone is no use as the next job's start
+        if(remembered.date && remembered.date >= today){
+            formProjectCreate.date_fabrication_begins = remembered.date;
+        }
+
+        if(remembered.projectManagerId && props.colleagues.some(colleague => colleague.id === remembered.projectManagerId)){
+            formProjectCreate.project_manager_id = remembered.projectManagerId;
+        }
+    }
+
+    function rememberDefaults(){
+        try{
+            window.localStorage.setItem(REMEMBERED_KEY, JSON.stringify({
+                date: formProjectCreate.date_fabrication_begins,
+                projectManagerId: formProjectCreate.project_manager_id,
+            }));
+        }catch(error){
+            //Private mode or a full store: the defaults are a convenience, so losing them is fine
+        }
+    }
+
+    //"ABC_123_BOM_revB.xlsx" -> "ABC 123 BOM revB"
+    function nameFromFile(fileName){
+        return fileName
+            .replace(/\.(xlsx|xls)$/i, "")
+            .replace(/[_]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, MAX_NAME_CHARACTERS);
+    }
+
     function pickClient(name){
         formProjectCreate.client = name;
         clientListOpen.value = false;
@@ -160,6 +212,22 @@
         () => addableProjects.value.find(project => project.id === existingProjectId.value) ?? null
     );
     const addingToExisting = computed(() => mode.value === "existing");
+
+    //A new job typed under the name of one that is already live: the same job, which is not a new one
+    const matchingExistingProject = computed(() => {
+        const typed = (formProjectCreate.name ?? "").trim().toLowerCase();
+
+        if(addingToExisting.value || props.editProject || typed === ""){
+            return null;
+        }
+
+        return addableProjects.value.find(project => project.name.trim().toLowerCase() === typed) ?? null;
+    });
+
+    function addToMatchingProject(){
+        existingProjectId.value = matchingExistingProject.value.id;
+        mode.value = "existing";
+    }
     //Nothing to add to: the tab is disabled rather than opening onto an empty list
     const noProjectsYet = computed(() => !loadingProjects.value && addableProjects.value.length === 0);
 
@@ -468,6 +536,9 @@
                     //A fresh warning from this attempt should be visible
                     warningDismissed.value = false;
 
+                    //Before the reset below: this is what the next upload starts from
+                    rememberDefaults();
+
                     //Read before the reset below, which can clear what the page was handed
                     const uploadId = usePage().props.flash?.upload;
 
@@ -662,6 +733,7 @@
             editMode();
         }
         else{
+            applyRememberedDefaults();
             loadAddableProjects();
         }
     }
@@ -701,7 +773,10 @@
 
         return Object.keys(formClarifications)
             .filter((key) => isNumeric(key))
-            .some((key) => formClarifications[key].selected !== null && formClarifications[key].selected !== undefined);
+            .some((key) => formClarifications[key].selected !== null
+                && formClarifications[key].selected !== undefined
+                //A choice the server pre-ticked from last time is not work that would be lost
+                && formClarifications[key].selected !== formClarifications[key].suggested);
     }
 
     function removeFile(fileName){
@@ -726,6 +801,11 @@
                 formProjectCreate.excel.push(file);
             }
         });
+
+        //A new job with no name yet is named for its first file, which somebody can type over
+        if(!props.editProject && !addingToExisting.value && projectName.value === "" && formProjectCreate.excel.length > 0){
+            formProjectCreate.name = nameFromFile(formProjectCreate.excel[0].name);
+        }
 
         //Clear cache
         if(fileInput.value){
@@ -1222,6 +1302,12 @@
                                         :disabled="formProjectCreate.processing || freezeView"
                                     >
                                     <div v-if="formProjectCreate.errors.name" class="text-sm text-red-500">{{ formProjectCreate.errors.name }}</div>
+                                    <p v-if="matchingExistingProject" class="mt-1 text-sm text-blue-900">
+                                        That is already a live project.
+                                        <button type="button" class="font-semibold underline" @click="addToMatchingProject()">
+                                            Add these materials to it
+                                        </button>
+                                    </p>
 
                                     <!--
                                         No "mark it done and use the name" press here any more: a

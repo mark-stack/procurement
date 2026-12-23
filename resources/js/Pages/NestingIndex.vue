@@ -634,7 +634,7 @@
      * from the moment it runs that batch takes no more material.
      */
     function confirmStartQuoting() {
-        askToConfirm(startQuotingDialog(
+        const dialog = startQuotingDialog(
             openBatch.value?.projects ?? [],
             () => startQuoting(),
             /*
@@ -644,7 +644,24 @@
              * the steel has to be at the workshop, which is days later and a different argument.
              */
             openBatch.value?.orderingTriggerDate ?? null,
-        ));
+        );
+
+        /*
+         * The question is only worth a click when it has something to say: a colleague's project is
+         * about to be fixed to suppliers and dates, or waiting is still the cheaper choice (the
+         * dialog's note). With neither, it asked "Start quoting?" of somebody who had just pressed
+         * "Start quoting", and Re-nest is the way back until the batch is ordered.
+         */
+        const hasWarning = (openBatch.value?.projects ?? []).some(project => !project.mine)
+            || dialog.note !== null;
+
+        if (!hasWarning) {
+            startQuoting();
+
+            return;
+        }
+
+        askToConfirm(dialog);
     }
 
     function startQuoting() {
@@ -1496,24 +1513,6 @@
                                         <template #content>
                                             <!-- The open batch: what can be put on it, and the press that closes it -->
                                             <template v-if="batch.id === null">
-                                                <!--
-                                                    The open batch is the only card new material can
-                                                    join, so the page's "+ Materials" is repeated here -
-                                                    same addProject(), same modal. Somebody reading this
-                                                    card is already looking at where the upload lands,
-                                                    and the button it duplicates is up at the top of the
-                                                    page.
-                                                -->
-                                                <button
-                                                    type="button"
-                                                    title="Upload a material list onto the open batch"
-                                                    @click="addProject()"
-                                                    class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-gray-700 transition-colors duration-150 hover:bg-gray-100"
-                                                >
-                                                    <i class="fa-solid fa-plus text-xs"></i>
-                                                    Materials
-                                                </button>
-
                                                 <!--
                                                     The board's own "Start quoting", pressed from the
                                                     card it acts on - see confirmStartQuoting(). Greyed

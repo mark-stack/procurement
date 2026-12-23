@@ -148,7 +148,10 @@ it('still starts quoting when nothing is racing it', function () {
     $project = createProject($user);
     $piece = pieceReadyForBatching($project);
 
-    $this->actingAs($user)->post(route('quotes.store'))->assertValid();
+    $this->actingAs($user)->post(route('quotes.store'))
+        ->assertValid()
+        //The order list is the next thing anybody does with a batch they have just locked
+        ->assertSessionHas('openOrderList', Batch::firstOrFail()->id);
 
     $batch = Batch::firstOrFail();
 

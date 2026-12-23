@@ -2638,3 +2638,52 @@ it('lists the jobs left at a clarification, and only the ones you can answer for
             )
         );
 });
+
+it('takes back a hand-made ordered mark, and only that', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+
+    $this->actingAs($user);
+
+    $this->post(route('batch.group.ordered', $batch), ['supplier_group' => 'STEEL_MERCHANT'])->assertRedirect();
+
+    $steel = fn () => collect($this->getJson(route('batch.order.list', $batch))->json('orderList.groups'))
+        ->firstWhere('supplierGroup', 'STEEL_MERCHANT');
+
+    //Ordered with the price never marked in: bought groups count as priced, so Ordered needs nothing first
+    expect($steel()['ordered'])->toBeTrue()
+        ->and($steel()['quoted'])->toBeTrue()
+        ->and($steel()['canUndoOrdered'])->toBeTrue();
+
+    $this->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'ordered'])
+        ->assertRedirect();
+
+    expect($steel()['ordered'])->toBeFalse()
+        ->and($steel()['canUndoOrdered'])->toBeFalse()
+        ->and($batch->fresh()->ordered_supplier_groups)->toBe([]);
+
+    //Nothing left to take back
+    $this->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'ordered'])
+        ->assertStatus(422);
+});
+
+it('will not take back an ordered mark once the merchant is marked delivered', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+
+    $this->actingAs($user);
+
+    $this->post(route('batch.group.ordered', $batch), ['supplier_group' => 'STEEL_MERCHANT']);
+    $this->post(route('batch.group.delivered', $batch), ['supplier_group' => 'STEEL_MERCHANT']);
+
+    $this->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'ordered'])
+        ->assertForbidden();
+
+    expect($batch->fresh()->ordered_supplier_groups)->toBe(['STEEL_MERCHANT']);
+});
+
+it('refuses to unmark a step that has no undo', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5]]);
+
+    $this->actingAs($user)
+        ->post(route('batch.group.unmark', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'step' => 'delivered'])
+        ->assertInvalid('step');
+});

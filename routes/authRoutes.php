@@ -9,6 +9,7 @@ use App\Http\Controllers\BatchMarkGroupOrderedController;
 use App\Http\Controllers\BatchMarkGroupQuotedController;
 use App\Http\Controllers\BatchMarkOrderedController;
 use App\Http\Controllers\BatchMarkQuotedController;
+use App\Http\Controllers\BatchUnmarkGroupController;
 use App\Http\Controllers\BatchNestingController;
 use App\Http\Controllers\BatchOrderListController;
 use App\Http\Controllers\BillingCheckoutController;
@@ -293,6 +294,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('batch-group-quoted/{batch}', BatchMarkGroupQuotedController::class)->name('batch.group.quoted');
         Route::post('batch-group-ordered/{batch}', BatchMarkGroupOrderedController::class)->name('batch.group.ordered');
         Route::post('batch-group-delivered/{batch}', BatchMarkGroupDeliveredController::class)->name('batch.group.delivered');
+        //Taking back the first two of those - delivered writes a retained measurement, so it has no undo
+        Route::post('batch-group-unmark/{batch}', BatchUnmarkGroupController::class)->name('batch.group.unmark');
 
         /*
          * Material certificates - the file half of them. The written reference is a column on the

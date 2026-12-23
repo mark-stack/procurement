@@ -42,7 +42,8 @@ class QuoteController extends Controller
             return back()->withErrors(['batch' => $press['refusal']]);
         }
 
-        return back();
+        //The order list is the next thing anybody does with a batch they have just locked - see NestingIndex.vue
+        return back()->with('openOrderList', $press['batch']->id);
     }
 
     public function update(UpdateQuoteRequest $request, Quote $quote): RedirectResponse
