@@ -58,7 +58,11 @@ function yardBuying(array $overrides = []): Business
  */
 function nestingSettingsBody(Business $business, array $changes = []): array
 {
-    return [...NestingSettings::inForce($business), ...$changes];
+    return [
+        ...NestingSettings::inForce($business),
+        'settings_version' => App\Http\Requests\UpdateNestingSettingsRequest::versionOf($business),
+        ...$changes,
+    ];
 }
 
 /** The profile cutter as a yard would describe it: dearer per tonne, and the bin pays nothing back. */

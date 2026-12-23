@@ -38,7 +38,9 @@ class UpdateNestingSettingsRequest extends FormRequest
      * error anybody sees.
      */
     private const CEILINGS = [
-        'scrap_threshold_mm' => 12000,
+        //One under the reference stock length the page draws its curve against: at 12000 the retention
+        //curve divides by (reference - threshold) = 0 and the chart shows a cliff instead of a curve
+        'scrap_threshold_mm' => 11999,
         'kerf_mm' => 50,
         'labour_rate_per_hour' => 1000,
         'material_cost_per_tonne' => 100000,
@@ -65,6 +67,29 @@ class UpdateNestingSettingsRequest extends FormRequest
         return [...NestingSettings::NESTING_KEYS, ...array_keys(NestingCostModel::DEFAULTS)];
     }
 
+    /**
+     * A fingerprint of the figures as stored, sent down with the form and sent back with the save.
+     *
+     * The form posts every dial at once, so two admins who each changed one would otherwise undo each
+     * other without either seeing it. updated_at is no use for this - billing writes to the same
+     * row - so this is taken from the nesting columns alone.
+     */
+    public static function versionOf(\App\Models\Business $business): string
+    {
+        $figures = [];
+
+        foreach (self::writableKeys() as $key) {
+            $value = $business->getAttribute($key);
+            $figures[$key] = $value === null ? null : (float) $value;
+        }
+
+        $figures[NestingSettings::OVERRIDES_KEY] = SupplierGroupCosts::normalise(
+            $business->getAttribute(NestingSettings::OVERRIDES_KEY),
+        );
+
+        return sha1((string) json_encode($figures));
+    }
+
     public function authorize(): bool
     {
         //The route is behind AdminMiddleware; nothing further is asked of the request itself
@@ -76,7 +101,7 @@ class UpdateNestingSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = [];
+        $rules = ['settings_version' => ['required', 'string']];
 
         foreach (self::writableKeys() as $key) {
             $rules[$key] = [
