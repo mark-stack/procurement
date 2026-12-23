@@ -19,6 +19,9 @@ class PastBatchesController extends Controller
      * button, and a batch that said "148 cuts" while it was live must not say something else once it
      * is closed. See that constant for why actual_qty is cast and why the rows are not counted.
      */
+    //A page of closed batches: the list only grows, so it is never sent whole
+    private const int PER_PAGE = 25;
+
     private const string CUT_SUM = 'sum(cast(actual_qty as decimal(14,4)))';
 
     /**
@@ -38,9 +41,11 @@ class PastBatchesController extends Controller
             ->with(['user:id,name', 'measurement'])
             ->inactive()
             ->latest()
-            ->get();
+            ->latest('id')
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
 
-        $batchIds = $pastBatches->pluck('id');
+        $batchIds = $pastBatches->getCollection()->pluck('id');
         $projectsByBatch = $this->projectsByBatch($batchIds);
         $projectManagersByBatch = $this->projectManagersByBatch($batchIds);
         /*
@@ -58,7 +63,7 @@ class PastBatchesController extends Controller
          * so the page is a fixed number of queries however many batches it lists.
          */
         $pastBatchesWithExtraData = [];
-        foreach ($pastBatches as $pastBatch) {
+        foreach ($pastBatches->items() as $pastBatch) {
             $pastBatchesWithExtraData[] = [
                 'id' => $pastBatch->id,
                 'createdAt' => $pastBatch->created_at->diffForHumans(),
@@ -71,9 +76,9 @@ class PastBatchesController extends Controller
                  * A joined string rather than the owners themselves: the table prints one line, and
                  * shipping the project's user is what this screen was trimmed back from.
                  */
-                'projectManagers' => $projectManagersByBatch->get($pastBatch->id, '-'),
+                'projectManagers' => $projectManagersByBatch->get($pastBatch->id),
                 //Who nested it. A different question, so it gets a line of its own
-                'batchedBy' => $pastBatch->user->name,
+                'batchedBy' => $pastBatch->user?->name,
                 'projects' => $projectsByBatch->get($pastBatch->id, collect()),
                 'cutCount' => $cutCountByBatch->get($pastBatch->id, 0),
                 'categoryCount' => $categoryCountByBatch->get($pastBatch->id, 0),
@@ -106,6 +111,13 @@ class PastBatchesController extends Controller
 
         return Inertia::render('PastBatchesIndex', [
             'pastBatches' => $pastBatchesWithExtraData,
+            'pagination' => [
+                'total' => $pastBatches->total(),
+                'currentPage' => $pastBatches->currentPage(),
+                'lastPage' => $pastBatches->lastPage(),
+                'prevUrl' => $pastBatches->previousPageUrl(),
+                'nextUrl' => $pastBatches->nextPageUrl(),
+            ],
         ]);
     }
 

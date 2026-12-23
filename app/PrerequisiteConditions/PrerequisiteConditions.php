@@ -435,10 +435,21 @@ class PrerequisiteConditions
         //3) PROJECT: Done
         $condition_3 = (bool) $project->done;
 
+        /*
+         * 4) BATCH: none of its steel is on a closed batch. A closed batch is a record (Past
+         * Batches, its retained measurement), and a live project whose pieces sit on one is a job
+         * the board cannot re-nest or re-date without rewriting that record.
+         */
+        $condition_4 = $project->pieces()
+            ->whereNotNull('batch_id')
+            ->whereHas('batch', fn ($query) => $query->where('done', true))
+            ->doesntExist();
+
         return
             $condition_1 &&
             $condition_2 &&
-            $condition_3;
+            $condition_3 &&
+            $condition_4;
     }
 
     /**

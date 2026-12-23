@@ -88,6 +88,15 @@ class UpdateProjectRequest extends FormRequest
                     $this->dateMaterialsRequiredChanged(),
                     ['after:today'],
                 ),
+                /*
+                 * Settled on the same terms as the fabrication date below: once every batch carrying
+                 * this job's steel is delivered, cut or closed, the day it was wanted by is part of the
+                 * record the Past Batches card measures lateness against.
+                 */
+                Rule::when(
+                    $this->dateMaterialsRequiredChanged() && ! $this->mayMoveFabricationDate(),
+                    ['prohibited'],
+                ),
             ],
             /*
              * Nullable only for a project that has no fabrication date to lose.
@@ -176,6 +185,8 @@ class UpdateProjectRequest extends FormRequest
             'date_fabrication_begins.required' => 'This job already has a fabrication start date, and every'
                 .' deadline on it is counted back from that day. Move it if it is wrong - it cannot be'
                 .' left empty.',
+            'date_materials_required.prohibited' => 'The materials for this job have all been delivered, so'
+                .' the date they were wanted by is settled. Everything else here can still be changed.',
             'date_fabrication_begins.prohibited' => 'The materials for this job have all been delivered, so'
                 .' its fabrication date is settled. Everything else here can still be changed.',
         ];

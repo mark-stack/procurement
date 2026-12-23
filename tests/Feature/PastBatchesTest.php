@@ -369,3 +369,55 @@ it('reads past batches in a fixed number of queries however many batches it hold
 
     expect($tenBatches)->toBe($twoBatches);
 });
+
+it('pages past batches rather than sending every closed batch', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+    Batch::factory()->forUser($user->id)->count(27)->create(['done' => true]);
+
+    $this->actingAs($user);
+
+    $page1 = $this->get(route('past.batches.index'))->assertOk()->viewData('page')['props'];
+    expect($page1['pastBatches'])->toHaveCount(25)
+        ->and($page1['pagination']['total'])->toBe(27)
+        ->and($page1['pagination']['lastPage'])->toBe(2);
+
+    $page2 = $this->get(route('past.batches.index', ['page' => 2]))->viewData('page')['props'];
+    expect($page2['pastBatches'])->toHaveCount(2);
+});
+
+it('would be a disaster if a project on a closed batch could be reopened', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+    $batch = Batch::factory()->forUser($user->id)->create(['done' => true]);
+    pieceOnBatch($project, $batch);
+    $project->update(['done' => true]);
+
+    $this->actingAs($user)->delete(route('projects.destroy', $project))->assertForbidden();
+
+    expect((bool) $project->fresh()->done)->toBeTrue();
+});
+
+it('refuses to move the materials date of a job whose batches are all closed', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+    $batch = Batch::factory()->forUser($user->id)->create(['done' => true]);
+    pieceOnBatch($project, $batch);
+
+    $this->actingAs($user)->patch(route('projects.update', $project), [
+        'name' => $project->name,
+        'date_materials_required' => now()->addDays(30)->toDateString(),
+    ])->assertSessionHasErrors('date_materials_required');
+
+    $this->patch(route('projects.update', $project), ['name' => 'Renamed'])->assertSessionHasNoErrors();
+});
+
+it('still lists a closed batch whose project managers are unknown', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+    Batch::factory()->forUser($user->id)->create(['done' => true]);
+
+    $this->actingAs($user)->get(route('past.batches.index'))->assertOk();
+});
