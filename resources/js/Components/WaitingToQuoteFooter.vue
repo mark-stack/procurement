@@ -66,7 +66,7 @@
 <template>
     <div
         v-if="daysToDeadline > 0"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs border-t rounded-b-xl bg-emerald-50 border-emerald-100 text-emerald-900"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs border-t-2 bg-emerald-50 border-emerald-200 text-emerald-900"
     >
         <i class="fa-solid fa-hourglass-half text-[11px] opacity-80"></i>
 

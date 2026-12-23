@@ -363,39 +363,14 @@
     }
 
     /**
-     * The projects the card is headed by.
+     * The project the card is headed by: the same rule on every card, open or closed.
      *
-     * Your own work on the batch, all of it - a card headed by one job while another of yours is
-     * quietly inside it is a card you would scroll past looking for that job. Several names make a long
-     * heading, so it truncates and the whole of it is on hover.
-     *
-     * A batch with none of yours on it - which only the "Only my materials" switch can show you - is
-     * headed by the oldest job on it instead, named with its manager. Every card then says what the
-     * work is rather than what number it was given.
-     *
-     * The pending card is deliberately not headed by a job: it stands for everything waiting, which is
-     * about to become one batch, and no one of those jobs is more that batch than the others.
+     * Exactly one project on the batch - its name is the heading, with its pencil if it is yours.
+     * Two or more - no name at all, the heading is the "N projects" hover list (see
+     * otherProjects()). None - the open batch's own title, see cardTitle().
      */
     function headedProjects(batch) {
-        if (batch.id === null) {
-            return [];
-        }
-
-        const mine = batch.projects.filter(project => project.mine);
-
-        if (mine.length) {
-            return mine;
-        }
-
-        /*
-         * Then the jobs you put on the system for somebody else, which is the other half of why a
-         * card is in front of you at all - see NestingIndexController::mineOf(). Without this a
-         * draftsman's own card is headed by whichever job happens to be oldest and says nothing
-         * about why the switch kept it.
-         */
-        const uploaded = batch.projects.filter(project => project.uploaded);
-
-        return uploaded.length ? uploaded : batch.projects.slice(0, 1);
+        return batch.projects.length === 1 ? batch.projects : [];
     }
 
     /*
@@ -403,9 +378,7 @@
      * does not already name, which on the pending card is all of it.
      */
     function otherProjects(batch) {
-        const headed = headedProjects(batch);
-
-        return batch.projects.filter(project => !headed.includes(project));
+        return batch.projects.length > 1 ? batch.projects : [];
     }
 
     function projectNames(projects) {
@@ -413,6 +386,10 @@
     }
 
     function cardTitle(batch) {
+        if (batch.projects.length > 1) {
+            return projectNames(batch.projects);
+        }
+
         if (batch.id === null) {
             return 'Open batch';
         }
@@ -422,7 +399,7 @@
          * every batch is nested out of projects - but a card has to say something, and a blank heading
          * on a card carrying BOM and Material order buttons would read as a broken page.
          */
-        return projectNames(headedProjects(batch)) || ('Batch #' + batch.id);
+        return projectNames(batch.projects) || ('Batch #' + batch.id);
     }
 
     /*
@@ -443,17 +420,7 @@
     }
 
     function otherProjectsLabel(batch) {
-        const others = otherProjects(batch);
-
-        /*
-         * "Other" than the jobs in the heading - so on the pending card, whose heading names none of
-         * them, they are not other than anything and the line is simply the count.
-         */
-        if (batch.id === null) {
-            return others.length + (others.length === 1 ? ' project' : ' projects');
-        }
-
-        return others.length + (others.length === 1 ? ' other project' : ' other projects');
+        return batch.projects.length + ' projects';
     }
 
     /*
@@ -1186,7 +1153,7 @@
 
             <!-- Wraps rather than squeezes: the switch and the button do not fit a phone beside the title -->
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-lg font-semibold text-gray-800">
+                <h1 class="font-display text-xl font-bold tracking-wide text-[#0e3b4a] uppercase">
                     Current batches
                 </h1>
 
@@ -1199,7 +1166,7 @@
                     <button
                         type="button"
                         @click="addProject()"
-                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 bg-blue-700 rounded-md hover:bg-blue-600 focus:outline-none focus:bg-blue-600"
+                        class="inline-flex items-center gap-2 px-5 h-11 text-sm font-bold tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50"
                     >
                         <i class="fa-solid fa-plus text-xs"></i>
                         Upload materials list
@@ -1216,19 +1183,19 @@
                         another card.
                     -->
                     <div v-if="dividerAbove(index) === 'OPEN'" class="flex items-center gap-2">
-                        <i class="fa-solid fa-lock-open text-[11px] text-emerald-600"></i>
-                        <span class="text-xs font-semibold text-gray-700">
+                        <i class="fa-solid fa-lock-open text-[11px] text-[#e8541e]"></i>
+                        <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
                             Open: new materials lists join this batch
                         </span>
-                        <span class="flex-1 h-px bg-gray-200"></span>
+                        <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
                     </div>
 
                     <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2">
-                        <i class="fa-solid fa-lock text-[11px] text-gray-500"></i>
-                        <span class="text-xs font-semibold text-gray-700">
+                        <i class="fa-solid fa-lock text-[11px] text-[#5aa6b8]"></i>
+                        <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
                             Closed: sent for quoting, no more materials can be added
                         </span>
-                        <span class="flex-1 h-px bg-gray-200"></span>
+                        <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
                     </div>
 
                     <!--
@@ -1243,8 +1210,15 @@
                         with it however high the menu's z-index is. It came off the bottom of the page
                         on the cards near the top. The footer rounds its own two corners instead -
                         see the rounded-b-xl in ActionRequiredFooter.
+
+                        Squared, hard-bordered, with an offset shadow like the landing page's pricing
+                        cards: orange under the open batch (the one taking material), teal under the
+                        rest. The shadow is a box-shadow so it does not clip the menu either.
                     -->
-                    <div class="bg-white border border-gray-300 shadow-sm rounded-xl">
+                    <div
+                        class="mb-1.5 mr-1.5 bg-white border-2 border-[#0e3b4a]"
+                        :class="batch.id === null ? 'shadow-[6px_6px_0_#e8541e]' : 'shadow-[6px_6px_0_#5aa6b8]'"
+                    >
                         <div
                             class="flex items-center justify-between gap-4 px-4 py-3"
                         >
@@ -1266,17 +1240,17 @@
                                     what cardTitle() reads as on a card carrying several of yours.
                                 -->
                                 <span
+                                    v-if="batch.projects.length < 2"
                                     :title="cardTitle(batch)"
-                                    class="flex items-center min-w-0 text-sm font-semibold text-gray-800"
+                                    class="flex flex-wrap items-center min-w-0 text-sm font-semibold gap-x-2 text-[#0e3b4a]"
                                 >
                                     <template v-if="headedProjects(batch).length">
                                         <span
                                             v-for="(project, projectIndex) in headedProjects(batch)"
                                             :key="project.id"
-                                            class="flex items-center min-w-0"
+                                            class="flex items-center max-w-full min-w-0"
                                         >
                                             <span class="truncate">{{ project.name }}</span>
-                                            <span v-if="projectIndex < headedProjects(batch).length - 1" class="mr-1.5">,</span>
 
                                             <!--
                                                 Rename it, or move the fabrication date that decides
@@ -1298,6 +1272,7 @@
                                             >
                                                 <i class="fa-solid fa-pencil text-[11px]"></i>
                                             </button>
+                                            <span v-if="projectIndex < headedProjects(batch).length - 1" class="text-gray-400">,</span>
                                         </span>
                                     </template>
 
@@ -1335,7 +1310,7 @@
                                     v-if="otherProjects(batch).length"
                                     class="relative block w-fit group"
                                 >
-                                    <span class="text-xs text-gray-500 underline cursor-help decoration-dotted">
+                                    <span class="text-sm font-semibold text-[#0e3b4a] underline cursor-help decoration-dotted">
                                         {{ otherProjectsLabel(batch) }}
                                     </span>
 

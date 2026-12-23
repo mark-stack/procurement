@@ -85,10 +85,10 @@
 
 <template>
     <div
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs border-t rounded-b-xl"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs border-t-2"
         :class="late
-            ? 'bg-red-50 border-red-100 text-red-800'
-            : 'bg-amber-50 border-amber-100 text-amber-900'"
+            ? 'bg-red-50 border-red-200 text-red-800'
+            : 'bg-amber-50 border-amber-200 text-amber-900'"
     >
         <i class="fa-solid fa-triangle-exclamation text-[11px] opacity-80"></i>
 
