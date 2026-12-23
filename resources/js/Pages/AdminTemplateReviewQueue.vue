@@ -71,7 +71,7 @@
                                 </td>
                                 <td class="py-2 text-right whitespace-nowrap">
                                     <Link
-                                        :href="route('admin.businesses.templates.index', template.business_id)"
+                                        :href="route('admin.businesses.templates.index', {business: template.business_id, edit: template.id})"
                                         class="mr-4 text-blue-600 hover:underline"
                                     >Open</Link>
                                     <button
