@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Controllers\NestingExampleController;
 use App\Models\Batch;
+use App\Models\Business;
 use App\Models\Quote;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 
 uses(RefreshDatabase::class);
 
@@ -88,4 +92,38 @@ it('serves the pages a signed-out visitor is given', function () {
      */
     $this->get(route('guest.onboarding'))->assertOk();
     $this->get(route('try.nesting'))->assertOk();
+});
+
+it('draws the worked example on /try-nesting from the seeded SAMPLE business', function () {
+    /*
+     * The test above runs with no SAMPLE business, so it only ever proves the empty path. This one
+     * seeds the example and reads what the page was actually handed.
+     */
+    Cache::forget(NestingExampleController::CACHE_KEY);
+    $this->seed(DatabaseSeeder::class);
+
+    $props = $this->get(route('try.nesting'))->assertOk()->viewData('page')['props']['sampleNestingData'];
+
+    expect($props['projectsReadyForBatching']['data'])->toHaveCount(2);
+    expect($props['piecesGroupedBySupplierGroup']['assigned'])->not->toBeEmpty();
+
+    //Every check shown is an integrity check, and every one of them passes
+    $keys = collect($props['checks'])->pluck('description');
+    expect($keys)->not->toBeEmpty()->not->toContain('Using more old stock than scraping');
+    expect(collect($props['checks'])->every(fn ($check) => $check['result'] === true))->toBeTrue();
+});
+
+it('runs the /try-nesting example once, not once per visitor', function () {
+    Cache::forget(NestingExampleController::CACHE_KEY);
+    $this->seed(DatabaseSeeder::class);
+
+    $this->get(route('try.nesting'))->assertOk();
+
+    //Gone from the database, still served: the second visitor reads the cache and runs nothing
+    Business::query()->where('name', 'SAMPLE')->update(['name' => 'RENAMED']);
+
+    $props = $this->get(route('try.nesting'))->assertOk()->viewData('page')['props']['sampleNestingData'];
+    expect($props['projectsReadyForBatching']['data'])->toHaveCount(2);
+
+    Cache::forget(NestingExampleController::CACHE_KEY);
 });

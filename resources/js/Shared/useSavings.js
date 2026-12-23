@@ -8,7 +8,7 @@ import {computed} from "vue";
  * left the others quietly disagreeing on the same screen. Everything now derives from
  * here instead.
  *
- * @param {{annualSpendMillions: number, currentWastePct: number, wasteReductionPct: number}} inputs reactive, driven by the sliders
+ * @param {{annualRevenueMillions: number, currentWastePct: number, wasteReductionPct: number}} inputs reactive, driven by the sliders
  * @param {{years: number, whichPlan: string, fullPriceMultiYear: number, multiYearTermYears: ?number, fullPriceAnnual: number, fullPriceMonthly: number, fullPriceWeekly: number, firstYearDiscount: number}} plan fixed for the page
  */
 export default function useSavings(inputs, plan){
@@ -27,6 +27,17 @@ export default function useSavings(inputs, plan){
      * cost model defaults to, so the calculator and the product agree on it.
      */
     const scrapRefundPct = 13;
+
+    /*
+     * What share of a fabricator's annual revenue goes on steel sections (beams, channels, angles,
+     * tube - the bars the saw cuts), as opposed to plate, fittings, paint, labour and margin.
+     *
+     * A constant for the same reason the scrap refund is: the reader knows their turnover offhand and
+     * will not know their section spend offhand. Thirty percent puts the default $5m shop at the
+     * $1.5m of sections the page has always been struck on, so the headline did not move when the
+     * slider changed units. The calculator states the ratio under the slider so nobody has to guess.
+     */
+    const steelSectionsPctOfRevenue = 30;
 
     //What is left after the first year discount, e.g. 10% off = 0.9
     const fractionalPrice = (100-plan.firstYearDiscount)/100;
@@ -53,7 +64,7 @@ export default function useSavings(inputs, plan){
      * recovers today, so counting it as a saving would bill for it twice.
      */
     const savings = computed(() => {
-        const annualSpend = inputs.annualSpendMillions * 1000000;
+        const annualSpend = inputs.annualRevenueMillions * 1000000 * (steelSectionsPctOfRevenue/100);
         const annualMaterialSaved = annualSpend * (materialRecoveredPct.value/100);
         const annualScrapRefund = annualMaterialSaved * (scrapRefundPct/100);
 
@@ -224,6 +235,7 @@ export default function useSavings(inputs, plan){
 
     return {
         scrapRefundPct,
+        steelSectionsPctOfRevenue,
         nestedWastePct,
         materialRecoveredPct,
         savings,
