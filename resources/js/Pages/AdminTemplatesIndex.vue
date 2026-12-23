@@ -1055,7 +1055,7 @@
                                                 <td class="px-3 py-1.5">{{row.product_category}}</td>
                                                 <td class="px-3 py-1.5">{{row.material}}</td>
                                                 <td class="px-3 py-1.5">{{row.grade}}</td>
-                                                <td class="px-3 py-1.5 text-right">{{row.nominal_units}}</td>
+                                                <td class="px-3 py-1.5 text-right">{{row.sub_qty}}</td>
                                                 <td class="px-3 py-1.5 text-right">{{row.length_required}}</td>
                                                 <td class="px-3 py-1.5 text-right">{{row.width_required}}</td>
                                             </tr>
