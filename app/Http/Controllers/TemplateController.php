@@ -283,6 +283,9 @@ class TemplateController extends Controller
         return $file?->isDownloadable() ? $file : null;
     }
 
+    /**
+     * @param  Collection<int, Template>  $templates
+     */
     private function present(Collection $templates): array
     {
         //One query for the page: the name of the first upload each template read
@@ -316,7 +319,7 @@ class TemplateController extends Controller
              * Template::scopeAwaitingReview().
              */
             'awaiting_review' => $template->generated_by_ai && $template->reviewed_at === null,
-            'source_file_name' => $sourceNames[$template->id] ?? null,
+            'source_file_name' => isset($sourceNames[$template->id]) ? (string) $sourceNames[$template->id] : null,
         ])->all();
     }
 
