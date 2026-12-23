@@ -266,8 +266,39 @@ class TemplateController extends Controller
      * @param  Collection<int, Template>  $templates
      * @return array<int, array<string, mixed>>
      */
+    /**
+     * The earliest stored upload a template read, or null where there is none (or the disk lost it).
+     */
+    public static function sourceFileFor(Template $template): ?\App\Models\MaterialListFile
+    {
+        $file = \App\Models\MaterialListFile::query()
+            ->whereIn('id', \App\Models\ImportRun::query()
+                ->where('template_id', $template->id)
+                ->whereNotNull('material_list_file_id')
+                ->select('material_list_file_id'))
+            ->whereNotNull('path')
+            ->oldest('id')
+            ->first();
+
+        return $file?->isDownloadable() ? $file : null;
+    }
+
+    /**
+     * @param  Collection<int, Template>  $templates
+     */
     private function present(Collection $templates): array
     {
+        //One query for the page: the name of the first upload each template read
+        $sourceNames = \App\Models\ImportRun::query()
+            ->whereIn('import_runs.template_id', $templates->pluck('id'))
+            ->whereNotNull('import_runs.material_list_file_id')
+            ->join('material_list_files', 'material_list_files.id', '=', 'import_runs.material_list_file_id')
+            ->whereNotNull('material_list_files.path')
+            ->orderBy('material_list_files.id')
+            ->get(['import_runs.template_id', 'material_list_files.original_filename'])
+            ->unique('template_id')
+            ->pluck('original_filename', 'template_id');
+
         return $templates->map(fn (Template $template) => [
             ...$template->only(array_diff(self::COLUMNS, ['business_id', 'updated_at'])),
             /*
@@ -288,6 +319,7 @@ class TemplateController extends Controller
              * Template::scopeAwaitingReview().
              */
             'awaiting_review' => $template->generated_by_ai && $template->reviewed_at === null,
+            'source_file_name' => isset($sourceNames[$template->id]) ? (string) $sourceNames[$template->id] : null,
         ])->all();
     }
 

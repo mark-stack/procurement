@@ -1,7 +1,7 @@
 <script setup>
     //General Imports
     import { Head, useForm, usePage } from '@inertiajs/vue3';
-    import { computed, reactive, ref, watch } from "vue";
+    import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 
     //Component Imports
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -155,6 +155,19 @@
 
     //Variables
     const editId = ref(null);
+    //What the importer kept from the file this template was first used on - fetched when Edit opens
+    const importedRows = ref(null);
+    watch(editId, async (id) => {
+        importedRows.value = null;
+        if(!id){ return; }
+        try {
+            const response = await fetch(route('admin.businesses.templates.imported-rows', [props.business.id, id]), { headers: { Accept: 'application/json' } });
+            if(editId.value === id && response.ok){ importedRows.value = await response.json(); }
+        } catch (e) {
+            importedRows.value = null;
+        }
+    });
+    const editSourceFile = computed(() => props.templates.find((t) => t.id === editId.value)?.source_file_name ?? null);
     const editVersion = ref(null);
     /*
      * The name of the row being edited, as it was when Edit was pressed - not formTemplate.name,
@@ -724,6 +737,16 @@
 
         formOpen.value = true;
     }
+
+    //The review queue links here with ?edit=ID: open that template in the form, as its Edit button would
+    onMounted(() => {
+        const id = Number(new URLSearchParams(window.location.search).get('edit'));
+        const template = id ? props.templates.find((t) => t.id === id) : null;
+        if(template){
+            initiateUpdate(template);
+            nextTick(() => window.scrollTo({ top: 0 }));
+        }
+    });
     function startNew(){
         resetForm();
         formOpen.value = true;
@@ -905,7 +928,7 @@
 
                 <section
                     v-show="formOpen"
-                    class="fixed inset-y-0 right-0 z-40 w-full max-w-4xl overflow-y-auto bg-white shadow-2xl dark:bg-gray-900"
+                    class="fixed inset-y-0 right-0 z-40 w-full lg:w-[80vw] overflow-y-auto bg-white shadow-2xl dark:bg-gray-900"
                 >
                     <!--
                         The form is a panel over the list rather than a section above it. It is several
@@ -940,6 +963,12 @@
                             <p class="text-sm font-medium truncate text-amber-900 dark:text-amber-100">
                                 {{editName}}
                             </p>
+                            <a
+                                v-if="editSourceFile"
+                                :href="route('admin.businesses.templates.source-file', [business.id, editId])"
+                                class="text-sm font-medium underline shrink-0 text-amber-900 hover:text-amber-700 dark:text-amber-100"
+                                :title="editSourceFile"
+                            >Download uploaded file</a>
                         </div>
 
                         <div class="flex items-center gap-x-2">
@@ -962,7 +991,7 @@
                         </div>
                     </div>
 
-                    <div class="max-w-3xl px-6 py-10 mx-auto">
+                    <div class="px-6 py-10 mx-auto">
                         <p v-if="!editId" class="text-gray-500 dark:text-gray-400">
                             Describe an Excel template so uploads of it import. Start by choosing a sample spreadsheet.
                         </p>
@@ -979,6 +1008,62 @@
                             saved until its test has passed. Untick &ldquo;Active&rdquo; to record one
                             without switching it on.
                         </p>
+
+                        <!-- What the app read from the upload this template was first used on, to check against the sheet -->
+                        <section v-if="editId && importedRows && importedRows.file" class="mt-6 space-y-6">
+                            <div class="min-w-0 border border-gray-200 rounded-md dark:border-gray-700">
+                                <header class="px-4 py-3 text-sm border-b border-gray-200 dark:border-gray-700">
+                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As uploaded</h3>
+                                    <span class="text-gray-500 dark:text-gray-400">{{importedRows.file}} &middot; <template v-if="importedRows.sheet_total > importedRows.sheet.length">first {{importedRows.sheet.length}} of </template>{{importedRows.sheet_total}} rows</span>
+                                </header>
+                                <div class="overflow-auto max-h-[7cm]">
+                                    <table class="w-full text-xs text-left whitespace-nowrap">
+                                        <tbody>
+                                            <tr v-for="row in importedRows.sheet" :key="row.n" class="border-t border-gray-100 dark:border-gray-800">
+                                                <td class="sticky left-0 px-2 py-1 text-gray-400 bg-gray-50 dark:bg-gray-800">{{row.n}}</td>
+                                                <td v-for="(cell, c) in row.cells" :key="c" class="px-2 py-1">{{cell}}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="min-w-0 border border-gray-200 rounded-md dark:border-gray-700">
+                                <header class="px-4 py-3 text-sm border-b border-gray-200 dark:border-gray-700">
+                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As parsed</h3>
+                                    <span class="text-gray-500 dark:text-gray-400">Imported BOM &middot; {{importedRows.total}} row{{importedRows.total === 1 ? '' : 's'}}<template v-if="importedRows.total > importedRows.rows.length">, first {{importedRows.rows.length}} shown</template></span>
+                                </header>
+                                <div class="overflow-auto max-h-[7cm]">
+                                    <table class="w-full text-xs text-left">
+                                        <thead class="sticky top-0 text-gray-500 bg-gray-50 dark:bg-gray-800 dark:text-gray-400">
+                                            <tr>
+                                                <th class="px-3 py-2">Row</th>
+                                                <th class="px-3 py-2">Mark</th>
+                                                <th class="px-3 py-2">Description</th>
+                                                <th class="px-3 py-2">Category</th>
+                                                <th class="px-3 py-2">Material</th>
+                                                <th class="px-3 py-2">Grade</th>
+                                                <th class="px-3 py-2 text-right">Qty</th>
+                                                <th class="px-3 py-2 text-right">Length</th>
+                                                <th class="px-3 py-2 text-right">Width</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="row in importedRows.rows" :key="row.id" class="border-t border-gray-100 dark:border-gray-800">
+                                                <td class="px-3 py-1.5 text-gray-400">{{row.csv_index}}</td>
+                                                <td class="px-3 py-1.5">{{row.assembly_mark}}</td>
+                                                <td class="px-3 py-1.5">{{row.description}}</td>
+                                                <td class="px-3 py-1.5">{{row.product_category}}</td>
+                                                <td class="px-3 py-1.5">{{row.material}}</td>
+                                                <td class="px-3 py-1.5">{{row.grade}}</td>
+                                                <td class="px-3 py-1.5 text-right">{{row.nominal_units}}</td>
+                                                <td class="px-3 py-1.5 text-right">{{row.length_required}}</td>
+                                                <td class="px-3 py-1.5 text-right">{{row.width_required}}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </section>
 
                         <!--
                             Recorded, tested, and switched off - which looks like nothing is wrong

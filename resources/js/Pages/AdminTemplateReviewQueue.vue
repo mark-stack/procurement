@@ -83,9 +83,9 @@
                                 </td>
                                 <td class="py-2 pr-4">{{ template.imports }}</td>
                                 <td class="py-2 text-right whitespace-nowrap">
-                                    <!-- A plain anchor, not Link: the browser scrolls to the row and highlights it -->
+                                    <!-- A plain anchor, not Link: a full load, so the edit drawer opens from ?edit= on mount -->
                                     <a
-                                        :href="route('admin.businesses.templates.index', template.business_id) + '#template-' + template.id"
+                                        :href="route('admin.businesses.templates.index', {business: template.business_id, edit: template.id})"
                                         class="mr-4 text-blue-600 hover:underline"
                                     >Open</a>
                                     <button

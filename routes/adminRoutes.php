@@ -25,7 +25,9 @@ use App\Http\Controllers\AdminTemplateAttemptSampleController;
 use App\Http\Controllers\AdminTemplateProposalController;
 use App\Http\Controllers\AdminTemplateReviewController;
 use App\Http\Controllers\AdminTemplateReviewQueueController;
+use App\Http\Controllers\AdminTemplateImportedRowsController;
 use App\Http\Controllers\AdminTemplateScreenshotController;
+use App\Http\Controllers\AdminTemplateSourceFileController;
 use App\Http\Controllers\AdminTemplateTestController;
 use App\Http\Controllers\AdminUserIndexController;
 use App\Http\Controllers\MeasuresController;
@@ -78,6 +80,14 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     Route::get('businesses/{business}/templates/{template}/screenshot', AdminTemplateScreenshotController::class)
         ->scopeBindings()
         ->name('businesses.templates.screenshot');
+
+    Route::get('businesses/{business}/templates/{template}/source-file', AdminTemplateSourceFileController::class)
+        ->scopeBindings()
+        ->name('businesses.templates.source-file');
+
+    Route::get('businesses/{business}/templates/{template}/imported-rows', AdminTemplateImportedRowsController::class)
+        ->scopeBindings()
+        ->name('businesses.templates.imported-rows');
 
     //Every unread machine-written template across all businesses, oldest first
     Route::get('template-reviews', AdminTemplateReviewQueueController::class)->name('template-reviews.index');
