@@ -127,6 +127,9 @@ class Project extends Model
         return $this->hasMany(Quote::class);
     }
 
+    /**
+     * @return HasMany<Piece, $this>
+     */
     public function pieces(): HasMany
     {
         return $this->hasMany(Piece::class);

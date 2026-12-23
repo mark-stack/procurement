@@ -43,7 +43,9 @@ class NotificationDeliveryLateImplementation extends StepReminderImplementation
             ->with(['user.business', 'batch'])
             ->get()
             ->filter(function (Order $order) use ($addInterval) {
-                $days = $order->user?->business?->delivery_days ?? Business::DEFAULT_DELIVERY_DAYS;
+                //A user with no business (business_id is nullable) falls back to the platform default
+                $business = $order->user?->business;
+                $days = $business instanceof Business ? $business->delivery_days : Business::DEFAULT_DELIVERY_DAYS;
 
                 return $order->order_sent_at->copy()->$addInterval($days)->isPast();
             });
