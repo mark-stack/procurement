@@ -19,8 +19,9 @@ test('new users can register', function () {
         'password_confirmation' => 'password',
     ]);
 
-    $this->assertAuthenticated();
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $this->assertGuest();
+    $response->assertRedirect(route('login'));
+    expect(User::where('email', 'test@example.com')->exists())->toBeTrue();
 });
 
 /*
@@ -124,7 +125,7 @@ test('an allowed domain gets through the check', function () {
     ]);
 
     $response->assertSessionHasNoErrors();
-    $this->assertAuthenticated();
+    expect(User::where('email', $email ?? 'sam@mailinator.com')->exists())->toBeTrue();
 });
 
 test('allowing one domain does not allow the rest', function () {
@@ -175,7 +176,7 @@ test('a company domain that merely resembles a blocked one is allowed', function
     ]);
 
     $response->assertSessionHasNoErrors();
-    $this->assertAuthenticated();
+    expect(User::where('email', $email ?? 'sam@mailinator.com')->exists())->toBeTrue();
 })->with([
     'gmail in the name' => 'sam@gmailers.com.au',
     'a real company on a long tld' => 'sam@steelworks.international',
@@ -323,8 +324,50 @@ test('a failed verification mail does not strand the new account', function () {
         'email' => 'test@mailfail.example',
         'password' => 'password',
         'password_confirmation' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('login'));
 
-    $this->assertAuthenticated();
     expect(User::where('email', 'test@mailfail.example')->exists())->toBeTrue();
+});
+
+
+/*
+ * An address that already has an account must look, to the person typing it, exactly like one that
+ * does not - otherwise the form is a free list of who is a customer.
+ */
+test('registering an address that already has an account looks like any other registration', function () {
+    \Illuminate\Support\Facades\Notification::fake();
+    $existing = User::factory()->create(['email' => 'sam@acmesteel.com.au']);
+
+    $fresh = $this->post('/register', [
+        'name' => 'New', 'email' => 'jo@acmesteel.com.au',
+        'password' => 'password', 'password_confirmation' => 'password',
+    ]);
+    $repeat = $this->post('/register', [
+        'name' => 'Imposter', 'email' => 'sam@acmesteel.com.au',
+        'password' => 'password', 'password_confirmation' => 'password',
+    ]);
+
+    expect($repeat->getTargetUrl())->toBe($fresh->getTargetUrl());
+    expect($repeat->getSession()->get('status'))->toBe($fresh->getSession()->get('status'));
+    $repeat->assertSessionHasNoErrors();
+    $this->assertGuest();
+
+    //Nothing was created or changed, and the owner was told instead
+    expect(User::where('email', 'sam@acmesteel.com.au')->count())->toBe(1);
+    expect($existing->fresh()->name)->toBe($existing->name);
+    \Illuminate\Support\Facades\Notification::assertSentTo($existing, \App\Notifications\RegistrationAttemptedEmail::class);
+});
+
+test('the owner of an address is mailed once an hour however often it is registered', function () {
+    \Illuminate\Support\Facades\Notification::fake();
+    $existing = User::factory()->create(['email' => 'sam@acmesteel.com.au']);
+
+    foreach (range(1, 3) as $i) {
+        $this->post('/register', [
+            'name' => 'x', 'email' => 'sam@acmesteel.com.au',
+            'password' => 'password', 'password_confirmation' => 'password',
+        ]);
+    }
+
+    \Illuminate\Support\Facades\Notification::assertSentToTimes($existing, \App\Notifications\RegistrationAttemptedEmail::class, 1);
 });

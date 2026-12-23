@@ -112,4 +112,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+
+    /*
+    |--------------------------------------------------------------------------
+    | Admin two-factor
+    |--------------------------------------------------------------------------
+    |
+    | The platform admin cannot reach the admin panel, Telescope or impersonation without a code from
+    | an authenticator app. On unless explicitly switched off, and the only thing that does so is the
+    | test suite's phpunit.xml - the existing admin tests sign in with actingAs() and have no phone.
+    | The two-factor tests turn it back on.
+    */
+    'admin_requires_two_factor' => env('ADMIN_REQUIRE_TWO_FACTOR', true),
+
 ];

@@ -307,6 +307,9 @@ it('would be a disaster if a new write route were added outside the billing gate
          */
         'sandbox.enter',
         'sandbox.leave',
+        //The admin's second factor. An admin is us rather than a subscriber, and locking them out of
+        //the panel because their own business's trial ended would be absurd
+        'two-factor.verify',
         'sandbox.clear',
     ];
 

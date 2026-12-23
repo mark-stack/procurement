@@ -13,11 +13,10 @@ class AdminMiddleware
      *
      * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
      */
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $stage = null): Response
     {
-        // Check if the authenticated user's email matches the condition
         if (auth()->check() && auth()->user()->isAdmin()) {
-            return $next($request);
+            return $this->requireSecondFactor($request, $next, $stage);
         }
 
         /*
@@ -34,5 +33,42 @@ class AdminMiddleware
          * non-admin was bounced to '/' with no explanation at all.
          */
         return redirect('/')->with('warning', 'Unauthorized access.');
+    }
+
+    /**
+     * An admin who has proved their password has not yet proved they are the admin.
+     *
+     * Everything behind this middleware can read and change every business's data, so a password
+     * alone - guessed, reused from another breach, or typed into a look-alike page - is not enough.
+     * Not yet set up sends them to set it up, which is the only place they can go; set up but not
+     * yet answered this session sends them to the challenge. $stage 'setup' is the setup page
+     * itself, which must be reachable before there is anything to answer.
+     */
+    private function requireSecondFactor(Request $request, Closure $next, ?string $stage): Response
+    {
+        if (! config('auth.admin_requires_two_factor')) {
+            return $next($request);
+        }
+
+        $user = $request->user();
+
+        if (! $user->hasTwoFactorEnabled()) {
+            return $stage === 'setup'
+                ? $next($request)
+                : redirect()->route('admin.two-factor.setup')->with('warning', 'Set up two-factor authentication to use the admin area.');
+        }
+
+        if (self::hasPassedSecondFactor($request)) {
+            return $next($request);
+        }
+
+        return redirect()->guest(route('two-factor.challenge'));
+    }
+
+    public static function hasPassedSecondFactor(Request $request): bool
+    {
+        return $request->user() !== null
+            && $request->hasSession()
+            && $request->session()->get('two_factor_passed_for') === $request->user()->id;
     }
 }

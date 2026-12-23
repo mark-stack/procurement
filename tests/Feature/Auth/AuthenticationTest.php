@@ -41,3 +41,21 @@ test('users can logout', function () {
     $this->assertGuest();
     $response->assertRedirect('/');
 });
+
+test('a wrong password and an unknown address get the same refusal', function () {
+    $user = User::factory()->create();
+
+    $wrong = $this->post('/login', ['email' => $user->email, 'password' => 'wrong-password']);
+    $unknown = $this->post('/login', ['email' => 'nobody@nowhere.example', 'password' => 'wrong-password']);
+
+    expect($unknown->getSession()->get('errors')->get('email'))
+        ->toBe($wrong->getSession()->get('errors')->get('email'));
+});
+
+test('login is throttled per client, not only per address', function () {
+    foreach (range(1, 21) as $i) {
+        $response = $this->post('/login', ['email' => "guess{$i}@nowhere.example", 'password' => 'x']);
+    }
+
+    $response->assertStatus(429);
+});

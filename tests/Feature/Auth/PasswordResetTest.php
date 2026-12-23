@@ -58,3 +58,39 @@ test('password can be reset with valid token', function () {
         return true;
     });
 });
+
+test('the reset form answers the same whether or not the address has an account', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+
+    $known = $this->post('/forgot-password', ['email' => $user->email]);
+    $unknown = $this->post('/forgot-password', ['email' => 'nobody@nowhere.example']);
+    //A second ask inside the broker's throttle window must not read differently either
+    $again = $this->post('/forgot-password', ['email' => $user->email]);
+
+    foreach ([$known, $unknown, $again] as $r) {
+        $r->assertSessionHasNoErrors();
+        expect($r->getSession()->get('status'))->toBe($known->getSession()->get('status'));
+    }
+
+    Notification::assertNotSentTo(User::factory()->make(['email' => 'nobody@nowhere.example']), ResetPassword::class);
+});
+
+test('a reset refusal does not say whether the address has an account', function () {
+    $user = User::factory()->create();
+
+    $badToken = $this->post('/reset-password', [
+        'token' => 'nope', 'email' => $user->email,
+        'password' => 'password', 'password_confirmation' => 'password',
+    ]);
+    $noUser = $this->post('/reset-password', [
+        'token' => 'nope', 'email' => 'nobody@nowhere.example',
+        'password' => 'password', 'password_confirmation' => 'password',
+    ]);
+
+    expect(session('errors')->get('email'))->not->toBeEmpty();
+    $badToken->assertSessionHasErrors('email');
+    $noUser->assertSessionHasErrors('email');
+    expect($noUser->getSession()->get('errors')->get('email'))
+        ->toBe($badToken->getSession()->get('errors')->get('email'));
+});
