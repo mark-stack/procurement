@@ -58,8 +58,8 @@ class AdminCatalogueProposalController extends Controller
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['integer'],
             //What the page showed, id => kg_per_m. A row whose mass has moved since is left for another look
-            'masses' => ['sometimes', 'array'],
-            'masses.*' => ['numeric'],
+            'masses' => ['required', 'array'],
+            'masses.*' => ['nullable', 'numeric'],
         ]);
 
         $seen = $validated['masses'] ?? [];
@@ -76,7 +76,8 @@ class AdminCatalogueProposalController extends Controller
                 ->lockForUpdate()
                 ->get()
                 ->each(function (Product $product) use ($deprecate, $seen, &$count) {
-                    if (isset($seen[$product->id]) && abs((float) $seen[$product->id] - (float) $product->kg_per_m) > 0.0001) {
+                    //No mass sent for a row means the page never showed it: skip it rather than sign it off unseen
+                    if (! isset($seen[$product->id]) || abs((float) $seen[$product->id] - (float) $product->kg_per_m) > 0.0001) {
                         return;
                     }
 
