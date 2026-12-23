@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Business;
 use App\Models\Template;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Records that a person has read a template a customer's upload wrote for itself.
@@ -22,15 +23,39 @@ class AdminTemplateReviewController extends Controller
 {
     public function __invoke(Business $business, Template $template): RedirectResponse
     {
-        //Idempotent: the first review is the one that counts, and a second press is not a correction
-        if ($template->reviewed_at !== null) {
-            return back();
+        /*
+         * The queue only ever lists machine-written templates, so that is all there is to review. A
+         * template an admin typed was read by the person who typed it, and stamping it would put a
+         * review on the record that never happened.
+         */
+        if (! $template->generated_by_ai) {
+            return back()->with('warning', sprintf('"%s" was written by a person, so there is nothing to review.', $template->name));
         }
 
-        $template->update([
-            'reviewed_at' => now(),
-            'reviewed_by_user_id' => auth()->id(),
-        ]);
+        /*
+         * Locked, then checked. Two admins pressing together used to both pass an unlocked check and
+         * the second overwrote the first reviewer, which broke "the first review is the one that
+         * counts". Through the model, inside the lock, so the change log still records it.
+         */
+        $reviewed = DB::transaction(function () use ($template) {
+            $current = Template::query()->lockForUpdate()->find($template->id);
+
+            if ($current === null || $current->reviewed_at !== null) {
+                return false;
+            }
+
+            $current->update([
+                'reviewed_at' => now(),
+                'reviewed_by_user_id' => auth()->id(),
+            ]);
+
+            return true;
+        });
+
+        //Idempotent: a second press is not a correction, and says nothing
+        if (! $reviewed) {
+            return back();
+        }
 
         return back()->with('success', sprintf('"%s" marked as reviewed.', $template->name));
     }

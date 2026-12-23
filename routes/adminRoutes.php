@@ -56,12 +56,14 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     //takes a file and spends money at Anthropic, but it writes nothing - the form still has to be
     //submitted by hand afterwards.
     Route::post('businesses/{business}/templates/propose', AdminTemplateProposalController::class)
+        ->middleware('throttle:20,1')
         ->name('businesses.templates.propose');
 
     //Runs the importer over an uploaded sample using the values in the form, and reports every row
     //it would extract and what would become of each. POST because it takes a file; it writes
     //nothing at all - no template, no project, no material row.
     Route::post('businesses/{business}/templates/test', AdminTemplateTestController::class)
+        ->middleware('throttle:30,1')
         ->name('businesses.templates.test');
 
     //scopeBindings(): same reason as scoped() above - without it a mistyped business id

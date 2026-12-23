@@ -123,7 +123,8 @@
         .join(''));
 
     //An empty catalogue only ever announced itself inside the closed menu, where nobody saw it
-    const hasAlert = computed(() => isAdmin && !hasSeedImport.value);
+    const templateReviews = computed(() => page.props.templateReviews ?? {waiting: 0, overdue: 0});
+    const hasAlert = computed(() => isAdmin && (!hasSeedImport.value || templateReviews.value.overdue > 0));
 </script>
 
 <template>
@@ -345,7 +346,8 @@
                                 <!-- Templates a customer's upload wrote that nobody here has read yet -->
                                 <NavButton
                                     :route="route('admin.template-reviews.index')"
-                                    label="Template Reviews"
+                                    :label="templateReviews.waiting ? `Template Reviews (${templateReviews.waiting})` : 'Template Reviews'"
+                                    :alert="templateReviews.overdue > 0"
                                     icon="fa-solid fa-clipboard-check"
                                 />
                                 <!-- Catalogue rows a customer's upload added that nobody here has read yet -->

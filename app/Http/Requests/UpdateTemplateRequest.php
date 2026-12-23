@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Business;
 use App\Models\Template;
 use App\Services\TemplateTestCertificate;
+use Illuminate\Contracts\Validation\Validator;
 
 /**
  * Creating and updating a template validate identically but for the screenshot. This used
@@ -33,9 +34,9 @@ class UpdateTemplateRequest extends StoreTemplateRequest
      */
     public function rules(): array
     {
-        $rules = collect(parent::rules());
+        $rules = collect(parent::rules())->put('version', ['sometimes', 'nullable', 'integer']);
 
-        return $this->changesWhatIsRead()
+        return $this->readChanged()
             ? $rules->all()
             : $rules->except('template_test_token')->all();
     }
@@ -46,8 +47,52 @@ class UpdateTemplateRequest extends StoreTemplateRequest
     public function after(): array
     {
         return $this->changesWhatIsRead()
-            ? [$this->recordChecks(), $this->passingTest()]
-            : [$this->recordChecks()];
+            ? [$this->staleVersion(), $this->recordChecks(), $this->noLiveTwin(), $this->passingTest()]
+            : [$this->staleVersion(), $this->recordChecks(), $this->noLiveTwin()];
+    }
+
+    /**
+     * Refuses an edit made from a copy of the template that somebody has since saved over.
+     *
+     * The form carries the row's updated_at as it was loaded. Absent means the caller does not know
+     * (an older client), and is let through rather than refused for something it cannot supply.
+     */
+    private function staleVersion(): callable
+    {
+        return function (Validator $validator) {
+            $template = $this->route('template');
+
+            if (! $template instanceof Template || ! $this->filled('version')) {
+                return;
+            }
+
+            if ((int) $this->input('version') !== (int) $template->updated_at?->getTimestamp()) {
+                $validator->errors()->add('version', 'Somebody else has saved this template since you opened it. Close it and open it again to see their changes before editing.');
+            }
+        };
+    }
+
+    /**
+     * Only when this edit makes the template live or changes the labels it is found by. A rename of a
+     * template that already shares labels with another (recorded before this check existed) must not
+     * be refused for something the edit did not do.
+     */
+    protected function checksLiveTwin(): bool
+    {
+        $template = $this->route('template');
+
+        if (! $template instanceof Template) {
+            return false;
+        }
+
+        return ! $template->active
+            || $template->expected_heading_labels !== $this->input('expected_heading_labels');
+    }
+
+    //Public so the controller can ask the same question when deciding what the edit means for a review
+    public function changesWhatIsRead(): bool
+    {
+        return $this->readChanged();
     }
 
     /**
@@ -57,7 +102,7 @@ class UpdateTemplateRequest extends StoreTemplateRequest
      * routes' own problem, and a request that cannot find what it is editing must not answer this
      * question by demanding a test for a template nobody can identify.
      */
-    private function changesWhatIsRead(): bool
+    private function readChanged(): bool
     {
         $business = $this->route('business');
         $template = $this->route('template');

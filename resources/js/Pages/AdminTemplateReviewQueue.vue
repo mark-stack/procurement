@@ -1,6 +1,6 @@
 <script setup>
     //General Imports
-    import {Head, Link, router} from '@inertiajs/vue3';
+    import {Head, router} from '@inertiajs/vue3';
     import moment from 'moment';
 
     //Component Imports
@@ -10,6 +10,8 @@
     defineProps({
         templates: Array,
         overdueAfterHours: Number,
+        usageDays: Number,
+        total: Number,
     });
 
     //Methods
@@ -18,6 +20,11 @@
     //Marking reviewed only records who looked; the template is live either way. The controller
     //answers with back(), so this page redraws without the row.
     function markReviewed(template){
+        //A review is only worth having if somebody did the reading, so the button asks
+        if (!window.confirm(`Mark "${template.name}" as reviewed?\n\nOnly do this once you have checked its cells against the customer's sheet and run Test.`)) {
+            return;
+        }
+
         router.post(route('admin.businesses.templates.reviewed', [template.business_id, template.id]), {}, {
             preserveScroll: true,
         });
@@ -41,6 +48,10 @@
                         {{ overdueAfterHours }} hours is flagged.
                     </p>
 
+                    <p v-if="total > templates.length" class="mb-3 text-sm text-amber-700">
+                        {{ total }} are waiting; the oldest {{ templates.length }} are shown.
+                    </p>
+
                     <p v-if="!templates.length" class="text-sm text-gray-600 dark:text-gray-400">
                         Nothing is waiting.
                     </p>
@@ -51,6 +62,7 @@
                                 <th class="py-2 pr-4">Business</th>
                                 <th class="py-2 pr-4">Template</th>
                                 <th class="py-2 pr-4">Written</th>
+                                <th class="py-2 pr-4">Imports ({{ usageDays }}d)</th>
                                 <th class="py-2"></th>
                             </tr>
                         </thead>
@@ -69,11 +81,13 @@
                                         class="ml-2 px-2 py-0.5 text-xs font-semibold text-amber-800 bg-amber-100 rounded-full"
                                     >Overdue</span>
                                 </td>
+                                <td class="py-2 pr-4">{{ template.imports }}</td>
                                 <td class="py-2 text-right whitespace-nowrap">
-                                    <Link
-                                        :href="route('admin.businesses.templates.index', template.business_id)"
+                                    <!-- A plain anchor, not Link: the browser scrolls to the row and highlights it -->
+                                    <a
+                                        :href="route('admin.businesses.templates.index', template.business_id) + '#template-' + template.id"
                                         class="mr-4 text-blue-600 hover:underline"
-                                    >Open</Link>
+                                    >Open</a>
                                     <button
                                         type="button"
                                         class="text-gray-700 hover:underline dark:text-gray-200"
