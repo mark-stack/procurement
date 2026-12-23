@@ -114,3 +114,44 @@ it('keeps the decisions away from customers', function () {
 
     expect($row->fresh()->deprecated)->toBeFalse();
 });
+
+it('still counts a retired size as stocked, so the next upload cannot propose it back', function () {
+    $retired = proposedRow(['deprecated' => true, 'reviewed_at' => now(), 'nominal_height' => null]);
+
+    $check = new App\Services\StandardSectionCheck;
+    $method = new ReflectionMethod($check, 'alreadyStocked');
+
+    $row = [
+        'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
+        'nominal_length' => '9000', 'nominal_width' => '25', 'precise_width' => '33.7', 'wall' => 3.2,
+    ];
+
+    expect($method->invoke($check, $row))->toBeTrue()
+        ->and($retired->deprecated)->toBeTrue();
+});
+
+it('skips a row whose mass changed since the page was drawn', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $row = proposedRow();
+
+    $this->actingAs($admin)
+        ->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id], 'masses' => [$row->id => 2.0]])
+        ->assertRedirect()
+        ->assertSessionHas('warning');
+
+    expect($row->fresh()->reviewed_at)->toBeNull();
+
+    $this->actingAs($admin)
+        ->post(route('admin.catalogue-reviews.approve'), ['ids' => [$row->id], 'masses' => [$row->id => 2.41]])
+        ->assertSessionHas('success');
+
+    expect($row->fresh()->reviewed_at)->not->toBeNull();
+});
+
+it('marks an unread row that was retired by hand', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    proposedRow(['deprecated' => true]);
+
+    $this->actingAs($admin)->get(route('admin.catalogue-reviews.index'))
+        ->assertInertia(fn ($page) => $page->where('sizes.0.retired', true));
+});
