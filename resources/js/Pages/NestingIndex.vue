@@ -356,7 +356,7 @@
      * the number is describing.
      */
     function categoryLabel(batch) {
-        return batch.categoryCount + (batch.categoryCount === 1 ? ' Category' : ' Categories');
+        return batch.categoryCount + (batch.categoryCount === 1 ? ' supplier' : ' suppliers');
     }
 
     /**
@@ -1147,7 +1147,7 @@
                         class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white transition-colors duration-300 bg-blue-700 rounded-md hover:bg-blue-600 focus:outline-none focus:bg-blue-600"
                     >
                         <i class="fa-solid fa-plus text-xs"></i>
-                        Materials
+                        Upload materials list
                     </button>
                 </div>
             </div>
@@ -1163,7 +1163,7 @@
                     <div v-if="dividerAbove(index) === 'OPEN'" class="flex items-center gap-2">
                         <i class="fa-solid fa-lock-open text-[11px] text-emerald-600"></i>
                         <span class="text-xs font-semibold text-gray-700">
-                            Open batch still accepting materials
+                            Open: new materials lists join this batch
                         </span>
                         <span class="flex-1 h-px bg-gray-200"></span>
                     </div>
@@ -1171,7 +1171,7 @@
                     <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2">
                         <i class="fa-solid fa-lock text-[11px] text-gray-500"></i>
                         <span class="text-xs font-semibold text-gray-700">
-                            Closed batches locked to further material lists
+                            Closed: sent for quoting, no more materials can be added
                         </span>
                         <span class="flex-1 h-px bg-gray-200"></span>
                     </div>
@@ -1220,8 +1220,8 @@
                                             :key="project.id"
                                             class="flex items-center min-w-0"
                                         >
-                                            <span v-if="projectIndex > 0" class="mr-1">,</span>
                                             <span class="truncate">{{ project.name }}</span>
+                                            <span v-if="projectIndex < headedProjects(batch).length - 1" class="mr-1.5">,</span>
 
                                             <!--
                                                 Rename it, or move the fabrication date that decides
@@ -1268,7 +1268,7 @@
                                     v-if="isEmptyOpenBatch(batch)"
                                     class="block text-xs text-gray-400"
                                 >
-                                    Nothing waiting yet
+                                    Upload a materials list to start this batch
                                 </span>
 
                                 <!--
@@ -1358,7 +1358,7 @@
                                         to report. Nothing holds its place now that the buttons no
                                         longer line up against it - the row simply starts at the date.
                                     -->
-                                    <StagePill v-if="batch.id !== null" :stage="batch.stage" />
+                                    <StagePill v-if="batch.id !== null" :stage="batch.stage" labelled />
 
                                     <!--
                                         The day this card's steel has to be at the workshop - one working
@@ -1421,7 +1421,34 @@
                                     Everything on the batch, read-only and across all of its projects.
                                     CardButtonYellow is itself the button, so the click goes straight on it.
                                 -->
+                                <!-- Nothing waiting: one live button instead of three greyed dead ends -->
+                                <button
+                                    v-if="isEmptyOpenBatch(batch)"
+                                    type="button"
+                                    @click="addProject()"
+                                    class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-700 transition-colors duration-150 bg-white border border-blue-300 rounded-md hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                                >
+                                    <i class="fa-solid fa-upload text-xs"></i>
+                                    Upload a materials list
+                                </button>
+
+                                <!--
+                                    The most important press on an open batch, out of the three-dot menu
+                                    where nobody finds it. The menu item stays for anybody who looks there.
+                                -->
+                                <button
+                                    v-if="batch.id === null && canStartQuoting && !actionRequired(batch)"
+                                    type="button"
+                                    :title="startQuotingTitle"
+                                    @click="confirmStartQuoting()"
+                                    class="inline-flex items-center gap-2 px-3 h-[42px] text-xs font-semibold text-white transition-colors duration-150 bg-green-700 rounded-lg shadow-sm hover:bg-green-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-1"
+                                >
+                                    <i class="fa-solid fa-circle-arrow-down text-[11px]"></i>
+                                    Close batch &amp; start quoting
+                                </button>
+
                                 <CardButtonYellow
+                                    v-if="!isEmptyOpenBatch(batch)"
                                     label="BOM"
                                     :sublabel="cutLabel(batch)"
                                     :disabled="isEmptyOpenBatch(batch)"
@@ -1441,6 +1468,7 @@
                                     this modal is where they get done - see orderListOutstanding().
                                 -->
                                 <CardButtonYellow
+                                    v-if="!isEmptyOpenBatch(batch)"
                                     label="Material order"
                                     :sublabel="categoryLabel(batch)"
                                     :attention="orderListOutstanding(batch)"
@@ -1470,21 +1498,6 @@
                                         :highlight="false"
                                     />
                                 </Link>
-
-                                <!--
-                                    And with nothing waiting, the same button with nowhere to go: the
-                                    nesting screen would open on an empty nest. Not dropped from the row,
-                                    which would leave the open batch's card a different shape from every
-                                    other one on the page.
-                                -->
-                                <div v-else class="w-28">
-                                    <CardButtonBlue
-                                        label="Nest"
-                                        :highlight="false"
-                                        disabled
-                                        title="Nothing is waiting on the open batch yet"
-                                    />
-                                </div>
 
                                 <!--
                                     What this card can have done to it, past the three things its
@@ -1654,7 +1667,17 @@
                                 in it. Same confirmStartQuoting(), same gate, same reason when it
                                 is greyed - see the menu item it repeats.
                             -->
-                            <template v-if="batch.id === null" #action>
+                            <template v-if="['QUOTING', 'QUOTED', 'ORDERING'].includes(batch.stage)" #action>
+                                <button
+                                    type="button"
+                                    @click="showOrderList(batch)"
+                                    class="inline-flex items-center gap-1.5 px-2.5 h-7 text-xs font-semibold transition-colors duration-150 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-800 hover:bg-gray-50"
+                                >
+                                    Open material order
+                                    <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                                </button>
+                            </template>
+                            <template v-else-if="batch.id === null" #action>
                                 <button
                                     type="button"
                                     :disabled="!canStartQuoting"

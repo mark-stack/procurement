@@ -178,6 +178,6 @@
             No countdown beside it any more: "next Thursday" is the countdown, said in the units the
             shop works in, and "(10d)" next to it was the same fact twice. See label.
         -->
-        Required by {{ label }}
+        Steel needed in the workshop {{ label }}
     </span>
 </template>
