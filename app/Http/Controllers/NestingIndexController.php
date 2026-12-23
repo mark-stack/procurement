@@ -192,6 +192,8 @@ class NestingIndexController extends Controller
             'prerequisiteUndoStartQuoting' => null,
             //And no job to call finished: this batch has not been nested, let alone bought
             'prerequisiteMarkDone' => null,
+            'prerequisiteMarkQuoted' => null,
+            'prerequisiteMarkOrdered' => null,
             //Nor anything for a certificate to be evidence of - nothing here has been bought yet
             'canAttachCertificates' => null,
         ];
@@ -388,6 +390,27 @@ class NestingIndexController extends Controller
                      * deleted; without it on this card nothing in the application closes a batch at
                      * all and this list only grows. See PrerequisiteConditions::markBatchDone.
                      */
+                    /*
+                     * The two batch-wide marks the stage pill's dropdown offers, the same gates
+                     * BatchMarkQuotedController and BatchMarkOrderedController abort 403 on, fed
+                     * the answers already worked out above so no card asks the database again.
+                     * Null where the pill is already past that step.
+                     */
+                    'prerequisiteMarkQuoted' => $milestone === 'QUOTING'
+                        ? (new PrerequisiteConditions)->markBatchQuoted(
+                            $user,
+                            $batch,
+                            in_array($batch->id, $fullyQuoted, true)
+                                || in_array($batch->id, $fullyMarkedQuoted, true),
+                        )
+                        : null,
+                    'prerequisiteMarkOrdered' => in_array($milestone, ['QUOTING', 'QUOTED'], true)
+                        ? (new PrerequisiteConditions)->markBatchOrdered(
+                            $user,
+                            $batch,
+                            in_array($batch->id, $fullyMarkedOrdered, true),
+                        )
+                        : null,
                     'prerequisiteMarkDone' => in_array($milestone, ['DELIVERED', 'CUT'], true)
                         ? (new PrerequisiteConditions)->markBatchDone($user, $batch, true)
                         : null,

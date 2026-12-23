@@ -13,6 +13,7 @@
     import RequiredByPill from "@/Components/RequiredByPill.vue";
     import ActionRequiredFooter from "@/Components/ActionRequiredFooter.vue";
     import WaitingToQuoteFooter from "@/Components/WaitingToQuoteFooter.vue";
+    import NextStepFooter from "@/Components/NextStepFooter.vue";
     import moment from "moment";
     import PageLoadingOverlay from "@/Components/PageLoadingOverlay.vue";
     import BatchBomModal from "@/Components/Modals/BatchBomModal.vue";
@@ -56,6 +57,8 @@
     const formBreakBatch = useForm({});
     //The press that takes the card off the page altogether - see confirmMarkDone()
     const formMarkDone = useForm({});
+    const formMarkQuoted = useForm({});
+    const formMarkOrdered = useForm({});
 
     //Confirmation
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
@@ -589,6 +592,58 @@
             confirmLabel: "Move to done",
             onConfirmed: () => markBatch(batch, 'mark.as.past.batch', formMarkDone),
         });
+    }
+
+    /**
+     * The steps this batch can be moved to from its pill: the card menu's two moves, offered only
+     * while the server's gate for each is open. Same confirmations, same posts.
+     */
+    function stageMoves(batch) {
+        const moves = [];
+
+        if (batch.prerequisiteUndoStartQuoting) {
+            moves.push({
+                label: 'Back to Nesting (re-nest)',
+                icon: 'fa-circle-arrow-up',
+                title: 'Unpick this batch and send its projects back to nesting',
+                run: () => confirmReNest(batch),
+            });
+        }
+
+        if (batch.prerequisiteMarkQuoted) {
+            moves.push({
+                label: 'Mark as quoted',
+                icon: 'fa-file-invoice-dollar',
+                title: 'Every price for this batch is in',
+                run: () => markBatch(batch, 'batch.all.quoted', formMarkQuoted),
+            });
+        }
+
+        if (batch.prerequisiteMarkOrdered) {
+            moves.push({
+                label: 'Mark as ordered',
+                icon: 'fa-cart-shopping',
+                title: 'All the material on this batch has been bought',
+                run: () => askToConfirm({
+                    title: "Mark this batch as ordered?",
+                    message: `Batch ${batch.id} (${projectNames(batch.projects)}) will read as bought.`,
+                    note: "A batch marked ordered can no longer be re-nested.",
+                    confirmLabel: "Mark as ordered",
+                    onConfirmed: () => markBatch(batch, 'batch.all.ordered', formMarkOrdered),
+                }),
+            });
+        }
+
+        if (batch.prerequisiteMarkDone) {
+            moves.push({
+                label: 'Move to done',
+                icon: 'fa-circle-check',
+                title: 'Close this batch and read it from Past Batches',
+                run: () => confirmMarkDone(batch),
+            });
+        }
+
+        return moves;
     }
 
     function markDoneTitle(batch) {
@@ -1358,7 +1413,33 @@
                                         to report. Nothing holds its place now that the buttons no
                                         longer line up against it - the row simply starts at the date.
                                     -->
-                                    <StagePill v-if="batch.id !== null" :stage="batch.stage" labelled />
+                                    <!--
+                                        Where the batch can be moved to, as a shortcut to the same presses
+                                        the three-dot menu carries: only the steps the server's gates
+                                        say are open right now (never the greyed ones), so a pill with
+                                        nowhere to go is a plain pill rather than a dead dropdown.
+                                    -->
+                                    <Dropdown v-if="batch.id !== null && stageMoves(batch).length" align="left" width="60">
+                                        <template #trigger>
+                                            <button type="button" title="Move this batch to another step" class="rounded-full cursor-pointer hover:opacity-80">
+                                                <StagePill :stage="batch.stage" labelled menu />
+                                            </button>
+                                        </template>
+                                        <template #content>
+                                            <button
+                                                v-for="move in stageMoves(batch)"
+                                                :key="move.label"
+                                                type="button"
+                                                :title="move.title"
+                                                @click="move.run()"
+                                                class="flex items-center w-full gap-2 px-4 py-2 text-sm font-semibold text-left text-gray-700 transition-colors duration-150 hover:bg-gray-100"
+                                            >
+                                                <i class="text-xs fa-solid" :class="move.icon"></i>
+                                                {{ move.label }}
+                                            </button>
+                                        </template>
+                                    </Dropdown>
+                                    <StagePill v-else-if="batch.id !== null" :stage="batch.stage" labelled />
 
                                     <!--
                                         The day this card's steel has to be at the workshop - one working
@@ -1675,6 +1756,15 @@
                             whether the advice is still true. The two footers are exclusive: the green
                             one is suppressed on a card the amber one has already claimed.
                         -->
+                        <!--
+                            And on every other closed batch that is not behind, what it is waiting
+                            for. A late one has the strip above instead, so the two never stack.
+                        -->
+                        <NextStepFooter
+                            v-if="batch.id !== null && !actionRequired(batch)"
+                            :stage="batch.stage"
+                        />
+
                         <WaitingToQuoteFooter
                             v-if="waitingToQuote(batch)"
                             :deadline="batch.orderingTriggerDate"
