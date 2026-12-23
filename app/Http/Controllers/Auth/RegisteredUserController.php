@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -36,13 +37,20 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        /*
+         * Normalised before validating. The lowercase rule used to reject Bob@Acme.com outright, and
+         * the domain is the tenancy key, so the address is folded here rather than argued about.
+         */
+        $request->merge(['email' => Str::lower(trim((string) $request->input('email')))]);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => [
                 'required',
                 'string',
                 'lowercase',
-                'email',
+                //A domain that cannot receive mail cannot own a business or start a trial. Production only: tests and dev use made-up domains
+                app()->environment('production') ? 'email:rfc,dns' : 'email',
                 'max:255',
                 'unique:'.User::class,
                 new BusinessEmailDomain,
@@ -130,9 +138,19 @@ class RegisteredUserController extends Controller
          * App\Listeners\AnnounceVerifiedColleague.
          */
 
-        //Login
-        event(new Registered($user));
+        /*
+         * Logged in before the verification mail is sent. The account is committed by now, so a mail
+         * failure used to return a 500 to someone who owned an account they could not reach - and
+         * registering again said the address was taken. The failure is reported, and the person can
+         * resend from the verification notice, which they now land on.
+         */
         Auth::login($user);
+
+        try {
+            event(new Registered($user));
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return redirect(route('dashboard', absolute: false));
     }
