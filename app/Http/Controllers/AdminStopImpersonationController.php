@@ -32,6 +32,15 @@ class AdminStopImpersonationController extends Controller
          * The admin row can be deleted while impersonating. There is no identity left to
          * return to, so end the session rather than leave it stuck as the impersonated user.
          */
+        /*
+         * Still an admin. The session said who to return to when it started, and nothing since has
+         * asked whether they still are: an admin demoted mid-session would have been signed back in
+         * as an admin by the one route that trusts the session's word for who that is.
+         */
+        if ($admin && ! $admin->isAdmin()) {
+            $admin = null;
+        }
+
         if (! $admin) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
@@ -51,6 +60,9 @@ class AdminStopImpersonationController extends Controller
         $request->session()->invalidate();
 
         Auth::login($admin);
+
+        //Impersonating needed the second factor, and the invalidate() above has just dropped it
+        $request->session()->put('two_factor_passed_for', $admin->id);
 
         return redirect()->route('admin.users.index');
     }

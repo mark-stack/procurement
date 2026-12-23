@@ -28,6 +28,7 @@ use App\Http\Controllers\AdminUserIndexController;
 use App\Http\Controllers\MeasuresController;
 use App\Http\Controllers\ProofController;
 use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\TwoDimensionalNestingController;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\PlatformProductMiddleware;
@@ -159,7 +160,15 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
 
     //POST: this swaps which account the session is authenticated as, so it must not be
     //reachable by a link, a prefetch or a cross-site <img> pointed at a logged-in admin
-    Route::post('impersonate/{user}', AdminImpersonationController::class)->name('impersonate');
+    /*
+     * password.confirm: this is the one action that turns a stolen or left-open admin session into
+     * every customer's data, signed in as them. Asking for the admin's password again (good for
+     * three hours) means a hijacked session cookie alone is not enough to use it. Throttled so the
+     * confirm prompt is not the thing that gets brute-forced instead.
+     */
+    Route::post('impersonate/{user}', AdminImpersonationController::class)
+        ->middleware(['password.confirm', 'throttle:30,1'])
+        ->name('impersonate');
 
     //POST: this sends mail, so it must not be reachable by a link, a prefetch or the back
     //button. Per user rather than per business - see the controller
@@ -243,3 +252,26 @@ Route::get('proof', ProofController::class)
 Route::post('admin/stop-impersonating', AdminStopImpersonationController::class)
     ->middleware('auth')
     ->name('admin.stop.impersonating');
+
+/*
+ * Two-factor for the admin.
+ *
+ * The challenge is 'auth' only: it is where an admin who has not yet answered is sent, so it cannot
+ * sit behind the gate that sends them. It turns away anyone who is not an admin with a second factor.
+ * Setup is behind the admin gate in its 'setup' stage, which lets an admin with nothing set up reach
+ * it and nobody else - and makes an admin who has it set up answer the challenge first, so a hijacked
+ * session cannot swap the secret for its own.
+ */
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('two-factor-challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
+    Route::post('two-factor-challenge', [TwoFactorController::class, 'verify'])->name('two-factor.verify');
+});
+
+Route::prefix('admin/two-factor')->name('admin.two-factor.')
+    ->middleware([AdminMiddleware::class.':setup', 'verified'])
+    ->group(function () {
+        Route::get('/', [TwoFactorController::class, 'setup'])->name('setup');
+        Route::post('/', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('confirm');
+        Route::post('recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])
+            ->middleware('password.confirm')->name('recovery-codes');
+    });

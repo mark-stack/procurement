@@ -25,6 +25,7 @@
             the Stripe driver bind a fake provider over App\Billing\Contracts\BillingProvider.
             Trial length pinned so a change to .env cannot move a test's expiry dates.
         -->
+        <env name="ADMIN_REQUIRE_TWO_FACTOR" value="false"/>
         <env name="BILLING_DRIVER" value="manual"/>
         <env name="BILLING_TRIAL_DAYS" value="30"/>
         <!--

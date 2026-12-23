@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\User;
 use App\Notifications\NewUserEmail;
+use App\Notifications\RegistrationAttemptedEmail;
 use App\Rules\BusinessEmailDomain;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -52,18 +54,82 @@ class RegisteredUserController extends Controller
                 //A domain that cannot receive mail cannot own a business or start a trial. Production only: tests and dev use made-up domains
                 app()->environment('production') ? 'email:rfc,dns' : 'email',
                 'max:255',
-                'unique:'.User::class,
                 new BusinessEmailDomain,
             ],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
         /*
+         * Not 'unique' in the rules above, which told anyone who asked that an address has an account.
+         * A registration for an address that already has one now looks, to the caller, exactly like
+         * one that worked; the owner of the address is told instead. See refuseQuietly().
+         */
+        if (User::query()->where('email', $request->email)->exists()) {
+            return $this->refuseQuietly($request);
+        }
+
+        /*
          * The user was created first and given its business in a second save. If
          * anything between the two failed, the user was left with a null business_id
          * permanently, which then took down the whole admin users list.
          */
-        $user = DB::transaction(function () use ($request) {
+        try {
+            $user = $this->createUser($request);
+        } catch (UniqueConstraintViolationException) {
+            //Lost a race with the same address registering twice at once: the same answer as above
+            return $this->refuseQuietly($request);
+        }
+
+        /*
+         * Admin notify. By the flag rather than by the configured address: the address stopped
+         * deciding who the admin is in the 2026_09_30 migration, and a lookup that still asked the
+         * old question would mail whoever currently holds that email instead of the admin.
+         *
+         * Every admin, not first(). A signup is the start of work only we can do - the templates
+         * that let this business import anything - so the notice has to reach whoever is going to
+         * do it. With one admin these are the same query; the day a second one exists, first()
+         * silently picks by id and the other never hears about a customer at all.
+         */
+        $admins = User::query()->where('is_admin', true)->get();
+
+        if ($admins->isNotEmpty()) {
+            $message = 'A new user signed up:';
+            Notification::send($admins, new NewUserEmail($user, $message));
+        }
+
+        /*
+         * Colleague notify happens on verification, not here. A business is every user whose email
+         * domain matched, so this line put a stranger in every real employee's bell as their
+         * colleague on the strength of an address nobody had checked. See
+         * App\Listeners\AnnounceVerifiedColleague.
+         */
+
+        /*
+         * Not logged in. The person who registered used to be signed straight in and sent to the
+         * dashboard, which is the one visible difference between "that worked" and "that address
+         * already has an account". Both now end the same way - back at the login screen, told to
+         * check their email - and the account is opened by signing in after the address is verified,
+         * which the dashboard demanded anyway.
+         *
+         * The mail is sent in a try: the account is committed, and a mail failure used to return a
+         * 500 to someone who owned an account they could not reach. It is reported, and they can
+         * resend from the verification notice once signed in.
+         */
+        try {
+            event(new Registered($user));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $this->registeredResponse();
+    }
+
+    /**
+     * Create the user and find or create its business, in one transaction.
+     */
+    private function createUser(Request $request): User
+    {
+        return DB::transaction(function () use ($request) {
             //Create user
             $user = User::create([
                 'name' => $request->name,
@@ -113,45 +179,34 @@ class RegisteredUserController extends Controller
 
             return $user;
         });
+    }
 
-        /*
-         * Admin notify. By the flag rather than by the configured address: the address stopped
-         * deciding who the admin is in the 2026_09_30 migration, and a lookup that still asked the
-         * old question would mail whoever currently holds that email instead of the admin.
-         *
-         * Every admin, not first(). A signup is the start of work only we can do - the templates
-         * that let this business import anything - so the notice has to reach whoever is going to
-         * do it. With one admin these are the same query; the day a second one exists, first()
-         * silently picks by id and the other never hears about a customer at all.
-         */
-        $admins = User::query()->where('is_admin', true)->get();
+    /**
+     * An address that already has an account.
+     *
+     * Costs what a real registration costs - the password is hashed, as it would have been - so the
+     * response time does not say which of the two happened, and mails the account's owner. One mail
+     * an hour per address, so this cannot be used to flood somebody's inbox.
+     */
+    private function refuseQuietly(Request $request): RedirectResponse
+    {
+        Hash::make((string) $request->password);
 
-        if ($admins->isNotEmpty()) {
-            $message = 'A new user signed up:';
-            Notification::send($admins, new NewUserEmail($user, $message));
+        $user = User::query()->where('email', $request->email)->first();
+
+        if ($user && Cache::add('registration-attempt-mail:'.sha1($user->email), true, now()->addHour())) {
+            try {
+                $user->notify(new RegistrationAttemptedEmail);
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
-        /*
-         * Colleague notify happens on verification, not here. A business is every user whose email
-         * domain matched, so this line put a stranger in every real employee's bell as their
-         * colleague on the strength of an address nobody had checked. See
-         * App\Listeners\AnnounceVerifiedColleague.
-         */
+        return $this->registeredResponse();
+    }
 
-        /*
-         * Logged in before the verification mail is sent. The account is committed by now, so a mail
-         * failure used to return a 500 to someone who owned an account they could not reach - and
-         * registering again said the address was taken. The failure is reported, and the person can
-         * resend from the verification notice, which they now land on.
-         */
-        Auth::login($user);
-
-        try {
-            event(new Registered($user));
-        } catch (\Throwable $e) {
-            report($e);
-        }
-
-        return redirect(route('dashboard', absolute: false));
+    private function registeredResponse(): RedirectResponse
+    {
+        return redirect()->route('login')->with('status', 'Thanks. Check your email to confirm your address, then sign in.');
     }
 }

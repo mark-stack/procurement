@@ -34,6 +34,10 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        //Shared to the browser with the rest of the user on every page: these must never go with it
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_last_step',
     ];
 
     protected function casts(): array
@@ -50,6 +54,9 @@ class User extends Authenticatable implements MustVerifyEmail
             'sandbox_mode' => 'boolean',
             //Same reason again, and it decides whether the admin panel opens
             'is_admin' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -162,6 +169,14 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isAdmin(): bool
     {
         return $this->is_admin === true;
+    }
+
+    /**
+     * Whether a second factor has been set up and proved with a code. See App\Http\Controllers\TwoFactorController.
+     */
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_secret !== null && $this->two_factor_confirmed_at !== null;
     }
 
     //Strings

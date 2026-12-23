@@ -76,7 +76,13 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
          * Nullable, so a guest is answered rather than fatal.
          */
         Gate::define('viewTelescope', function (?User $user) {
-            return $user?->isAdmin() === true;
+            if ($user?->isAdmin() !== true) {
+                return false;
+            }
+
+            //The same second factor as the admin panel: Telescope shows request payloads and queries
+            return ! config('auth.admin_requires_two_factor')
+                || (request()->hasSession() && request()->session()->get('two_factor_passed_for') === $user->id);
         });
     }
 }
