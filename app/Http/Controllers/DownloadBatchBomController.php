@@ -89,6 +89,13 @@ class DownloadBatchBomController extends Controller
         $rawMaterialQuotes = RawMaterialQuote::query()
             ->with('piece.order', 'piece.quotes')
             ->whereIn('project_id', $projectNames->keys())
+            /*
+             * The open batch is only what is still waiting to be batched. A project that has earlier
+             * steel on a closed batch is drawn here for its new rows, and its old ones belong to that
+             * batch's own BOM - listing them here made them appear to vanish the moment the last
+             * waiting row was removed and the project dropped off this card.
+             */
+            ->when($batch === null, fn ($q) => $q->whereDoesntHave('piece', fn ($q) => $q->whereNotNull('batch_id')))
             ->orderBy('project_id')
             ->orderBy('id')
             ->get();
@@ -122,7 +129,7 @@ class DownloadBatchBomController extends Controller
                  * see files() - but every batch lists them, because "which revision is this steel
                  * off" is a question asked of a batch long after it has been ordered.
                  */
-                'files' => $this->files($projectNames),
+                'files' => $this->files($projectNames, $batch === null),
                 /*
                  * And how much of the table no file accounts for. Everything imported before uploads
                  * started being kept is in here, and so are the example lists, which never came off a
@@ -146,7 +153,7 @@ class DownloadBatchBomController extends Controller
      * @param  \Illuminate\Support\Collection<int, string>  $projectNames
      * @return array<int, array<string, mixed>>
      */
-    private function files(\Illuminate\Support\Collection $projectNames): array
+    private function files(\Illuminate\Support\Collection $projectNames, bool $waitingOnly = false): array
     {
         $user = auth()->user();
 
@@ -167,6 +174,14 @@ class DownloadBatchBomController extends Controller
             ->managedBy($user->id)
             ->pluck('id')
             ->all();
+
+        //On the open batch, an upload whose every row is already on a batch belongs to that batch's BOM
+        if ($waitingOnly) {
+            $materialListFiles = $materialListFiles->reject(
+                fn (MaterialListFile $file) => $file->rawMaterialQuotes->isNotEmpty()
+                    && $file->rawMaterialQuotes->every(fn (RawMaterialQuote $row) => $row->piece?->batch_id !== null)
+            );
+        }
 
         return $materialListFiles->map(function (MaterialListFile $materialListFile) use ($projectNames, $projectsManaged) {
             /*
