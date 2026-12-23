@@ -137,7 +137,7 @@ class ProfileController extends Controller
              * who only ever uploads for project managers owns none above, so without this they pass the
              * check and hit the foreign key.
              */
-            'project uploaded for a colleague' => Project::query()
+            'upload' => Project::query()
                 ->withoutGlobalScope('sandbox')
                 ->where('created_by_user_id', $user->id)
                 ->count(),
