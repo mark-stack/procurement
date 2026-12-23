@@ -26,6 +26,8 @@
      */
     const materialsDismissed = ref(false);
     const successDismissed = ref(false);
+    //The dashboard borrows the landing page's squared paper; every other page keeps the plain tone
+    const graphPaper = computed(() => usePage().component === 'NestingIndex');
 
     //This layout survives Inertia visits, so a dismissal has to end with the message it dismissed
     watch(success, () => successDismissed.value = false);
@@ -145,7 +147,7 @@
 <!--        </aside>-->
 
         <!-- Main. Grows to fill the screen so the background does, and scrolls with the page -->
-        <main class="flex flex-col flex-1 min-w-0 px-4 app-paper"><!--bg-gradient-to-tr from-blue-100 via-indigo-100 to-gray-100-->
+        <main :class="graphPaper ? 'app-graph' : 'app-paper'" class="flex flex-col flex-1 min-w-0 px-4"><!--bg-gradient-to-tr from-blue-100 via-indigo-100 to-gray-100-->
             <!-- What the master materials screen made of the last edit -->
             <div
                 v-if="materials && !materialsDismissed"
@@ -188,5 +190,17 @@
     /* Plain paper-toned background: the grid made the cards and text hard to read */
     .app-paper{
         background-color:#e8eee9;
+    }
+
+    /* Same squared paper as the landing page and GuestLayout */
+    .app-graph{
+        background-color:#f3f8f3;
+        background-image:
+            linear-gradient(rgba(90,166,184,.16) 1px,transparent 1px),
+            linear-gradient(90deg,rgba(90,166,184,.16) 1px,transparent 1px),
+            linear-gradient(rgba(90,166,184,.32) 1.5px,transparent 1.5px),
+            linear-gradient(90deg,rgba(90,166,184,.32) 1.5px,transparent 1.5px);
+        background-size:24px 24px,24px 24px,120px 120px,120px 120px;
+        color:#0e3b4a;
     }
 </style>

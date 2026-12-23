@@ -33,7 +33,7 @@
 
     //Methods
     function getClass(){
-        let getClass = "inline-flex items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1";
+        let getClass = "inline-flex items-center justify-center border-2 px-2.5 text-xs font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1";
 
         //Height: a second line needs the room, a single one keeps the row height the board sets
         getClass = getClass + (props.sublabel ? " py-1" : " h-8");
@@ -48,7 +48,7 @@
             getClass = getClass + " cursor-not-allowed border-gray-200 bg-gray-50 text-gray-400";
         }
         else{
-            getClass = getClass + " border-gray-300 bg-white text-gray-600 shadow-sm hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700 focus-visible:ring-orange-400";
+            getClass = getClass + " border-[#0e3b4a] bg-white text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-orange-50 hover:text-[#e8541e] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus-visible:ring-orange-400";
 
             /*
              * The glow, over the resting border above it rather than instead of it: the animation
