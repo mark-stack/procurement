@@ -403,6 +403,11 @@ class TemplateLearningService
      */
     private function tellTheAdmins(TemplateLearningAttempt $attempt): void
     {
+        //A failed test upload is not an admin's to chase. The template, where one is learned, is live and still announced
+        if ($attempt->sandbox_user_id !== null) {
+            return;
+        }
+
         try {
             $admins = User::query()->where('is_admin', true)->get();
 

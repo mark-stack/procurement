@@ -13,6 +13,9 @@ use App\Models\Piece;
 use App\Models\Project;
 use App\Models\Quote;
 use App\Models\RawMaterialQuote;
+use App\Models\RecordChange;
+use App\Models\TemplateLearningAttempt;
+use App\Models\UploadImport;
 use App\Models\Scrap;
 use App\Models\User;
 use Illuminate\Notifications\DatabaseNotification;
@@ -54,7 +57,16 @@ class SandboxCleaner
             ->pluck('id')
             ->all();
 
-        if ($projectIds === [] && $batchIds === []) {
+        /*
+         * Uploads and failed template attempts made in test mode. Their project_id is nullOnDelete, so
+         * a failed import has already lost the link to its project and only the stamp finds it - which
+         * is also why these are checked before the early return: a sandbox whose only trace is a
+         * failed upload still has a customer's spreadsheet on the disk.
+         */
+        $uploadIds = UploadImport::query()->where('sandbox_user_id', $user->id)->pluck('id')->all();
+        $attempts = TemplateLearningAttempt::query()->where('sandbox_user_id', $user->id)->get(['id', 'sample_path']);
+
+        if ($projectIds === [] && $batchIds === [] && $uploadIds === [] && $attempts->isEmpty()) {
             return ['projects' => 0, 'batches' => 0];
         }
 
@@ -82,7 +94,19 @@ class SandboxCleaner
             ->pluck('path')
             ->all();
 
-        DB::transaction(function () use ($projectIds, $batchIds) {
+        DB::transaction(function () use ($projectIds, $batchIds, $user, $uploadIds, $attempts) {
+            /*
+             * The change log is append-only, so it is not cleared - but this deletes by query builder,
+             * which fires no model events, so without these the log would show projects and orders
+             * created and then nothing. One deleted row each, stamped as test data; pieces go with
+             * their project and are not listed one by one.
+             */
+            $this->logDeletions($user, (new Project)->getMorphClass(), $projectIds);
+            $this->logDeletions($user, (new Order)->getMorphClass(), Order::query()->whereIn('batch_id', $batchIds)->pluck('id')->all());
+
+            DB::table('upload_imports')->whereIn('id', $uploadIds)->delete();
+            DB::table('template_learning_attempts')->whereIn('id', $attempts->pluck('id'))->delete();
+
             $quoteIds = Quote::query()->whereIn('batch_id', $batchIds)->pluck('id')->all();
             $orderIds = Order::query()->whereIn('batch_id', $batchIds)->pluck('id')->all();
 
@@ -177,9 +201,37 @@ class SandboxCleaner
                 ->delete();
         });
 
+        foreach ($uploadIds as $uploadId) {
+            Storage::disk('local')->deleteDirectory('upload-imports/'.$uploadId);
+        }
+
+        $samples = $attempts->pluck('sample_path')->filter()->all();
+        $samples === [] || Storage::disk(TemplateLearningAttempt::DISK)->delete($samples);
+
         Storage::disk(MaterialListFile::DISK)->delete($listPaths);
         Storage::disk(MaterialCertificate::DISK)->delete($certificatePaths);
 
         return ['projects' => count($projectIds), 'batches' => count($batchIds)];
+    }
+
+    /**
+     * @param  list<int>  $ids
+     */
+    private function logDeletions(User $user, string $alias, array $ids): void
+    {
+        $now = now();
+
+        foreach ($ids as $id) {
+            RecordChange::query()->create([
+                'record_type' => $alias,
+                'record_id' => $id,
+                'event' => RecordChange::DELETED,
+                'changes' => ['cleared' => 'test data cleared by its owner'],
+                'user_id' => $user->id,
+                'business_id' => $user->business_id,
+                'sandbox_user_id' => $user->id,
+                'created_at' => $now,
+            ]);
+        }
     }
 }

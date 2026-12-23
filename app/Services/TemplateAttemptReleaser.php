@@ -43,6 +43,11 @@ class TemplateAttemptReleaser
             throw new RuntimeException('There is nothing to release here: the customer\'s file or the details they entered are no longer kept.');
         }
 
+        //Releasing creates a real project for a real customer; this one was a test, and the clear-out owns it
+        if ($attempt->sandbox_user_id !== null) {
+            throw new RuntimeException('This upload was made in test mode, so there is no customer waiting on it. It is removed when its owner clears their test data.');
+        }
+
         $details = $attempt->project_details;
 
         $owner = User::query()->where('business_id', $attempt->business_id)->find($attempt->user_id);

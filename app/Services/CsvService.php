@@ -1104,7 +1104,8 @@ class CsvService
             //Notify admin
             //Admin is a column, not an address: see User::isAdmin()
             $adminUser = User::query()->where('is_admin', true)->orderBy('id')->first();
-            if ($adminUser && count($itemsNotFound) > 0) {
+            //Not for a test project: nobody should be mailed about a list somebody uploaded to see what the button did
+            if ($adminUser && count($itemsNotFound) > 0 && ! $project->isSandbox()) {
                 $message = "The following items were not found: ".implode(", ",$itemsNotFound);
                 //After the import commits: a file that rolls back should not have told anybody about its rows
                 DB::afterCommit(fn () => Notification::send($adminUser, new AdminUnfoundItems($message)));
