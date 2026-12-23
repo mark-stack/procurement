@@ -95,6 +95,10 @@ test('a personal email address cannot register', function (string $email) {
     'an australian isp' => 'sam@bigpond.com.au',
     'another australian isp' => 'sam@optusnet.com.au',
     'throwaway' => 'sam@mailinator.com',
+    'a regional microsoft domain' => 'sam@hotmail.co.nz',
+    'a regional yahoo domain' => 'sam@yahoo.co.nz',
+    'a new zealand isp' => 'sam@xtra.co.nz',
+    'an apple hide-my-email relay' => 'sam@privaterelay.appleid.com',
 ]);
 
 test('the refusal names the provider it refused', function () {
