@@ -140,47 +140,9 @@
     });
 
     /*
-     * What the form can work out for itself, so it is not typed afresh on every upload.
-     *
-     * The last fabrication date and project manager are remembered in this browser and offered again;
-     * the name is taken from the first file attached, until somebody types one of their own. All three
-     * are only defaults - they are in the fields to be changed.
+     * The name is taken from the first file attached, until somebody types one of their own. Nothing
+     * else is carried over from a previous upload: a new project opens blank.
      */
-    const REMEMBERED_KEY = "newProjectDefaults";
-
-    function rememberedDefaults(){
-        try{
-            return JSON.parse(window.localStorage.getItem(REMEMBERED_KEY)) ?? {};
-        }catch(error){
-            return {};
-        }
-    }
-
-    function applyRememberedDefaults(){
-        const remembered = rememberedDefaults();
-        const today = new Date().toISOString().slice(0, 10);
-
-        //A date already gone is no use as the next job's start
-        if(remembered.date && remembered.date >= today){
-            formProjectCreate.date_fabrication_begins = remembered.date;
-        }
-
-        if(remembered.projectManagerId && props.colleagues.some(colleague => colleague.id === remembered.projectManagerId)){
-            formProjectCreate.project_manager_id = remembered.projectManagerId;
-        }
-    }
-
-    function rememberDefaults(){
-        try{
-            window.localStorage.setItem(REMEMBERED_KEY, JSON.stringify({
-                date: formProjectCreate.date_fabrication_begins,
-                projectManagerId: formProjectCreate.project_manager_id,
-            }));
-        }catch(error){
-            //Private mode or a full store: the defaults are a convenience, so losing them is fine
-        }
-    }
-
     //"ABC_123_BOM_revB.xlsx" -> "ABC 123 BOM revB"
     function nameFromFile(fileName){
         return fileName
@@ -536,9 +498,6 @@
                     //A fresh warning from this attempt should be visible
                     warningDismissed.value = false;
 
-                    //Before the reset below: this is what the next upload starts from
-                    rememberDefaults();
-
                     //Read before the reset below, which can clear what the page was handed
                     const uploadId = usePage().props.flash?.upload;
 
@@ -733,7 +692,6 @@
             editMode();
         }
         else{
-            applyRememberedDefaults();
             loadAddableProjects();
         }
     }

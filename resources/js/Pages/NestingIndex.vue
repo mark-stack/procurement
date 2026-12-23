@@ -1268,7 +1268,7 @@
                                     v-if="isEmptyOpenBatch(batch)"
                                     class="block text-xs text-gray-400"
                                 >
-                                    Upload a materials list to start this batch
+                                    Use Upload materials list above to start this batch
                                 </span>
 
                                 <!--
@@ -1421,32 +1421,6 @@
                                     Everything on the batch, read-only and across all of its projects.
                                     CardButtonYellow is itself the button, so the click goes straight on it.
                                 -->
-                                <!-- Nothing waiting: one live button instead of three greyed dead ends -->
-                                <button
-                                    v-if="isEmptyOpenBatch(batch)"
-                                    type="button"
-                                    @click="addProject()"
-                                    class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-700 transition-colors duration-150 bg-white border border-blue-300 rounded-md hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                                >
-                                    <i class="fa-solid fa-upload text-xs"></i>
-                                    Upload a materials list
-                                </button>
-
-                                <!--
-                                    The most important press on an open batch, out of the three-dot menu
-                                    where nobody finds it. The menu item stays for anybody who looks there.
-                                -->
-                                <button
-                                    v-if="batch.id === null && canStartQuoting && !actionRequired(batch)"
-                                    type="button"
-                                    :title="startQuotingTitle"
-                                    @click="confirmStartQuoting()"
-                                    class="inline-flex items-center gap-2 px-3 h-[42px] text-xs font-semibold text-white transition-colors duration-150 bg-green-700 rounded-lg shadow-sm hover:bg-green-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-1"
-                                >
-                                    <i class="fa-solid fa-circle-arrow-down text-[11px]"></i>
-                                    Close batch &amp; start quoting
-                                </button>
-
                                 <CardButtonYellow
                                     v-if="!isEmptyOpenBatch(batch)"
                                     label="BOM"
