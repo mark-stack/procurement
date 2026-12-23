@@ -1200,7 +1200,7 @@
                         <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
                     </div>
 
-                    <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2">
+                    <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2 pt-6">
                         <i class="fa-solid fa-lock text-[11px] text-[#5aa6b8]"></i>
                         <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
                             Closed: sent for quoting, no more materials can be added
@@ -1711,7 +1711,7 @@
                                 <button
                                     type="button"
                                     @click="showOrderList(batch)"
-                                    class="inline-flex items-center gap-1.5 px-2.5 h-7 text-xs font-semibold transition-colors duration-150 bg-white border border-gray-300 rounded-lg shadow-sm text-gray-800 hover:bg-gray-50"
+                                    class="inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2 border-[#0e3b4a] text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]"
                                 >
                                     Open material order
                                     <i class="fa-solid fa-arrow-right text-[10px]"></i>
@@ -1723,10 +1723,10 @@
                                     :disabled="!canStartQuoting"
                                     :title="startQuotingTitle"
                                     @click="confirmStartQuoting()"
-                                    class="inline-flex items-center gap-1.5 px-2.5 h-7 text-xs font-semibold transition-colors duration-150 bg-white border rounded-lg shadow-sm"
+                                    class="inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2"
                                     :class="canStartQuoting
-                                        ? 'border-green-300 text-green-800 hover:bg-green-50 hover:border-green-400'
-                                        : 'border-gray-200 text-gray-400 cursor-not-allowed'"
+                                        ? 'border-green-800 text-green-800 shadow-[3px_3px_0_#4ade80] hover:bg-green-50 hover:shadow-[1px_1px_0_#4ade80] hover:translate-x-[2px] hover:translate-y-[2px]'
+                                        : 'border-gray-300 text-gray-400 cursor-not-allowed'"
                                 >
                                     <i class="fa-solid fa-circle-arrow-down text-[11px]"></i>
                                     Close batch & start quoting
