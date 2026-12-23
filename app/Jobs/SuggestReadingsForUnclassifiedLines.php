@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Project;
 use App\Services\UnclassifiedLineRescue;
+use App\Sandbox\Sandbox;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -24,10 +25,15 @@ class SuggestReadingsForUnclassifiedLines implements ShouldQueue
 
     public function handle(UnclassifiedLineRescue $rescue): void
     {
-        $project = Project::query()->find($this->projectId);
+        //Whose project this is, asked with the scope lifted: a worker is nobody, and a test project is hidden from nobody
+        $owner = Project::query()->withoutGlobalScope('sandbox')->whereKey($this->projectId)->value('sandbox_user_id');
 
-        if ($project !== null) {
-            $rescue->suggestFor($project);
-        }
+        Sandbox::runAs($owner, function () use ($rescue) {
+            $project = Project::query()->find($this->projectId);
+
+            if ($project !== null) {
+                $rescue->suggestFor($project);
+            }
+        });
     }
 }

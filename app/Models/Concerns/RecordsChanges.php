@@ -186,6 +186,8 @@ trait RecordsChanges
             'impersonator_user_id' => self::actingImpersonatorId(),
             'business_id' => $this->changeLogBusinessId(),
             'created_at' => now(),
+            //Stamped, never filtered: the log is append-only and an auditor sees all of it, test rows marked as such
+            'sandbox_user_id' => \App\Sandbox\Sandbox::ownerId(),
         ]);
     }
 

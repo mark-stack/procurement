@@ -46,6 +46,15 @@ class CatalogueProposer
             return 0;
         }
 
+        /*
+         * Never from test mode. The catalogue is the platform's and is not sandboxed: a proposal
+         * written from a test upload would be live, unreviewed, mailed to every admin, and left
+         * behind by a clear-out. The size is reported as not found, as it would be with proposals off.
+         */
+        if ($project->isSandbox()) {
+            return 0;
+        }
+
         $spec = $this->specFor($description, $declared, $project);
 
         if ($spec === null) {

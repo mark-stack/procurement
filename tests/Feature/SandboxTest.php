@@ -349,3 +349,61 @@ it('would be a disaster if clearing left a customer’s uploaded spreadsheet on 
     \Illuminate\Support\Facades\Storage::disk(\App\Models\MaterialListFile::DISK)->assertMissing($file->path);
     \Illuminate\Support\Facades\Storage::disk(\App\Models\MaterialListFile::DISK)->assertExists($liveFile->path);
 });
+
+it('would be a disaster if a test-mode upload were "not found" by the queue worker', function () {
+    $user = createUser(1, createBusiness('gmail'), false, true);
+
+    actingInTestMode($user);
+    $project = createProject($user);
+    $upload = \App\Models\UploadImport::create([
+        'user_id' => $user->id,
+        'project_id' => $project->id,
+        'kind' => \App\Models\UploadImport::KIND_NEW_PROJECT,
+        'files' => [],
+    ]);
+
+    expect($upload->sandbox_user_id)->toBe($user->id);
+
+    //As a worker runs it: nobody logged in
+    auth()->logout();
+
+    (new \App\Jobs\ProcessUploadImport($upload->id))->handle(app(\App\Services\UploadImporter::class));
+
+    expect($upload->refresh()->message)->not->toContain('could not be found');
+});
+
+it('would be a disaster if clearing left an upload, a failed template attempt or the log of either', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
+
+    $user = createUser(1, createBusiness('gmail'), false, true);
+
+    actingInTestMode($user);
+    $project = createProject($user);
+
+    //A failed import: its project is already gone, so only the stamp links it to this sandbox
+    $upload = \App\Models\UploadImport::create(['user_id' => $user->id, 'project_id' => null, 'kind' => \App\Models\UploadImport::KIND_NEW_PROJECT, 'files' => []]);
+    \Illuminate\Support\Facades\Storage::disk('local')->put('upload-imports/'.$upload->id.'/0.xlsx', 'x');
+
+    $stamped = \App\Models\RecordChange::query()->where('record_id', $project->id)->where('record_type', $project->getMorphClass())->get();
+    expect($stamped)->not->toBeEmpty()
+        ->and($stamped->pluck('sandbox_user_id')->unique()->all())->toBe([$user->id]);
+
+    app(\App\Services\SandboxCleaner::class)->clear($user);
+
+    expect(\App\Models\UploadImport::query()->whereKey($upload->id)->exists())->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Storage::disk('local')->exists('upload-imports/'.$upload->id.'/0.xlsx'))->toBeFalse();
+
+    //Append-only: what happened stays, with its ending, and is marked as test data
+    $log = \App\Models\RecordChange::query()->where('record_id', $project->id)->where('record_type', $project->getMorphClass())->pluck('event');
+    expect($log)->toContain(\App\Models\RecordChange::CREATED)->toContain(\App\Models\RecordChange::DELETED);
+});
+
+it('would be a disaster if a test upload stocked the live catalogue', function () {
+    config(['catalogue.proposals.enabled' => true]);
+
+    $user = createUser(1, createBusiness('gmail'), false, true);
+    actingInTestMode($user);
+    $project = createProject($user);
+
+    expect(app(\App\Services\CatalogueProposer::class)->proposeFor('150 PFC', [], $project))->toBe(0);
+});

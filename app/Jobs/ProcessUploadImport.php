@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Project;
 use App\Models\UploadImport;
+use App\Sandbox\Sandbox;
 use App\Services\UploadImporter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -40,7 +41,21 @@ class ProcessUploadImport implements ShouldQueue
         return [(new WithoutOverlapping('upload-import-'.$this->uploadImportId))->expireAfter($this->timeout + 60)->dontRelease()];
     }
 
+    /**
+     * Whose sandbox this upload was made in, read off the row itself: a worker has no logged-in user,
+     * so without this it sees live projects only and a test-mode upload is "not found".
+     */
+    private function owner(): ?int
+    {
+        return UploadImport::query()->whereKey($this->uploadImportId)->value('sandbox_user_id');
+    }
+
     public function handle(UploadImporter $importer): void
+    {
+        Sandbox::runAs($this->owner(), fn () => $this->import($importer));
+    }
+
+    private function import(UploadImporter $importer): void
     {
         $upload = UploadImport::query()->with(['user', 'project'])->find($this->uploadImportId);
 
@@ -87,6 +102,11 @@ class ProcessUploadImport implements ShouldQueue
      * What the worker was killed or timed out on. handle() never got to say anything.
      */
     public function failed(Throwable $e): void
+    {
+        Sandbox::runAs($this->owner(), fn () => $this->recordFailure($e));
+    }
+
+    private function recordFailure(Throwable $e): void
     {
         $upload = UploadImport::query()->with('project')->find($this->uploadImportId);
 
