@@ -202,7 +202,7 @@
             :aria-hidden="isBuried || undefined"
             :inert="isBuried || undefined"
         >
-            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity"></div>
+            <div class="fixed inset-0 bg-[#0e3b4a]/60 transition-opacity"></div>
 
             <div class="fixed z-10 inset-0 overflow-y-auto">
                 <div
@@ -213,19 +213,19 @@
                     <div
                         ref="panel"
                         tabindex="-1"
-                        class="relative bg-white dark:bg-gray-900 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 focus:outline-none"
+                        class="relative bg-white dark:bg-gray-900 border-2 border-[#0e3b4a] text-left overflow-hidden shadow-[8px_8px_0_#5aa6b8] transform transition-all sm:my-8 focus:outline-none"
                     >
                         <div class="bg-white dark:bg-gray-900 pt-5 pb-4 sm:pb-4">
                             <!-- content -->
                             <slot/>
                         </div>
-                        <div class="bg-gray-50 dark:bg-gray-800 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <div class="bg-[#f3f8f3] dark:bg-gray-800 border-t-2 border-[#0e3b4a]/15 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
                             <!-- Consumers needing their own buttons replace the footer wholesale -->
                             <slot name="footer">
                                 <Link
                                     v-if="fakeModal"
                                     type="button"
-                                    class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-900 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                                    class="mt-3 w-full inline-flex justify-center items-center h-9 border-2 border-[#0e3b4a] px-4 bg-white text-sm font-semibold text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] transition-all duration-150 hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8541e] focus-visible:ring-offset-2 sm:mt-0 sm:ml-3 sm:w-auto"
                                     :href="redirect === 'current' ? route('dashboard') : route('past.batches.index')"
                                     @click="loadingButton = true"
                                 >
@@ -235,7 +235,7 @@
                                 <button
                                     v-else
                                     type="button"
-                                    class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-900 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                                    class="mt-3 w-full inline-flex justify-center items-center h-9 border-2 border-[#0e3b4a] px-4 bg-white text-sm font-semibold text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] transition-all duration-150 hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8541e] focus-visible:ring-offset-2 sm:mt-0 sm:ml-3 sm:w-auto"
                                     @click="$emit('closeModal')"
                                 >
                                     Close

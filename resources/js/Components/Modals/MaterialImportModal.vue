@@ -390,7 +390,7 @@
             <button
                 type="button"
                 data-modal-autofocus
-                class="w-full px-4 py-2 mt-3 text-base font-medium text-gray-700 bg-white border border-gray-300 rounded-md shadow-sm hover:bg-gray-50 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                class="inline-flex items-center justify-center w-full h-9 px-4 mt-3 text-sm font-semibold text-[#0e3b4a] bg-white border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] transition-all duration-150 hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] sm:mt-0 sm:ml-3 sm:w-auto"
                 @click="$emit('close')"
             >
                 Close
