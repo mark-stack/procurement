@@ -25,6 +25,8 @@
     const props = defineProps({
         //Prefix the word with "Stage:" so a bare "Quoting" is not read as an action
         labelled: Boolean,
+        //Draws a caret: the pill is the trigger of a menu of the steps the batch can be moved to
+        menu: Boolean,
         //NESTING | QUOTING | QUOTED | ORDERING | ORDERED | DELIVERING | DELIVERED | CUT | COMPLETED
         stage: String,
     });
@@ -82,6 +84,6 @@
         class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full ring-1"
         :title="explain(stage)"
     >
-        <template v-if="labelled"><span class="font-normal opacity-70">Stage:</span> </template>{{ label(stage) }}
+        <template v-if="labelled"><span class="mr-1 font-normal opacity-70">Stage:</span></template>{{ label(stage) }}<i v-if="menu" class="ml-1.5 text-[9px] fa-solid fa-chevron-down"></i>
     </span>
 </template>
