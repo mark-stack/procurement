@@ -1051,7 +1051,7 @@
     });
 
     /*
-     * There is deliberately nothing here that presses "Lock batch for quoting" as the page arrives,
+     * There is deliberately nothing here that presses "Close batch & start quoting" as the page arrives,
      * and the flash this page reads is only ever about opening a modal rather than about making a
      * write.
      *
@@ -1078,7 +1078,7 @@
             <!--
                 What the bell's green action could not do, where it could not do it.
 
-                That button presses "Lock batch for quoting" and lands here, so a press that was refused
+                That button presses "Close batch & start quoting" and lands here, so a press that was refused
                 has to say so on the page it lands on - otherwise a colleague having got to the column
                 first looks exactly like a successful one: the bell row goes, the page redraws, and
                 nothing anybody can see explains why there is no new batch. The two refusals are both
@@ -1497,7 +1497,7 @@
                                     not open an empty box and the buttons still line up down the page.
                                 -->
                                 <div class="flex justify-end w-8 shrink-0">
-                                    <!-- Wide enough for "Lock batch for quoting" to stay on one line -->
+                                    <!-- Wide enough for "Close batch & start quoting" to stay on one line -->
                                     <Dropdown v-if="hasMenu(batch)" align="right" width="60">
                                         <template #trigger>
                                             <button
@@ -1530,7 +1530,7 @@
                                                         : 'text-gray-400 cursor-not-allowed'"
                                                 >
                                                     <i class="fa-solid fa-circle-arrow-down text-xs"></i>
-                                                    Lock batch for quoting
+                                                    Close batch & start quoting
                                                 </button>
                                             </template>
 
@@ -1666,7 +1666,7 @@
                                         : 'border-gray-200 text-gray-400 cursor-not-allowed'"
                                 >
                                     <i class="fa-solid fa-circle-arrow-down text-[11px]"></i>
-                                    Lock batch for quoting
+                                    Close batch & start quoting
                                 </button>
                             </template>
                         </ActionRequiredFooter>

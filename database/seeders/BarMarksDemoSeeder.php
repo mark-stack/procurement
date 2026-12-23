@@ -173,7 +173,7 @@ class BarMarksDemoSeeder extends Seeder
     }
 
     /**
-     * Press "Lock batch for quoting" for this project, and nothing else.
+     * Press "Close batch & start quoting" for this project, and nothing else.
      *
      * StartQuoting is the real write - it claims the pieces, creates the batch, writes the order
      * approvals and runs SaveNesting, which is what actually cuts the bars, banks the offcuts and
