@@ -292,3 +292,39 @@ it('would be a disaster if a colleague were announced before they verified', fun
 
     expect($existing->notifications()->count())->toBe(0);
 });
+
+test('an uppercase email is folded rather than refused', function () {
+    $this->post('/register', [
+        'name' => 'Test User',
+        'email' => 'Bob@Acme-Steel.example',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])->assertRedirect();
+
+    expect(User::where('email', 'bob@acme-steel.example')->exists())->toBeTrue();
+});
+
+test('registration is throttled per address', function () {
+    foreach (range(1, 7) as $i) {
+        $response = $this->post('/register', ['name' => 'x', 'email' => 'bad', 'password' => 'x']);
+    }
+
+    $response->assertStatus(429);
+});
+
+test('a failed verification mail does not strand the new account', function () {
+    \Illuminate\Support\Facades\Event::listen(
+        \Illuminate\Auth\Events\Registered::class,
+        fn () => throw new RuntimeException('smtp down'),
+    );
+
+    $this->post('/register', [
+        'name' => 'Test User',
+        'email' => 'test@mailfail.example',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
+
+    $this->assertAuthenticated();
+    expect(User::where('email', 'test@mailfail.example')->exists())->toBeTrue();
+});

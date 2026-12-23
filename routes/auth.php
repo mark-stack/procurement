@@ -18,7 +18,13 @@ Route::middleware('guest')->group(function () {
     Route::get('register', [RegisteredUserController::class, 'create'])
         ->name('register');
 
-    Route::post('register', [RegisteredUserController::class, 'store']);
+    /*
+     * Throttled per ip. Every post can send a verification email to an address the caller does not
+     * own, queue a notice to every admin and create a business with its own trial, so an open
+     * endpoint is a mail cannon and a trial printer.
+     */
+    Route::post('register', [RegisteredUserController::class, 'store'])
+        ->middleware('throttle:6,1');
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');

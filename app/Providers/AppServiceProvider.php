@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        /*
+         * Passwords. An account here opens a company's cutting lists, so production wants twelve
+         * characters that are not in a known breach. The breach check calls out to a third party, so
+         * it is production only; everywhere else keeps the eight-character minimum.
+         */
+        Password::defaults(fn () => app()->isProduction()
+            ? Password::min(12)->uncompromised()
+            : Password::min(8));
 
         /*
          * Uploads per business per hour. Keyed on the business, not the person or the address: the
