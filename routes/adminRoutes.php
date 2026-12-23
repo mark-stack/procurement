@@ -3,6 +3,8 @@
 use App\Http\Controllers\AdminBusinessPaidDestroyController;
 use App\Http\Controllers\AdminBusinessPaidStoreController;
 use App\Http\Controllers\AdminCatalogueProposalController;
+use App\Http\Controllers\AdminDomainReviewController;
+use App\Http\Controllers\AdminDomainReviewQueueController;
 use App\Http\Controllers\AdminCatalogueReviewController;
 use App\Http\Controllers\AdminCatalogueReviewQueueController;
 use App\Http\Controllers\AdminImpersonationController;
@@ -145,6 +147,15 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
         Route::patch('materials/{product}', AdminMaterialUpdateController::class)->name('materials.update');
         Route::delete('materials/{product}', AdminMaterialDestroyController::class)->name('materials.destroy');
     });
+
+    /*
+     * Email domains nobody has approved yet. A second person joining an unapproved domain is held
+     * out of that business's data until it is approved here - see EnsureMembershipApproved - so this
+     * is where somebody checks it is a company and not a free mail service the denylist missed.
+     */
+    Route::get('domain-reviews', AdminDomainReviewQueueController::class)->name('domain-reviews.index');
+    Route::post('businesses/{business}/domain/approve', [AdminDomainReviewController::class, 'approve'])->name('domain-reviews.approve');
+    Route::post('businesses/{business}/domain/reject', [AdminDomainReviewController::class, 'reject'])->name('domain-reviews.reject');
 
     //Users
     Route::get('users', AdminUserIndexController::class)->name('users.index');

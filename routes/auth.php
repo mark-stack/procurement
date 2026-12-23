@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Controllers\MembershipPendingController;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -78,6 +79,10 @@ Route::middleware('auth')->group(function () {
     Route::put('password', [PasswordController::class, 'update'])
         ->middleware('throttle:6,1')
         ->name('password.update');
+
+    //Where an account waiting for its email domain to be approved is held - outside 'verified' and the
+    //membership gate on purpose, since it is the page the gate sends people to
+    Route::get('membership-pending', MembershipPendingController::class)->name('membership.pending');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');

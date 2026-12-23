@@ -34,9 +34,24 @@ class TestingFormatter
      */
     public function createBusiness(string $name): Business
     {
+        /*
+         * A test business is an established company, so its domain is approved - a colleague joining it
+         * is let straight in, as they would be at any real customer. Tests about the approval step
+         * clear the column themselves.
+         *
+         * Two of the same name are two businesses to the test that asks for them, but a domain is
+         * unique, so the second one gets a numbered domain rather than failing the insert.
+         */
+        $domain = str_replace(' ', '-', $name).'.com';
+
+        for ($copy = 2; Business::query()->where('domain', $domain)->exists(); $copy++) {
+            $domain = str_replace(' ', '-', $name).'-'.$copy.'.com';
+        }
+
         return Business::create([
             'name' => $name,
-            'domain' => str_replace(' ', '-', $name).'.com',
+            'domain' => $domain,
+            'domain_approved_at' => now(),
             /*
              * Weekends only, not the column's Australian default. These businesses are dated off
              * today, and a deadline counted back across Christmas or Easter would land somewhere

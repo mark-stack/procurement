@@ -128,7 +128,9 @@ class StoreProjectRequest extends FormRequest
             'project_manager_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('users', 'id')->where('business_id', $business->id),
+                Rule::exists('users', 'id')
+                    ->where('business_id', $business->id)
+                    ->whereNull('membership_pending_since'),
             ],
             'date_materials_required' => 'nullable|date|after:today',
             /*

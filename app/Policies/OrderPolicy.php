@@ -12,6 +12,8 @@ class OrderPolicy
         /**
          * Is a user of this business
          */
-        return $order->user->business->id === $user->business->id;
+        //Null-safe: a user with no business owns nothing, and is refused rather than given a 500
+        return $user->business_id !== null
+            && $order->user?->business_id === $user->business_id;
     }
 }

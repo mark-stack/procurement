@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\Business;
+use App\Models\Project;
 use App\Support\WorkingCalendar;
 use App\Models\User;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -102,7 +103,7 @@ class ProfileController extends Controller
                     .$this->readAsList($blocking).'. That work is part of your business\'s'
                     .' records - its board, its orders and its material certificates - and deleting'
                     .' the account would take it with it. Ask an administrator to deactivate the'
-                    .' business instead, or hand the projects over first.',
+                    .' business instead.',
             ]);
         }
 
@@ -131,6 +132,15 @@ class ProfileController extends Controller
     {
         $counts = [
             'project' => $user->projects()->withoutGlobalScope('sandbox')->count(),
+            /*
+             * Jobs uploaded for a colleague. projects.created_by_user_id restricts too, and a draftsman
+             * who only ever uploads for project managers owns none above, so without this they pass the
+             * check and hit the foreign key.
+             */
+            'project uploaded for a colleague' => Project::query()
+                ->withoutGlobalScope('sandbox')
+                ->where('created_by_user_id', $user->id)
+                ->count(),
             'batch' => $user->batches()->withoutGlobalScope('sandbox')->count(),
             'quote' => $user->quotes()->count(),
             'order' => $user->orders()->count(),
@@ -139,7 +149,9 @@ class ProfileController extends Controller
         $described = [];
         foreach ($counts as $noun => $count) {
             if ($count > 0) {
-                $described[] = $count.' '.Str::plural($noun, $count);
+                $described[] = $noun === 'upload'
+                    ? $count.' '.Str::plural('project', $count).' uploaded for a colleague'
+                    : $count.' '.Str::plural($noun, $count);
             }
         }
 

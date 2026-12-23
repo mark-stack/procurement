@@ -57,6 +57,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
+            'membership_pending_since' => 'datetime',
         ];
     }
 
@@ -132,6 +133,8 @@ class User extends Authenticatable implements MustVerifyEmail
     public function colleagueOptions(): array
     {
         return $this->business->users()
+            //Someone still waiting for their domain to be approved is not yet a colleague
+            ->whereNull('membership_pending_since')
             ->select(['id', 'name'])
             ->where('id', '!=', $this->id)
             ->orderBy('name')
@@ -156,6 +159,18 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     //Boolean
+    /**
+     * Registered into a business whose email domain an admin has not approved yet.
+     *
+     * Such an account exists, and can sign in and verify its address, but it is held out of the
+     * business's data until the domain is approved - see App\Http\Middleware\EnsureMembershipApproved
+     * and App\Services\DomainApproval. An admin is never held: they belong to the platform.
+     */
+    public function isMembershipPending(): bool
+    {
+        return $this->membership_pending_since !== null && ! $this->isAdmin();
+    }
+
     /**
      * The platform admin, who can read and write every business's data.
      *

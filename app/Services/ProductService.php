@@ -48,16 +48,27 @@ class ProductService
         return $productConfigs;
     }
 
-    public function getCertificateFromProductCategory(?string $productCategory): bool
+    public function getCertificateFromProductCategory(?string $productCategory, ?\App\Models\Business $business = null): bool
     {
         $certificate = false;
 
         //Has product category
         if ($productCategory) {
             //A deprecated product is not a source of truth for a live category
+            /*
+             * The platform's own catalogue, plus this business's private products when it is known.
+             * Unscoped, another business's custom product in the same category could decide the
+             * answer for everybody.
+             */
             $product = Product::query()
-                ->active()
+                ->when(
+                    $business !== null,
+                    fn ($query) => $query->availableForBusiness($business),
+                    fn ($query) => $query->platformCreated()->active(),
+                )
                 ->where('product_category', $productCategory)
+                ->orderByRaw('business_id is null desc')
+                ->orderBy('id')
                 ->first();
 
             $certificate = $product

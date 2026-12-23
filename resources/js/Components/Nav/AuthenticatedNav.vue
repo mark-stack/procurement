@@ -123,6 +123,7 @@
         .join(''));
 
     //An empty catalogue only ever announced itself inside the closed menu, where nobody saw it
+    const domainReviews = computed(() => page.props.domainReviews ?? 0);
     const templateReviews = computed(() => page.props.templateReviews ?? {waiting: 0, overdue: 0});
     const hasAlert = computed(() => isAdmin && (!hasSeedImport.value || templateReviews.value.overdue > 0));
 </script>
@@ -349,6 +350,12 @@
                                     :label="templateReviews.waiting ? `Template Reviews (${templateReviews.waiting})` : 'Template Reviews'"
                                     :alert="templateReviews.overdue > 0"
                                     icon="fa-solid fa-clipboard-check"
+                                />
+                                <!-- Email domains a second person tried to join before anyone had approved them -->
+                                <NavButton
+                                    :route="route('admin.domain-reviews.index')"
+                                    :label="domainReviews ? `Domain Reviews (${domainReviews})` : 'Domain Reviews'"
+                                    icon="fa-solid fa-at"
                                 />
                                 <!-- Catalogue rows a customer's upload added that nobody here has read yet -->
                                 <NavButton

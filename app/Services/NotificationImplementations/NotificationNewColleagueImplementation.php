@@ -52,7 +52,16 @@ class NotificationNewColleagueImplementation implements NotificationInterface
             return;
         }
 
-        $colleagues = $business->users()->whereKeyNot($newUser->id)->get();
+        //Not announced while their domain is unapproved: it would hand the new address to the
+        //business before anyone has decided they belong in it. Approval announces them instead.
+        if ($newUser->isMembershipPending()) {
+            return;
+        }
+
+        $colleagues = $business->users()
+            ->whereNull('membership_pending_since')
+            ->whereKeyNot($newUser->id)
+            ->get();
 
         foreach ($colleagues as $colleague) {
             if ($this->hasBeenNotified($colleague, $newUser->id)) {

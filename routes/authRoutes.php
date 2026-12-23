@@ -51,12 +51,13 @@ use App\Http\Controllers\SandboxController;
 use App\Http\Controllers\ScrapController;
 use App\Http\Controllers\SuggestedNestingController;
 use App\Http\Middleware\BillingWriteAccessMiddleware;
+use App\Http\Middleware\EnsureMembershipApproved;
 use Illuminate\Support\Facades\Route;
 
 /*
  * Auth & verified
  */
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(function () {
 
     //Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

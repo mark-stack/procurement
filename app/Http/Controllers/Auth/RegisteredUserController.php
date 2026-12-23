@@ -93,7 +93,9 @@ class RegisteredUserController extends Controller
         $admins = User::query()->where('is_admin', true)->get();
 
         if ($admins->isNotEmpty()) {
-            $message = 'A new user signed up:';
+            $message = $user->isMembershipPending()
+                ? 'A new user signed up on a domain that is not approved yet, and is waiting for you to approve it at /admin/domain-reviews:'
+                : 'A new user signed up:';
             Notification::send($admins, new NewUserEmail($user, $message));
         }
 
@@ -125,6 +127,29 @@ class RegisteredUserController extends Controller
     }
 
     /**
+     * The business for this domain, and whether this registration just made it.
+     *
+     * businesses.domain is unique, so two people registering at one company in the same instant get
+     * one business between them: the loser's insert is refused and it reads the winner's row.
+     *
+     * @return array{0: Business, 1: bool}
+     */
+    private function businessFor(string $domain): array
+    {
+        $existing = Business::query()->where('domain', $domain)->first();
+
+        if ($existing !== null) {
+            return [$existing, false];
+        }
+
+        try {
+            return [Business::query()->create(['domain' => $domain, 'name' => $domain]), true];
+        } catch (UniqueConstraintViolationException) {
+            return [Business::query()->where('domain', $domain)->firstOrFail(), false];
+        }
+    }
+
+    /**
      * Create the user and find or create its business, in one transaction.
      */
     private function createUser(Request $request): User
@@ -153,14 +178,17 @@ class RegisteredUserController extends Controller
                 ]);
             }
 
-            $business = Business::query()->firstOrCreate(
-                [
-                    'domain' => $domain,
-                ],
-                [
-                    'name' => $domain,
-                ],
-            );
+            [$business, $founded] = $this->businessFor($domain);
+
+            /*
+             * Joining a business whose domain no admin has approved holds the account out of that
+             * business's data until one does - see EnsureMembershipApproved. The person who founds a
+             * domain is never held, they share nothing with anyone, and neither is anyone joining a
+             * domain that has already been approved.
+             */
+            if (! $founded && $business->domain_approved_at === null) {
+                $user->membership_pending_since = now();
+            }
 
             /*
              * A new business is given no templates. Its uploads are matched against its own

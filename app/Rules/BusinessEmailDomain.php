@@ -100,7 +100,12 @@ class BusinessEmailDomain implements ValidationRule
             return;
         }
 
-        if (in_array($domain, self::blockedDomains(), true)) {
+        /*
+         * A domain an admin has looked at and rejected - the obscure free mail service no list here
+         * knew about. Said the same way as the lists above, because the person typing it does not
+         * need to know which check caught them.
+         */
+        if (in_array($domain, self::blockedDomains(), true) || $this->rejectedByAdmin($domain)) {
             $fail('Please use your work email address. :domain is a personal email provider, and an account here is shared by everyone at your company.')
                 ->translate(['domain' => $domain]);
         }
@@ -124,6 +129,14 @@ class BusinessEmailDomain implements ValidationRule
         $allowed = config('registration.allowed_email_domains', []);
 
         return in_array($domain, $allowed, true);
+    }
+
+    private function rejectedByAdmin(string $domain): bool
+    {
+        return \App\Models\Business::query()
+            ->where('domain', $domain)
+            ->whereNotNull('domain_rejected_at')
+            ->exists();
     }
 
     /**
