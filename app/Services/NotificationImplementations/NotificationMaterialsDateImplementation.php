@@ -94,7 +94,12 @@ class NotificationMaterialsDateImplementation implements NotificationInterface
             $project->materialsRequiredOn()?->format('j M y'),
             $project->name,
         );
-        $recipient->notify(new ProjectTentativeDateCheckEmail($project, $recipient, $message));
+        (new NotificationService)->notifyOnce(
+            $recipient,
+            new ProjectTentativeDateCheckEmail($project, $recipient, $message),
+            $project->id,
+            Carbon::now()->{config('env.test_mode') ? 'addMinutes' : 'addDays'}(2),
+        );
     }
 
     public function checkProjectChanges(Project $project): void

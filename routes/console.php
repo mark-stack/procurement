@@ -41,7 +41,7 @@ Schedule::job(new HourlyNotificationsJob)->$frequency();
  * still true an hour later. Each notification holds itself to once a day instead - see
  * App\Services\FabricationDeadlineQuoting.
  */
-Schedule::command('quoting:fabrication-deadline')->$frequency();
+Schedule::command('quoting:fabrication-deadline')->$frequency()->withoutOverlapping(30);
 
 /*
  * The far end of the board: a batch whose steel has all been booked in becomes a past project.
@@ -62,7 +62,7 @@ Schedule::command('batches:mark-delivered-done')->daily();
  * notification_logs - so running it more often only makes the warnings more timely, never
  * duplicated. Hourly in test mode for the same reason the notifications job is.
  */
-Schedule::command('billing:trial-reminders')->$frequency();
+Schedule::command('billing:trial-reminders')->$frequency()->withoutOverlapping(30);
 
 /*
  * The offcut rack's dead stock, four times a year.
