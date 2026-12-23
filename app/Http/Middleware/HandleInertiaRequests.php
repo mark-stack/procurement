@@ -87,6 +87,10 @@ class HandleInertiaRequests extends Middleware
                         ->count(),
                 ]
                 : null,
+            //Businesses with somebody held on an unapproved domain - what the admin nav counts
+            'domainReviews' => fn () => $request->user()?->isAdmin()
+                ? \App\Models\User::query()->whereNotNull('membership_pending_since')->distinct()->count('business_id')
+                : 0,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'warning' => fn () => $request->session()->get('warning'),
@@ -154,7 +158,8 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
 
-        if ($user === null || ! $user->hasVerifiedEmail()) {
+        //Nothing about the business to someone still waiting to be let into it
+        if ($user === null || ! $user->hasVerifiedEmail() || $user->isMembershipPending()) {
             return null;
         }
 

@@ -7,6 +7,7 @@ use App\Notifications\ProjectTentativeDateCheckEmail;
 use App\Services\Interfaces\NotificationInterface;
 use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
 
@@ -160,6 +161,19 @@ class NotificationMaterialsDateImplementation implements NotificationInterface
          * tentative=true
          */
         $project = Project::findOrFail($notification->data['project_id']);
+
+        /*
+         * The notification is the caller's own, but the project it names is read off its data, so
+         * it is checked like any other project id: this business's, or nothing happens.
+         */
+        $user = auth()->user();
+
+        if (! $user || ! Gate::forUser($user)->allows('owned', $project)) {
+            $notification->markAsRead();
+
+            return back();
+        }
+
         $project->tentative = false;
         $project->save();
 

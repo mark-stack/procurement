@@ -13,6 +13,6 @@ class BusinessPolicy
         /**
          * Is a user of this business
          */
-        return $business->id === $user->business->id;
+        return $user->business_id !== null && $business->id === $user->business_id;
     }
 }

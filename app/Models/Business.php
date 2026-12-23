@@ -174,6 +174,8 @@ class Business extends Model
              * driver's date format.
              */
             'trial_ends_at' => 'datetime',
+            'domain_approved_at' => 'datetime',
+            'domain_rejected_at' => 'datetime',
             'manual_access_until' => 'datetime',
 
             /*

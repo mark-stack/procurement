@@ -12,6 +12,8 @@ class QuotePolicy
         /**
          * Is a user of this business
          */
-        return $quote->user->business->id === $user->business->id;
+        //Null-safe: a user with no business owns nothing, and is refused rather than given a 500
+        return $user->business_id !== null
+            && $quote->user?->business_id === $user->business_id;
     }
 }
