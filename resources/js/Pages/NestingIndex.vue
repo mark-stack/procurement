@@ -1282,7 +1282,6 @@
                                             >
                                                 <i class="fa-solid fa-pencil text-[11px]"></i>
                                             </button>
-                                            <span v-if="projectIndex < headedProjects(batch).length - 1" class="text-gray-400">,</span>
                                         </span>
                                     </template>
 
