@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminBusinessPaidDestroyController;
 use App\Http\Controllers\AdminBusinessPaidStoreController;
 use App\Http\Controllers\AdminCatalogueProposalController;
+use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminDomainReviewController;
 use App\Http\Controllers\AdminDomainReviewQueueController;
 use App\Http\Controllers\AdminCatalogueReviewController;
@@ -46,6 +47,9 @@ use Illuminate\Support\Facades\Route;
  * whose address has never been confirmed should not be editing every business's templates either.
  */
 Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'verified'])->group(function () {
+    //The landing page: what is waiting for a person, with a link to each queue
+    Route::get('/', AdminDashboardController::class)->name('dashboard');
+
     //Templates
     //scoped(): {template} must belong to {business}, or a mistyped URL edits/deletes
     //another business's row while the page you are on shows nothing changed
