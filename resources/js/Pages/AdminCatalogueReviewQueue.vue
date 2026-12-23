@@ -10,6 +10,7 @@
     defineProps({
         sizes: Array,
         overdueAfterHours: Number,
+        notShown: Number,
     });
 
     //Methods
@@ -45,6 +46,10 @@
                         is untouched. Anything past {{ overdueAfterHours }} hours is flagged.
                     </p>
 
+                    <p v-if="notShown > 0" class="mb-4 text-sm text-amber-800">
+                        {{ notShown }} more row(s) are waiting and not shown. Decide the ones below and reload.
+                    </p>
+
                     <p v-if="!sizes.length" class="text-sm text-gray-600 dark:text-gray-400">
                         Nothing is waiting.
                     </p>
@@ -78,6 +83,11 @@
                                 <td class="py-2 pr-4">
                                     {{ size.kg_per_m }}
                                     <div class="text-xs text-amber-700">Worked out, not looked up</div>
+                                    <div v-if="size.reference_kg_per_m" class="text-xs text-gray-500">
+                                        Cross-section says {{ size.reference_kg_per_m }} ({{ size.deviation > 0 ? '+' : '' }}{{ size.deviation }}%)
+                                    </div>
+                                    <div v-if="size.mass_suspect" class="text-xs font-semibold text-red-700">Mass is far from the cross-section. Check before approving.</div>
+                                    <div v-if="size.used_by > 0" class="text-xs text-gray-500">{{ size.used_by }} recorded item(s) already use this; retiring will not change them.</div>
                                 </td>
                                 <td class="py-2 pr-4">
                                     <span :title="size.proposed_at">{{ ago(size.proposed_at) }}</span>

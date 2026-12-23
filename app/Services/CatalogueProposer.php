@@ -71,6 +71,8 @@ class CatalogueProposer
         try {
             return Cache::lock('catalogue-proposals', 30)->block(10, fn () => $this->propose($description, $spec, $project));
         } catch (LockTimeoutException) {
+            Log::warning('A catalogue proposal gave up waiting for the proposals lock', ['description' => $description, 'project_id' => $project->id]);
+
             return 0;
         }
     }
@@ -80,6 +82,10 @@ class CatalogueProposer
      */
     private function propose(string $description, array $spec, Project $project): int
     {
+        if ($this->overCap($project, $description)) {
+            return 0;
+        }
+
         //Fresh each time: its view of the catalogue is read once, and a row added a moment ago must be in it
         $check = (new StandardSectionCheck)->check($spec);
 
@@ -116,6 +122,33 @@ class CatalogueProposer
     }
 
     /**
+     * The catalogue is shared and these rows are live at once, so one customer cannot add without
+     * limit: a ceiling per project and one across the platform per day. Past either, the size is
+     * reported as not found, as with proposals off, and the log says why.
+     */
+    private function overCap(Project $project, string $description): bool
+    {
+        $perProject = (int) config('catalogue.proposals.max_rows_per_project');
+        $perDay = (int) config('catalogue.proposals.max_rows_per_day');
+
+        $project_rows = Product::query()->where('proposed_from_project_id', $project->id)->count();
+        $today = Product::query()->where('proposed_at', '>=', now()->subDay())->count();
+
+        if (($perProject > 0 && $project_rows >= $perProject) || ($perDay > 0 && $today >= $perDay)) {
+            Log::warning('A catalogue proposal was refused: a cap was reached', [
+                'description' => $description,
+                'project_id' => $project->id,
+                'project_rows' => $project_rows,
+                'rows_last_24h' => $today,
+            ]);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Every admin, by email, once per size - see CatalogueRowsProposedEmail.
      *
      * After the commit and never allowed to throw: the rows are already live and the customer's
@@ -127,6 +160,11 @@ class CatalogueProposer
     private function tellTheAdmins(array $descriptions, Project $project): void
     {
         try {
+            //One email per project per hour: the rest of a big upload's sizes are in the queue the first one links to
+            if (! Cache::add('catalogue-proposal-mail:'.$project->id, 1, now()->addHour())) {
+                return;
+            }
+
             $admins = User::query()->where('is_admin', true)->get();
 
             if ($admins->isNotEmpty()) {
