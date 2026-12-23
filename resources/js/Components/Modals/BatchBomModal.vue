@@ -177,10 +177,10 @@
 <template>
     <Modal @closeModal="$emit('closeModal')">
         <div class="flex flex-col px-4 sm:px-6 w-[90vw] max-w-5xl max-h-[calc(100dvh-14rem)]">
-            <h3 id="modal-title" class="text-2xl font-bold text-center text-gray-900">
+            <h3 id="modal-title" class="text-2xl font-bold text-center text-[#0e3b4a]">
                 Bill of Materials
             </h3>
-            <p class="mt-1 text-sm text-center text-gray-500">
+            <p class="mt-1 text-sm font-semibold tracking-wide text-center text-[#0e3b4a]/60 uppercase">
                 {{ title }}
                 <template v-if="bom?.projectCount">
                     ·
@@ -217,7 +217,7 @@
                     type="button"
                     @click="filesToggled = !filesOpen"
                     :aria-expanded="filesOpen"
-                    class="flex items-center gap-2 text-xs font-semibold tracking-wide text-gray-500 uppercase hover:text-gray-700"
+                    class="flex items-center gap-2 text-xs font-bold tracking-widest text-[#0e3b4a] uppercase hover:text-[#e8541e]"
                 >
                     <i class="fa-solid" :class="filesOpen ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
                     Uploaded files ({{ files.length }})
@@ -229,14 +229,14 @@
                     the screen. One column on a narrow window, where the name and the line under it
                     need the width.
                 -->
-                <ul v-show="filesOpen" class="grid gap-1.5 mt-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3 max-h-[30vh]">
+                <ul v-show="filesOpen" class="grid gap-3 mt-3 mb-1 pr-1 pb-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3 max-h-[30vh]">
                     <li
                         v-for="file in files"
                         :key="file.id"
-                        class="p-2 bg-white border border-gray-200 rounded-lg"
+                        class="p-2 bg-white border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8]"
                     >
                         <div class="flex items-center gap-2">
-                            <i class="flex-none text-gray-400 fa-regular fa-file-excel"></i>
+                            <i class="flex-none text-[#5aa6b8] fa-regular fa-file-excel"></i>
 
                             <!--
                                 The name, and under it which job it was uploaded against - a batch
@@ -247,7 +247,7 @@
                                     v-if="file.downloadable"
                                     type="button"
                                     @click="downloadFile(file)"
-                                    class="block w-full text-sm text-left text-blue-700 underline truncate hover:text-blue-800"
+                                    class="block w-full text-sm text-left text-[#0e3b4a] underline decoration-[#5aa6b8] decoration-2 underline-offset-2 truncate hover:text-[#e8541e]"
                                     :title="'Download ' + file.filename"
                                 >
                                     {{ file.filename }}
@@ -281,7 +281,7 @@
                                 type="button"
                                 @click="removeFile(file)"
                                 :disabled="deletingId === file.id"
-                                class="flex-none rounded px-2 py-1 text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                                class="flex-none px-2 py-1 text-sm text-[#e8541e] hover:bg-[#e8541e]/10 disabled:cursor-not-allowed disabled:text-gray-400"
                                 :title="'Remove ' + file.filename + ' and its materials'"
                                 :aria-label="'Remove ' + file.filename"
                             >
@@ -327,23 +327,23 @@
                 There are no materials on this batch.
             </p>
 
-            <div v-else class="flex flex-col flex-1 min-h-[160px] mt-5 overflow-hidden border border-gray-200 rounded-lg">
+            <div v-else class="flex flex-col flex-1 min-h-[160px] mt-5 overflow-hidden bg-white border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8]">
                 <div class="relative flex-1 min-h-0 overflow-auto">
-                    <table class="min-w-full text-left divide-y divide-gray-200">
-                        <thead class="sticky top-0 bg-gray-50">
+                    <table class="min-w-full text-left">
+                        <thead class="sticky top-0 bg-[#e4efec] border-b-2 border-[#0e3b4a]">
                             <tr>
                                 <!--
                                     The column this table exists for: a batch is several jobs bought as
                                     one, so a row nobody can trace back to a project is unreadable.
                                 -->
-                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
+                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
                                     Project
                                 </th>
-                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
+                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
                                     Description
                                 </th>
                                 <!-- Quantity and length read as one thing: "2x 3,368mm" -->
-                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
+                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
                                     Quantity x Length
                                 </th>
                                 <!--
@@ -356,15 +356,15 @@
                                     and unplaceable here without first knowing which job it belongs
                                     to. The per-project BOM still prints it.
                                 -->
-                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
+                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
                                     Project Manager
                                 </th>
-                                <th scope="col" class="px-4 py-3.5 text-sm font-normal text-left text-gray-500">
+                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
                                     Source
                                 </th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-200">
+                        <tbody class="bg-white divide-y divide-[#0e3b4a]/15">
                             <tr v-for="row in rows" :key="row.id">
                                 <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                     <span :title="row.project" class="text-gray-800">
