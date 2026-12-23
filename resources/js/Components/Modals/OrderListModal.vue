@@ -641,7 +641,7 @@
                             -->
                             <pre
                                 :class="isOpenBatch ? 'min-h-[5.5rem] sm:min-h-[6.5rem]' : null"
-                                class="p-3 pr-24 overflow-x-auto text-sm text-gray-800 bg-gray-50"
+                                class="p-3 pr-24 overflow-auto max-h-[45vh] text-sm text-gray-800 bg-gray-50"
                             >{{ group.lines.length > 0 ? group.lines.join('\n') : 'Nothing on this list.' }}</pre>
 
                             <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">

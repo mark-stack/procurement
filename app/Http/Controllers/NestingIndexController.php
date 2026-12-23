@@ -194,6 +194,7 @@ class NestingIndexController extends Controller
             'prerequisiteMarkDone' => null,
             'prerequisiteMarkQuoted' => null,
             'prerequisiteMarkOrdered' => null,
+            'prerequisiteMarkDelivered' => null,
             //Nor anything for a certificate to be evidence of - nothing here has been bought yet
             'canAttachCertificates' => null,
         ];
@@ -409,6 +410,13 @@ class NestingIndexController extends Controller
                             $user,
                             $batch,
                             in_array($batch->id, $fullyMarkedOrdered, true),
+                        )
+                        : null,
+                    'prerequisiteMarkDelivered' => in_array($milestone, ['QUOTING', 'QUOTED', 'ORDERED'], true)
+                        ? (new PrerequisiteConditions)->markBatchDelivered(
+                            $user,
+                            $batch,
+                            in_array($batch->id, $fullyMarkedDelivered, true),
                         )
                         : null,
                     'prerequisiteMarkDone' => in_array($milestone, ['DELIVERED', 'CUT'], true)

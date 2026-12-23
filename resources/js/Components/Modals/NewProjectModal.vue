@@ -997,7 +997,7 @@
                     aria-live="polite"
                 >
                     <ImportAnimation v-if="importing" class="mb-2" />
-                    <div v-else class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-blue-500 border-t-transparent"></div>
+                    <div v-else class="w-12 h-12 rounded-full animate-spin border-4 border-solid border-[#0e3b4a] border-t-transparent"></div>
                     <span>{{ importing ? "Reading your material list..." : "Processing..." }}</span>
                     <ImportProgress v-if="importing" :progress="importProgress" />
                 </div>
@@ -1007,7 +1007,7 @@
                     v-else-if="isEdit()"
                     class="px-6 pt-4 pb-4 mx-auto text-center"
                 >
-                    <h1 class="text-3xl font-semibold text-gray-800 dark:text-gray-100">
+                    <h1 class="text-2xl font-bold tracking-wide text-[#0e3b4a] uppercase dark:text-gray-100">
                         Edit {{ editProjectName }}
                     </h1>
 
@@ -1022,7 +1022,7 @@
                                         v-model="formProjectCreate.name"
                                         type="text"
                                         :maxlength="MAX_NAME_CHARACTERS"
-                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                        class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"
                                         placeholder="Name"
                                         required
                                         :disabled="formProjectCreate.processing || freezeView"
@@ -1061,7 +1061,7 @@
                                         id="edit-project-fabrication-date"
                                         v-model="formProjectCreate.date_fabrication_begins"
                                         type="date"
-                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                        class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"
                                         :required="!! editProject?.date_fabrication_begins"
                                         :disabled="formProjectCreate.processing || freezeView"
                                     >
@@ -1077,8 +1077,8 @@
                                         type="submit"
                                         :disabled="editSaveDisabled"
                                         style="height:40px"
-                                        :class="editSaveDisabled ? 'bg-blue-300 cursor-not-allowed' : 'bg-blue-700 hover:bg-blue-600 focus:outline-none focus:bg-blue-600'"
-                                        class="w-full px-4 py-2 text-sm font-medium tracking-wide text-white capitalize transition-colors duration-300 transform rounded-md"
+                                        :class="editSaveDisabled ? 'bg-[#0e3b4a]/40 border-[#0e3b4a]/40 cursor-not-allowed' : 'bg-[#0e3b4a] border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8541e] focus-visible:ring-offset-2'"
+                                        class="w-full px-4 py-2 text-sm font-semibold tracking-wide text-white border-2 transition-all duration-150"
                                     >
                                         Updat{{ (formProjectCreate.processing || freezeView) ? 'ing...' : 'e' }}
                                     </button>
@@ -1104,7 +1104,7 @@
                                     </p>
                                     <label
                                         for="edit-project-add-materials"
-                                        class="flex items-center justify-center w-full gap-2 px-3 py-3 mt-3 text-sm font-semibold text-gray-700 transition-colors duration-150 bg-white border-2 border-gray-400 border-dashed cursor-pointer rounded-xl hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
+                                        class="flex items-center justify-center w-full gap-2 px-3 py-3 mt-3 text-sm font-semibold text-gray-700 transition-colors duration-150 bg-white border-2 border-[#0e3b4a] border-dashed cursor-pointer hover:bg-[#e4efec]"
                                     >
                                         <i class="fa-solid fa-plus text-xs"></i>
                                         Upload material list
@@ -1131,7 +1131,7 @@
 
                     class="px-6 pt-4 pb-4 mx-auto text-center"
                 >
-                    <h1 class="text-3xl font-semibold text-gray-800 dark:text-gray-100">
+                    <h1 class="text-2xl font-bold tracking-wide text-[#0e3b4a] uppercase dark:text-gray-100">
                         {{ addingToExisting ? 'Add Materials' : 'Add New Project' }}
                     </h1>
 
@@ -1139,14 +1139,14 @@
                         <form @submit.prevent="submit()" class="text-left">
                             <!-- New job, or more steel for one that exists -->
                             <div
-                                class="grid grid-cols-2 gap-1 p-1 mt-4 text-sm font-semibold bg-gray-100 rounded-lg dark:bg-gray-800"
+                                class="grid grid-cols-2 gap-1 p-1 mt-4 text-sm font-semibold bg-[#f3f8f3] border-2 border-[#0e3b4a] dark:bg-gray-800"
                                 role="group"
                                 aria-label="What are you adding?"
                             >
                                 <button
                                     type="button"
-                                    class="px-3 py-2 transition-colors rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400"
-                                    :class="!addingToExisting ? 'bg-white text-blue-700 shadow dark:bg-gray-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'"
+                                    class="px-3 py-2 transition-colors focus:outline-none"
+                                    :class="!addingToExisting ? 'bg-[#0e3b4a] text-white dark:bg-gray-700' : 'text-[#0e3b4a] hover:bg-[#e4efec] dark:text-gray-300'"
                                     :aria-pressed="!addingToExisting"
                                     :disabled="formProjectCreate.processing || freezeView"
                                     @click="mode = 'new'"
@@ -1156,8 +1156,8 @@
                                 <span :title="noProjectsYet ? 'There\'s no projects yet' : null" class="block">
                                     <button
                                         type="button"
-                                        class="w-full px-3 py-2 transition-colors rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
-                                        :class="addingToExisting ? 'bg-white text-blue-700 shadow dark:bg-gray-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'"
+                                        class="w-full px-3 py-2 transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                                        :class="addingToExisting ? 'bg-[#0e3b4a] text-white dark:bg-gray-700' : 'text-[#0e3b4a] hover:bg-[#e4efec] dark:text-gray-300'"
                                         :aria-pressed="addingToExisting"
                                         :disabled="formProjectCreate.processing || freezeView || noProjectsYet"
                                         @click="mode = 'existing'"
@@ -1187,7 +1187,7 @@
                                         <button
                                             id="existing-project"
                                             type="button"
-                                            class="flex items-center justify-between w-full gap-3 px-4 py-2 text-left bg-white border rounded-md dark:bg-gray-900 dark:border-gray-600 focus:border-blue-400 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40 disabled:opacity-60"
+                                            class="flex items-center justify-between w-full gap-3 px-4 py-2 text-left bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8] disabled:opacity-60"
                                             aria-haspopup="listbox"
                                             :aria-expanded="projectListOpen"
                                             :disabled="formProjectCreate.processing || freezeView || loadingProjects"
@@ -1211,7 +1211,7 @@
                                             v-if="projectListOpen"
                                             role="listbox"
                                             aria-label="Projects"
-                                            class="absolute left-0 right-0 z-20 mt-1 overflow-y-auto bg-white border border-gray-200 rounded-md shadow-lg dark:bg-gray-900 dark:border-gray-700"
+                                            class="absolute left-0 right-0 z-20 mt-1 overflow-y-auto bg-white border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] dark:bg-gray-900 dark:border-gray-700"
                                             style="max-height:240px"
                                             @keydown.esc="projectListOpen = false"
                                         >
@@ -1220,8 +1220,8 @@
                                                     type="button"
                                                     role="option"
                                                     :aria-selected="project.id === existingProjectId"
-                                                    class="flex items-center justify-between w-full gap-3 px-4 py-2 text-left hover:bg-blue-50 focus:bg-blue-50 focus:outline-none dark:hover:bg-gray-800 dark:focus:bg-gray-800"
-                                                    :class="project.id === existingProjectId ? 'font-semibold text-blue-700 dark:text-blue-300' : 'text-gray-700 dark:text-gray-300'"
+                                                    class="flex items-center justify-between w-full gap-3 px-4 py-2 text-left hover:bg-[#e4efec] focus:bg-[#e4efec] focus:outline-none dark:hover:bg-gray-800 dark:focus:bg-gray-800"
+                                                    :class="project.id === existingProjectId ? 'font-semibold text-[#0e3b4a] dark:text-blue-300' : 'text-gray-700 dark:text-gray-300'"
                                                     @click="existingProjectId = project.id; projectListOpen = false"
                                                 >
                                                     <span class="min-w-0">
@@ -1243,7 +1243,7 @@
                                     </p>
                                     <p
                                         v-else-if="chosenExistingProject?.onBatch"
-                                        class="p-3 mt-2 text-sm text-blue-900 bg-blue-50 border border-blue-200 rounded-lg dark:bg-blue-950 dark:text-blue-100 dark:border-blue-800"
+                                        class="p-3 mt-2 text-sm text-blue-900 bg-[#e4efec] border-2 border-[#0e3b4a] dark:bg-blue-950 dark:text-blue-100 dark:border-blue-800"
                                     >
                                         <b>This will be a separate batch.</b>
                                         {{ chosenExistingProject.name }}'s earlier materials are already at the quoting
@@ -1267,7 +1267,7 @@
                                         v-model="formProjectCreate.name"
                                         type="text"
                                         :maxlength="MAX_NAME_CHARACTERS"
-                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                        class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"
                                         placeholder="Name"
                                         required
                                         :disabled="formProjectCreate.processing || freezeView"
@@ -1302,7 +1302,7 @@
                                     <select
                                         id="new-project-manager"
                                         v-model="formProjectCreate.project_manager_id"
-                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                        class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"
                                         :disabled="formProjectCreate.processing || freezeView"
                                     >
                                         <!-- null, not your own id - the server reads "nobody else" from it -->
@@ -1353,7 +1353,7 @@
                                                 aria-autocomplete="list"
                                                 :aria-expanded="clientListOpen && clientMatches.length > 0"
                                                 :maxlength="120"
-                                                class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                                class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"
                                                 placeholder="Client name"
                                                 :disabled="formProjectCreate.processing || freezeView"
                                                 @focus="clientListOpen = true"
@@ -1364,14 +1364,14 @@
                                                 v-if="clientListOpen && clientMatches.length > 0"
                                                 role="listbox"
                                                 aria-label="Matching clients"
-                                                class="absolute left-0 right-0 z-20 mt-1 overflow-y-auto bg-white border border-gray-200 rounded-md shadow-lg dark:bg-gray-900 dark:border-gray-700"
+                                                class="absolute left-0 right-0 z-20 mt-1 overflow-y-auto bg-white border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] dark:bg-gray-900 dark:border-gray-700"
                                                 style="max-height:200px"
                                             >
                                                 <li v-for="name in clientMatches" :key="name" role="presentation">
                                                     <button
                                                         type="button"
                                                         role="option"
-                                                        class="w-full px-4 py-2 text-left text-gray-700 truncate hover:bg-blue-50 focus:bg-blue-50 focus:outline-none dark:text-gray-300 dark:hover:bg-gray-800 dark:focus:bg-gray-800"
+                                                        class="w-full px-4 py-2 text-left text-gray-700 truncate hover:bg-[#e4efec] focus:bg-[#e4efec] focus:outline-none dark:text-gray-300 dark:hover:bg-gray-800 dark:focus:bg-gray-800"
                                                         @click="pickClient(name)"
                                                     >
                                                         {{ name }}
@@ -1389,7 +1389,7 @@
                                                 id="new-project-fabrication-date"
                                                 v-model="formProjectCreate.date_fabrication_begins"
                                                 type="date"
-                                                class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                                                class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"
                                                 required
                                                 :disabled="formProjectCreate.processing || freezeView"
                                             >
@@ -1410,7 +1410,7 @@
                                 <!--                                    <input-->
                                 <!--                                        v-model="formProjectCreate.reference"-->
                                 <!--                                        type="text"-->
-                                <!--                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"-->
+                                <!--                                        class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"-->
                                 <!--                                        placeholder="Reference ID"-->
                                 <!--                                        required-->
                                 <!--                                    >-->
@@ -1423,7 +1423,7 @@
                                 <!--                                    <input-->
                                 <!--                                        v-model="formProjectCreate.date_materials_required"-->
                                 <!--                                        type="date"-->
-                                <!--                                        class="w-full px-4 py-2 text-gray-700 bg-white border rounded-md dark:bg-gray-900 dark:text-gray-300 dark:border-gray-600 focus:border-blue-400 dark:focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"-->
+                                <!--                                        class="w-full px-4 py-2 text-gray-700 bg-white border-2 border-[#0e3b4a] dark:bg-gray-900 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#5aa6b8]"-->
                                 <!--                                        required-->
                                 <!--                                    >-->
                                 <!--                                    <div v-if="formProjectCreate.errors.date_materials_required" class="text-sm text-red-500">{{ formProjectCreate.errors.date_materials_required }}</div>-->
@@ -1433,7 +1433,7 @@
                                 <div class="overflow-y-auto" style="max-height:200px">
                                     <!-- invalid template (ref to admin support)-->
                                     <template v-if="formProjectCreate.errors.invalid_template">
-                                        <div class="text-orange-700 dark:text-orange-300 text-sm border-2 border-orange-300 rounded-2xl p-3">
+                                        <div class="text-orange-700 dark:text-orange-300 text-sm border-2 border-orange-300  p-3">
                                             <!-- one file -->
                                             <div v-if="Object.keys(formProjectCreate.errors.invalid_template).length === 1">
                                                 <b><i>"{{formProjectCreate.errors.invalid_template[0]}}"</i></b> didn't auto-detect properly. Did this template change?
@@ -1468,7 +1468,7 @@
                                             no way at all to attach a file.
                                         -->
                                         <label
-                                            class="inline-block text-blue-700 dark:text-blue-400 font-semibold hover:text-blue-900 dark:hover:text-blue-300 cursor-pointer rounded focus-within:outline-none focus-within:ring-2 focus-within:ring-blue-400 focus-within:ring-offset-2"
+                                            class="inline-block text-[#0e3b4a] dark:text-blue-400 font-semibold hover:text-[#e8541e] dark:hover:text-blue-300 cursor-pointer rounded focus-within:outline-none focus-within:ring-2 focus-within:ring-blue-400 focus-within:ring-offset-2"
                                         >
                                             + add Excel Material Lists
                                             <input
@@ -1544,8 +1544,8 @@
                                         type="submit"
                                         :disabled="saveButtonDisabled"
                                         style="height:40px"
-                                        :class="saveButtonDisabled ? 'bg-blue-300 cursor-not-allowed' : 'bg-blue-700 hover:bg-blue-600 focus:outline-none focus:bg-blue-600'"
-                                        class="w-full px-4 py-2 text-sm font-medium tracking-wide text-white capitalize transition-colors duration-300 transform rounded-md "
+                                        :class="saveButtonDisabled ? 'bg-[#0e3b4a]/40 border-[#0e3b4a]/40 cursor-not-allowed' : 'bg-[#0e3b4a] border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8541e] focus-visible:ring-offset-2'"
+                                        class="w-full px-4 py-2 text-sm font-semibold tracking-wide text-white border-2 transition-all duration-150 "
                                     >
                                         {{ (formProjectCreate.processing || freezeView) ? 'Extracting...' : (addingToExisting ? 'Add materials' : 'Extract materials') }}
                                     </button>
@@ -1597,7 +1597,7 @@
                                     </p>
                                     <div class="grid grid-cols-1 gap-2 mt-2 text-left text-sm">
                                         <div v-for="(option,option_index) in item.options" :key="'option-'+option_index">
-                                            <label class="flex items-start gap-3 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-gray-800">
+                                            <label class="flex items-start gap-3 border-2 border-[#0e3b4a]/30 dark:border-gray-700 px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 has-[:checked]:border-[#0e3b4a] has-[:checked]:bg-[#e4efec] dark:has-[:checked]:bg-gray-800">
                                                 <input
                                                     class="mt-1 shrink-0"
                                                     v-model="formClarifications[index]['selected']"
@@ -1612,7 +1612,7 @@
                                                 </template>
                                             </label>
                                         </div>
-                                        <label v-if="business.allow_custom_products" class="flex items-start gap-3 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-gray-800">
+                                        <label v-if="business.allow_custom_products" class="flex items-start gap-3 border-2 border-[#0e3b4a]/30 dark:border-gray-700 px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 has-[:checked]:border-[#0e3b4a] has-[:checked]:bg-[#e4efec] dark:has-[:checked]:bg-gray-800">
                                             <input
                                                 class="mt-1 shrink-0"
                                                 v-model="formClarifications[index]['selected']"
@@ -1702,14 +1702,14 @@
                 type="submit"
                 form="clarify-form"
                 :disabled="(formProjectCreate.processing || formClarifications.processing || freezeView)"
-                class="inline-flex justify-center w-full px-4 py-2 text-base font-medium text-white bg-blue-500 border border-transparent rounded-md shadow-sm hover:bg-blue-600 disabled:opacity-50 sm:ml-3 sm:w-auto sm:text-sm"
+                class="inline-flex justify-center items-center w-full h-9 px-4 text-sm font-semibold text-white bg-[#0e3b4a] border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] transition-all duration-150 hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] disabled:opacity-50 sm:ml-3 sm:w-auto"
             >
                 {{(formProjectCreate.processing || formClarifications.processing || freezeView) ? 'Saving..' : 'Save clarifications'}}
             </button>
 
             <button
                 type="button"
-                class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-sm px-4 py-2 bg-white dark:bg-gray-900 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:w-auto sm:text-sm"
+                class="mt-3 w-full inline-flex justify-center items-center h-9 border-2 border-[#0e3b4a] px-4 bg-white text-sm font-semibold text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] transition-all duration-150 hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8541e] focus-visible:ring-offset-2 sm:mt-0 sm:w-auto"
                 @click="onClose()"
             >
                 Close

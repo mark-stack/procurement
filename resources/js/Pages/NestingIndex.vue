@@ -59,6 +59,7 @@
     const formMarkDone = useForm({});
     const formMarkQuoted = useForm({});
     const formMarkOrdered = useForm({});
+    const formMarkDelivered = useForm({});
 
     //Confirmation
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
@@ -607,6 +608,20 @@
                     note: "A batch marked ordered can no longer be re-nested.",
                     confirmLabel: "Mark as ordered",
                     onConfirmed: () => markBatch(batch, 'batch.all.ordered', formMarkOrdered),
+                }),
+            });
+        }
+
+        if (batch.prerequisiteMarkDelivered) {
+            moves.push({
+                label: 'Mark as delivered',
+                icon: 'fa-truck',
+                title: 'All the material on this batch has arrived',
+                run: () => askToConfirm({
+                    title: "Mark this batch as delivered?",
+                    message: `Batch ${batch.id} (${projectNames(batch.projects)}) will read as in the rack.`,
+                    confirmLabel: "Mark as delivered",
+                    onConfirmed: () => markBatch(batch, 'batch.all.delivered', formMarkDelivered),
                 }),
             });
         }
