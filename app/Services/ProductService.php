@@ -110,7 +110,7 @@ class ProductService
         return $senseChecks;
     }
 
-    private function decodeProductMatches(?string $stored): array
+    public function decodeProductMatches(?string $stored): array
     {
         /**
          * These columns hold PHP-serialized arrays, some of them double-serialized by an

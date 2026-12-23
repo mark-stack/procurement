@@ -1038,7 +1038,7 @@
                                             <tr>
                                                 <th class="px-3 py-2">Row</th>
                                                 <th class="px-3 py-2">Mark</th>
-                                                <th class="px-3 py-2">Description</th>
+                                                <th class="px-3 py-2">Matched product</th>
                                                 <th class="px-3 py-2">Category</th>
                                                 <th class="px-3 py-2">Material</th>
                                                 <th class="px-3 py-2">Grade</th>
@@ -1051,7 +1051,7 @@
                                             <tr v-for="row in importedRows.rows" :key="row.id" class="border-t border-gray-100 dark:border-gray-800">
                                                 <td class="px-3 py-1.5 text-gray-400">{{row.csv_index}}</td>
                                                 <td class="px-3 py-1.5">{{row.assembly_mark}}</td>
-                                                <td class="px-3 py-1.5">{{row.description}}</td>
+                                                <td class="px-3 py-1.5" :class="row.matched === 'matched' ? '' : 'text-amber-700 dark:text-amber-400'" :title="'From the sheet: ' + row.description">{{row.matched_label || 'No match: ' + row.description}}</td>
                                                 <td class="px-3 py-1.5">{{row.product_category}}</td>
                                                 <td class="px-3 py-1.5">{{row.material}}</td>
                                                 <td class="px-3 py-1.5">{{row.grade}}</td>
