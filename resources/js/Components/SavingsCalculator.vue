@@ -28,6 +28,7 @@
     //Shared Methods
     const {
         scrapRefundPct,
+        steelSectionsPctOfRevenue,
         savingsDisplay,
         termDisplay,
         roiDisplay,
@@ -40,24 +41,30 @@
 <template>
     <!-- Pricing slider -->
     <div>
-        <!-- Material spend ($m) -->
+        <!-- Annual revenue ($m) -->
         <div class="flex flex-col items-center p-4">
             <!-- Slider -->
             <input
-                id="calculator-annual-spend"
-                v-model.number="inputs.annualSpendMillions"
+                id="calculator-annual-revenue"
+                v-model.number="inputs.annualRevenueMillions"
                 type="range"
-                min="0.5"
-                max="6"
-                step="0.1"
-                :aria-valuetext="'$' + inputs.annualSpendMillions + ' million per year'"
+                min="2"
+                max="20"
+                step="0.5"
+                :aria-valuetext="'$' + inputs.annualRevenueMillions + ' million revenue per year'"
                 class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
             />
 
             <!-- Value Display -->
-            <label for="calculator-annual-spend" class="mt-2 text-gray-800 font-semibold">
-                Steel sections spend: ${{inputs.annualSpendMillions}}m/year
+            <label for="calculator-annual-revenue" class="mt-2 text-gray-800 font-semibold">
+                Annual revenue: ${{inputs.annualRevenueMillions}}m/year
             </label>
+
+            <!-- The assumption that turns revenue into the steel the saving is struck on -->
+            <p class="mt-1 max-w-sm text-center text-xs text-gray-500">
+                Steel sections assumed at {{ steelSectionsPctOfRevenue }}% of revenue
+                (${{ Math.round(inputs.annualRevenueMillions * steelSectionsPctOfRevenue) / 100 }}m/year)
+            </p>
         </div>
 
         <!--
@@ -92,10 +99,9 @@
         <!--
             How much of that waste nesting takes away - the headline claim, left open to the reader.
 
-            Defaults to the 50% the page is sold on: manual nesting on sections at about 88% yield
-            against good 1D nesting at about 94%, so twelve points of waste become six. Range 30-70,
-            because a shop already nesting carefully is at the bottom of it and a shop working off a
-            whiteboard is at the top, and either of them should be able to find their own case on the
+            Defaults to 30%, centred in a 20-40 range: a cautious reading, so the headline is one a
+            shop can beat. A shop already nesting carefully is at the bottom of the range and a shop
+            working off a whiteboard is at the top, and either of them should be able to find their own case on the
             page rather than be told ours.
 
             The hero headline reads this slider too, so the claim and the dollar figure under it can
@@ -110,8 +116,8 @@
                 id="calculator-waste-reduction"
                 v-model.number="inputs.wasteReductionPct"
                 type="range"
-                min="30"
-                max="70"
+                min="20"
+                max="40"
                 step="5"
                 :aria-valuetext="inputs.wasteReductionPct + '% less cutting waste'"
                 class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
