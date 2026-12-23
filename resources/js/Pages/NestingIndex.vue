@@ -399,11 +399,20 @@
     }
 
     /*
+     * What the heading actually prints: one job, however many are headed. Two long names and a pencil
+     * each filled the whole card, and a batch can carry five or a dozen of yours. The rest are counted
+     * in the "other projects" line under it, with their names and pencils on hover.
+     */
+    function headingProjects(batch) {
+        return headedProjects(batch).slice(0, 1);
+    }
+
+    /*
      * The rest of the batch - what the "other projects" label counts and lists. Everything the heading
      * does not already name, which on the pending card is all of it.
      */
     function otherProjects(batch) {
-        const headed = headedProjects(batch);
+        const headed = headingProjects(batch);
 
         return batch.projects.filter(project => !headed.includes(project));
     }
@@ -431,7 +440,7 @@
      * whose job you are looking at.
      */
     function headingManager(batch) {
-        const headed = headedProjects(batch);
+        const headed = headingProjects(batch);
 
         if (headed.length !== 1 || headed[0].mine) {
             return null;
@@ -1269,14 +1278,13 @@
                                     :title="cardTitle(batch)"
                                     class="flex items-center min-w-0 text-sm font-semibold text-gray-800"
                                 >
-                                    <template v-if="headedProjects(batch).length">
+                                    <template v-if="headingProjects(batch).length">
                                         <span
-                                            v-for="(project, projectIndex) in headedProjects(batch)"
+                                            v-for="project in headingProjects(batch)"
                                             :key="project.id"
                                             class="flex items-center min-w-0"
                                         >
                                             <span class="truncate">{{ project.name }}</span>
-                                            <span v-if="projectIndex < headedProjects(batch).length - 1" class="mr-1.5">,</span>
 
                                             <!--
                                                 Rename it, or move the fabrication date that decides
