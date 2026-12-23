@@ -338,6 +338,11 @@
                                 <p class="px-3 pt-1 pb-1 text-xs font-semibold tracking-wider text-gray-400 uppercase">
                                     Admin
                                 </p>
+                                <NavButton
+                                    :route="route('admin.dashboard')"
+                                    label="Overview"
+                                    icon="fa-solid fa-gauge"
+                                />
                                 <!-- Users -->
                                 <NavButton
                                     :route="route('admin.users.index')"
