@@ -494,7 +494,9 @@
      * else could draw an item leading nowhere.
      */
     function hasMenu(batch) {
-        return batch.id === null
+        //The open batch has one item, "Close batch & start quoting", and an empty one cannot run it -
+        //so there is nothing behind the dots, and a greyed-out lone item is not worth a menu
+        return (batch.id === null && !isEmptyOpenBatch(batch))
             || batch.prerequisiteUndoStartQuoting === true
             || batch.prerequisiteMarkDone !== null
             || batch.canAttachCertificates === true;
@@ -1182,21 +1184,6 @@
                     Current batches
                 </h1>
 
-                <div class="flex items-center gap-3">
-                    <!--
-                        Whatever this creates joins the card at the top of the page, so the button
-                        belongs to the page and not to any one card: a batch that has been quoted cannot
-                        take new material. See addProject().
-                    -->
-                    <button
-                        type="button"
-                        @click="addProject()"
-                        class="inline-flex items-center gap-2 px-5 h-11 text-sm font-bold tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50"
-                    >
-                        <i class="fa-solid fa-plus text-xs"></i>
-                        Upload materials list
-                    </button>
-                </div>
             </div>
 
             <!-- One card per batch, full width, stacked in the order the board's columns run -->
@@ -1213,6 +1200,23 @@
                             Open: new materials lists join this batch
                         </span>
                         <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
+
+                        <!--
+                            The upload button lives on the open batch's own label row, not in the page
+                            header: whatever it creates joins this batch, and a batch that has been quoted
+                            cannot take new material (see addProject()). The row is there whether the batch
+                            is empty or full, so the button never moves. It pulses only while the batch is
+                            empty - the "fill this bucket" cue.
+                        -->
+                        <button
+                            type="button"
+                            @click="addProject()"
+                            class="inline-flex items-center gap-2 px-5 h-11 text-sm font-bold tracking-wide text-white uppercase transition duration-200 bg-[#0e3b4a] shadow-[4px_4px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50"
+                            :class="{ 'upload-pulse': isEmptyOpenBatch(batch) }"
+                        >
+                            <i class="fa-solid fa-plus text-xs"></i>
+                            Upload materials list
+                        </button>
                     </div>
 
                     <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2 pt-6">
@@ -1241,8 +1245,10 @@
                         rest. The shadow is a box-shadow so it does not clip the menu either.
                     -->
                     <div
-                        class="mb-1.5 mr-1.5 bg-white border-2 border-[#0e3b4a]"
-                        :class="batch.id === null ? 'shadow-[6px_6px_0_#e8541e]' : 'shadow-[6px_6px_0_#5aa6b8]'"
+                        class="mb-1.5 mr-1.5 border-2 border-[#0e3b4a]"
+                        :class="isEmptyOpenBatch(batch)
+                            ? 'border-dashed empty-slot'
+                            : ['bg-white', batch.id === null ? 'shadow-[6px_6px_0_#e8541e]' : 'shadow-[6px_6px_0_#5aa6b8]']"
                     >
                         <div
                             class="flex items-center justify-between gap-4 px-4 py-3"
@@ -1265,7 +1271,7 @@
                                     what cardTitle() reads as on a card carrying several of yours.
                                 -->
                                 <span
-                                    v-if="batch.projects.length < 2"
+                                    v-if="batch.projects.length < 2 && !isEmptyOpenBatch(batch)"
                                     :title="cardTitle(batch)"
                                     class="flex flex-wrap items-center min-w-0 text-sm font-semibold gap-x-2 text-[#0e3b4a]"
                                 >
@@ -1318,12 +1324,17 @@
                                     heading with nothing under it reads as a card that failed to
                                     load rather than as a batch waiting to be filled.
                                 -->
-                                <span
-                                    v-if="isEmptyOpenBatch(batch)"
-                                    class="block text-xs text-gray-400"
-                                >
-                                    Use Upload materials list above to start this batch
-                                </span>
+<div v-if="isEmptyOpenBatch(batch)" class="flex items-center gap-4 py-2">
+                                    <i class="fa-solid fa-inbox text-4xl text-[#0e3b4a]/70 empty-bob"></i>
+                                    <div>
+                                        <div class="text-base font-semibold text-[#0e3b4a]">
+                                            Empty: upload a materials list to start this batch
+                                        </div>
+                                        <div class="text-sm text-gray-500">
+                                            Jobs nested together share bars and offcuts, so each costs less in material.
+                                        </div>
+                                    </div>
+                                </div>
 
                                 <!--
                                     And the rest of the batch. A count rather than the names, because a
@@ -1834,3 +1845,21 @@
         @redownload="project => downloadNewProjectBom(project)"
     />
 </template>
+
+<style scoped>
+.empty-slot {
+    background-color: #fbfdfb;
+    background-image: repeating-linear-gradient(135deg, rgba(14, 59, 74, 0.05) 0 10px, transparent 10px 20px);
+}
+.upload-pulse { animation: upload-ring 2.2s ease-out infinite; }
+.empty-bob { animation: empty-bob 1.6s ease-in-out infinite; }
+@keyframes upload-ring {
+    0% { box-shadow: 4px 4px 0 #e8541e, 0 0 0 0 rgba(232, 84, 30, 0.55); }
+    70% { box-shadow: 4px 4px 0 #e8541e, 0 0 0 12px rgba(232, 84, 30, 0); }
+    100% { box-shadow: 4px 4px 0 #e8541e, 0 0 0 0 rgba(232, 84, 30, 0); }
+}
+@keyframes empty-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+    .upload-pulse, .empty-bob { animation: none; }
+}
+</style>
