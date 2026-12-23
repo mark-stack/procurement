@@ -109,7 +109,12 @@ class NotificationQuotingOrderingOverDueImplementation implements NotificationIn
             $project->materialsRequiredOn()?->format('j M y'),
             $project->name,
         );
-        $recipient->notify(new QuoteOverdueEmail($project, $recipient, $message));
+        (new NotificationService)->notifyOnce(
+            $recipient,
+            new QuoteOverdueEmail($project, $recipient, $message),
+            $project->id,
+            Carbon::now()->{$this->addInterval}(1),
+        );
     }
 
     public function checkProjectChanges(Project $project): void

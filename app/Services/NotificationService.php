@@ -19,6 +19,9 @@ use App\Services\NotificationImplementations\NotificationProjectAwardedImplement
 use App\Services\NotificationImplementations\NotificationQuotingOrderingDueImplementation;
 use App\Services\NotificationImplementations\NotificationQuotingOrderingOverDueImplementation;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class NotificationService
 {
@@ -153,6 +156,43 @@ class NotificationService
         }
 
         return $notifications;
+    }
+
+    /**
+     * Send a reminder unless this recipient has been sent this one inside the window - decided at the
+     * moment of sending, not by reading the notifications table.
+     *
+     * Every reminder's hasBeenNotified() asks "is there a row?", and the reminders are queued, so the
+     * row is written by a queue worker some time after notify() returns. While a worker is down, or
+     * busy behind a fifteen minute import, the answer stays "no" and every hourly run queues another
+     * copy - which all go out, email and bell row alike, the moment it catches up. Two overlapping
+     * runs do the same thing with no queue involved. Tests run the queue synchronously, so none of
+     * that was ever visible to them.
+     *
+     * The claim is an atomic Cache::add, so only one caller wins whatever the worker is doing. It is
+     * released if notify() throws, so a mail server that refuses a send is retried next run rather
+     * than silenced for the whole window. hasBeenNotified() stays as the first, cheap question; this
+     * is the one that cannot be raced.
+     *
+     * @return bool whether it was sent
+     */
+    public function notifyOnce(object $recipient, Notification $notification, int|string $subjectId, \DateTimeInterface $until): bool
+    {
+        $key = 'notified:'.$notification::class.':'.$recipient->getKey().':'.$subjectId;
+
+        if (! Cache::add($key, true, $until)) {
+            return false;
+        }
+
+        try {
+            $recipient->notify($notification);
+        } catch (Throwable $e) {
+            Cache::forget($key);
+
+            throw $e;
+        }
+
+        return true;
     }
 
     public function clearProjectNotifications(Project $project): void

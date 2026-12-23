@@ -25,7 +25,13 @@ class AdminUnfoundItems extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['mail', 'database'];
+        /*
+         * Mail only, for the reason on NewUserEmail::via(): toArray() below is empty and no
+         * NotificationService implementation claims this type, so the database row was an unread
+         * notification with no wording and no way to clear it - one more for every upload with an
+         * unmatched line, for ever.
+         */
+        return ['mail'];
     }
 
     /**

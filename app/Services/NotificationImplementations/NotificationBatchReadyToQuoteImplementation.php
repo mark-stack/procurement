@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Notifications\BatchReadyToQuoteEmail;
 use App\Services\Interfaces\NotificationInterface;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Notifications\DatabaseNotification;
@@ -61,11 +62,16 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
          */
         $this->markPreviousAsRead($recipient, $project);
 
-        $recipient->notify(new BatchReadyToQuoteEmail(
-            $project,
+        (new NotificationService)->notifyOnce(
             $recipient,
-            $this->message($this->materialsRequiredDate($project), $project->name),
-        ));
+            new BatchReadyToQuoteEmail(
+                $project,
+                $recipient,
+                $this->message($this->materialsRequiredDate($project), $project->name),
+            ),
+            $project->id,
+            Carbon::now()->{config('env.test_mode') ? 'addMinutes' : 'addDays'}(1),
+        );
     }
 
     /**

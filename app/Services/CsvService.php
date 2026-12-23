@@ -13,6 +13,7 @@ use App\Models\RawMaterialQuote;
 use App\Models\Template;
 use App\Models\User;
 use App\Notifications\AdminUnfoundItems;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -1108,7 +1109,14 @@ class CsvService
             if ($adminUser && count($itemsNotFound) > 0 && ! $project->isSandbox()) {
                 $message = "The following items were not found: ".implode(", ",$itemsNotFound);
                 //After the import commits: a file that rolls back should not have told anybody about its rows
-                DB::afterCommit(fn () => Notification::send($adminUser, new AdminUnfoundItems($message)));
+                /*
+                 * The same list for the same project is said once a day. Fixing a BOM and uploading it
+                 * again, or a re-upload of the same file, finds the same unmatched sizes and used to
+                 * email the admin the same sentence each time. A different list - something new not
+                 * found - is a different key, and still goes.
+                 */
+                $once = fn () => Cache::add('admin-unfound-items:'.$project->id.':'.sha1($message), true, now()->addDay());
+                DB::afterCommit(fn () => $once() && Notification::send($adminUser, new AdminUnfoundItems($message)));
             }
 
             //Notify user

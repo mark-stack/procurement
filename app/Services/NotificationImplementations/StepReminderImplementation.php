@@ -5,6 +5,7 @@ namespace App\Services\NotificationImplementations;
 use App\Models\Project;
 use App\Notifications\StepReminder;
 use App\Services\Interfaces\NotificationInterface;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Notifications\DatabaseNotification;
@@ -124,7 +125,12 @@ abstract class StepReminderImplementation implements NotificationInterface
         $data = $this->dataFor($otherObject);
         $class = $this->notificationClass();
 
-        $recipient->notify(new $class($data, $recipient, $this->sentence($data)));
+        (new NotificationService)->notifyOnce(
+            $recipient,
+            new $class($data, $recipient, $this->sentence($data)),
+            $data[$this->key()],
+            Carbon::now()->{$this->addInterval}(1),
+        );
     }
 
     public function markPreviousAsRead(object $recipient, object $otherObject): void
