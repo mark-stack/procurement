@@ -681,6 +681,8 @@ it('records that a person read a machine-written template without changing anyth
 
     expect(Template::query()->awaitingReview()->count())->toBe(1);
 
+    withCompleteReview();
+
     $this->actingAs($admin)
         ->post(route('admin.businesses.templates.reviewed', [$business->id, $template->id]))
         ->assertSessionHas('success');
@@ -987,6 +989,7 @@ it('refuses to review a template an admin wrote, and does not overwrite the firs
     expect($typed->fresh()->reviewed_at)->toBeNull();
 
     $machine = $business->templates()->create([...$definition, 'name' => 'Machine', 'generated_by_ai' => true, 'reviewed_at' => null]);
+    withCompleteReview();
     $this->actingAs($first)->post(route('admin.businesses.templates.reviewed', [$business->id, $machine->id]));
     $this->actingAs($second)->post(route('admin.businesses.templates.reviewed', [$business->id, $machine->id]));
 
@@ -1002,4 +1005,41 @@ it('will not review a template through another business', function () {
 
     $this->actingAs($admin)->post(route('admin.businesses.templates.reviewed', [$other->id, $template->id]))->assertNotFound();
     expect($template->fresh()->reviewed_at)->toBeNull();
+});
+
+/**
+ * Marking a template reviewed needs every row and column of its sample given a verdict. These tests
+ * are about who may press the button and what it writes, so they are handed a finished review; the
+ * completeness check is the last test in this file.
+ */
+function withCompleteReview(int $done = 1, int $total = 1): void
+{
+    app()->bind(\App\Http\Controllers\AdminTemplateImportedRowsController::class, fn () => new class($done, $total) extends \App\Http\Controllers\AdminTemplateImportedRowsController
+    {
+        public function __construct(private int $done, private int $total) {}
+
+        public function payload(\App\Models\Business $business, \App\Models\Template $template): array
+        {
+            return ['progress' => ['done' => $this->done, 'total' => $this->total]];
+        }
+    });
+}
+
+it('refuses to mark a template reviewed until every row and column has a verdict', function () {
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $business = createBusiness('partway');
+    $definition = collect((new Tests\Support\ExampleTemplates)->definitions())->firstWhere('name', 'Assembly List');
+    $template = $business->templates()->create([...$definition, 'generated_by_ai' => true, 'reviewed_at' => null]);
+
+    withCompleteReview(3, 4);
+    $this->actingAs($admin)->post(route('admin.businesses.templates.reviewed', [$business->id, $template->id]))->assertSessionHas('warning');
+    expect($template->fresh()->reviewed_at)->toBeNull();
+
+    withCompleteReview(0, 0);
+    $this->actingAs($admin)->post(route('admin.businesses.templates.reviewed', [$business->id, $template->id]))->assertSessionHas('warning');
+    expect($template->fresh()->reviewed_at)->toBeNull();
+
+    withCompleteReview(4, 4);
+    $this->actingAs($admin)->post(route('admin.businesses.templates.reviewed', [$business->id, $template->id]))->assertSessionHas('success');
+    expect($template->fresh()->reviewed_at)->not->toBeNull();
 });

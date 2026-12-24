@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\NestingEnums;
+use App\Formatters\NestingFormatter;
 use App\Models\Business;
 use App\Models\RawMaterialQuote;
 use App\Models\Template;
+use App\Models\TemplateRowReview;
+use App\Services\CellReference;
+use App\Services\DataClassificationService;
 use App\Services\ProductService;
 use App\Services\SpreadsheetGrid;
 use Illuminate\Http\JsonResponse;
@@ -25,10 +30,18 @@ class AdminTemplateImportedRowsController extends Controller
 
     public function __invoke(Business $business, Template $template): JsonResponse
     {
+        return response()->json($this->payload($business, $template));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function payload(Business $business, Template $template): array
+    {
         $file = TemplateController::sourceFileFor($template);
 
         if ($file === null) {
-            return response()->json(['file' => null, 'sheet' => [], 'rows' => [], 'total' => 0]);
+            return ['file' => null, 'sheet' => [], 'rows' => [], 'total' => 0, 'progress' => ['done' => 0, 'total' => 0]];
         }
 
         $query = RawMaterialQuote::query()->where('material_list_file_id', $file->id);
@@ -46,16 +59,224 @@ class AdminTemplateImportedRowsController extends Controller
                     ->map(fn ($cell) => is_scalar($cell) ? (string) $cell : '')->all(),
             ])->values()->all();
 
-        return response()->json([
+        $rows = $query->orderBy('csv_index')->orderBy('id')->limit(self::LIMIT)
+            ->get(['id', 'csv_index', 'assembly_mark', 'description', 'product_category', 'material', 'grade', 'nominal_units', 'length_required', 'width_required', 'sub_qty', 'general_product_matches', 'custom_product_matches'])
+            ->map(fn (RawMaterialQuote $row) => $this->parsed($row, $products))
+            ->all();
+
+        //csv_index counts from zero, so the sheet row an imported row came from is one more
+        $byRow = [];
+        foreach ($rows as $row) {
+            $byRow[(int) $row['csv_index'] + 1][] = $row;
+        }
+
+        $allReviews = TemplateRowReview::where('template_id', $template->id)->get();
+        $reviews = $allReviews->where('column_index', -1)->keyBy('sheet_row');
+        //A skipped row is checked twice: -2 is "should skip", -3 is "product match"
+        $skipReviews = $allReviews->where('column_index', -2)->keyBy('sheet_row');
+        $matchReviews = $allReviews->where('column_index', -3)->keyBy('sheet_row');
+
+        //Rows from the first data row until the table's first blank row that imported nothing were meant to be data
+        $first = $template->firstDataRow();
+        $inTable = $first !== null;
+
+        $sheet = array_map(function (array $line) use ($byRow, $reviews, $skipReviews, $matchReviews, $first, &$inTable, $template, $business, $file, $products) {
+            $line['parsed'] = $byRow[$line['n']] ?? [];
+
+            $blank = ! array_filter($line['cells'], fn ($c) => trim($c) !== '');
+            if ($first !== null && $line['n'] >= $first && $blank && ! $line['parsed']) {
+                $inTable = false;
+            }
+            $line['skipped'] = $first !== null && $line['n'] >= $first && $inTable && ! $line['parsed'] && ! $blank;
+            if ($line['skipped']) {
+                $line['parsed'] = [$this->classifySkipped($line['cells'], $template, $business, $file->user, $products)];
+            }
+            $line['verdict'] = $reviews->get($line['n'])?->verdict;
+            $line['comment'] = $reviews->get($line['n'])?->comment;
+
+            if ($line['skipped']) {
+                $line['skip_verdict'] = $skipReviews->get($line['n'])?->verdict;
+                $line['match_verdict'] = $matchReviews->get($line['n'])?->verdict;
+                $line['skip_comment'] = $skipReviews->get($line['n'])?->comment;
+                $line['match_comment'] = $matchReviews->get($line['n'])?->comment;
+                $line['verdict'] = in_array(TemplateRowReview::INCORRECT, [$line['skip_verdict'], $line['match_verdict']], true)
+                    ? TemplateRowReview::INCORRECT
+                    : ($line['skip_verdict'] && $line['match_verdict'] ? TemplateRowReview::CORRECT : null);
+            }
+
+            return $line;
+        }, $sheet);
+
+        //The heading row is the first one holding every label the template looks for
+        $labels = array_map('mb_strtolower', $template->expected_heading_labels ?? []);
+        $heading = null;
+        foreach ($sheet as $line) {
+            $cells = array_map(fn ($c) => mb_strtolower(trim($c)), $line['cells']);
+            if ($labels && ! array_diff($labels, $cells)) {
+                $heading = $line['n'];
+                break;
+            }
+        }
+
+        //Everything there is to give a verdict on: each imported row, each skipped row, each labelled heading column
+        $columns = $heading ? $this->columns($sheet[$heading - 1]['cells'], $template, $allReviews->where('sheet_row', $heading)->keyBy('column_index')) : [];
+        $rowUnits = array_filter($sheet, fn ($l) => $l['parsed'] !== []);
+        $progress = [
+            'done' => array_sum(array_map(fn ($l) => $l['skipped']
+                ? (int) ($l['skip_verdict'] !== null) + (int) ($l['match_verdict'] !== null)
+                : (int) ($l['verdict'] !== null), $rowUnits)) + count(array_filter($columns, fn ($c) => $c['verdict'] !== null)),
+            //A skipped row has two checks
+            'total' => array_sum(array_map(fn ($l) => $l['skipped'] ? 2 : 1, $rowUnits)) + count($columns),
+        ];
+
+        return [
             'file' => $file->original_filename,
+            'progress' => $progress,
+            'heading_row' => $heading,
+            'columns' => $columns,
+            'incorrect' => $reviews->where('verdict', TemplateRowReview::INCORRECT)->sortKeys()
+                ->map(fn ($r) => ['sheet_row' => $r->sheet_row, 'description' => $r->description, 'matched_label' => $r->matched_label])
+                ->values()->all(),
             'sheet' => $sheet,
             'sheet_total' => $grid?->rowCount() ?? 0,
             'total' => (clone $query)->count(),
-            'rows' => $query->orderBy('csv_index')->orderBy('id')->limit(self::LIMIT)
-                ->get(['id', 'csv_index', 'assembly_mark', 'description', 'product_category', 'material', 'grade', 'nominal_units', 'length_required', 'width_required', 'sub_qty', 'general_product_matches', 'custom_product_matches'])
-                ->map(fn (RawMaterialQuote $row) => $this->parsed($row, $products))
-                ->all(),
-        ]);
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Each labelled column of the heading row, and what the template reads it as. The template
+     * measures its columns from the heading run, so they are placed from where the first expected
+     * label actually sits in this file.
+     *
+     * @param  list<string>  $cells
+     * @return list<array<string, mixed>>
+     */
+    private function columns(array $cells, Template $template, $reviews): array
+    {
+        $names = [
+            'first_description_cell' => 'Description', 'first_material_cell' => 'Material', 'first_grade_cell' => 'Grade',
+            'first_surface_cell' => 'Surface', 'first_length_required_cell' => 'Length', 'first_width_required_cell' => 'Width',
+            'first_sub_qty_cell' => 'Quantity',
+        ];
+
+        $labels = array_map('mb_strtolower', $template->expected_heading_labels ?? []);
+        $lower = array_map(fn ($c) => mb_strtolower(trim($c)), $cells);
+        $start = null;
+        foreach ($labels as $label) {
+            $at = array_search($label, $lower, true);
+            if ($at !== false) {
+                $start = $start === null ? $at : min($start, $at);
+            }
+        }
+
+        $anchor = $template->headingCell()?->columnIndex;
+        $usedFor = [];
+        foreach ($names as $field => $name) {
+            $ref = CellReference::tryFrom($template->{$field});
+            if ($ref && $anchor !== null && $start !== null) {
+                $usedFor[$start + ($ref->columnIndex - $anchor)][] = $name;
+            }
+        }
+
+        $out = [];
+        foreach ($cells as $i => $cell) {
+            if (trim($cell) === '') {
+                continue;
+            }
+            $out[] = ['index' => $i, 'label' => trim($cell), 'used_for' => $usedFor[$i] ?? [], 'verdict' => $reviews->get($i)?->verdict, 'comment' => $reviews->get($i)?->comment];
+        }
+
+        return $out;
+    }
+
+    /**
+     * A section or bar sold by the metre: it has a length and no width worth showing.
+     *
+     * @var array<string, bool>
+     */
+    private array $linearMemo = [];
+
+    private function isLinear(?string $category): bool
+    {
+        if ($category === null) {
+            return false;
+        }
+
+        return $this->linearMemo[$category] ??= in_array(
+            NestingEnums::METERAGE->value,
+            (new NestingFormatter)->getNestingLabelsFromProductCategory($category),
+            true,
+        );
+    }
+
+    /**
+     * The products a row could be, when it is more than one. Capped: a bare "PLATE" can match hundreds.
+     *
+     * @param  array<int, array<string, mixed>>  $matches
+     * @return list<string>
+     */
+    private function candidates(array $matches, ProductService $products): array
+    {
+        if (count($matches) < 2) {
+            return [];
+        }
+
+        $labels = array_map(fn ($m) => $products->getDerivedProductLabel($m), array_slice($matches, 0, 25));
+
+        if (count($matches) > 25) {
+            $labels[] = '…and '.(count($matches) - 25).' more';
+        }
+
+        return $labels;
+    }
+
+    /**
+     * What a skipped row would have been, read from its description the way the importer reads it,
+     * and why it went no further. The material and grade columns are not consulted, so a row the
+     * importer matched only with their help may read as less here than it did there.
+     *
+     * @param  list<string>  $cells
+     * @return array<string, mixed>
+     */
+    private function classifySkipped(array $cells, Template $template, Business $business, $user, ProductService $products): array
+    {
+        $column = CellReference::tryFrom($template->first_description_cell)?->columnIndex;
+        $description = trim($column !== null ? ($cells[$column] ?? '') : '');
+        $description = $description !== '' ? $description : trim(implode(' ', array_filter($cells, fn ($c) => trim($c) !== '')));
+
+        $base = ['id' => 'skipped', 'csv_index' => null, 'assembly_mark' => null, 'description' => $description,
+            'matched' => 'none', 'matched_label' => null, 'product_category' => null, 'material' => null, 'grade' => null,
+            'length_required' => null, 'width_required' => null, 'sub_qty' => null, 'skip_reason' => null];
+
+        $classifier = new DataClassificationService;
+        $config = $classifier->findProductConfigFromText($description);
+
+        if (! $config) {
+            return [...$base, 'skip_reason' => 'Not recognised as a material, so nothing was imported'];
+        }
+
+        $match = $classifier->findGeneralProductMatchesFromText($description, $user)['results'] ?? [];
+        $spec = count($match) === 1 ? $match[0] : null;
+        $base = [...$base,
+            'matched' => $spec ? 'matched' : (count($match) > 1 ? 'several' : 'none'),
+            'matched_label' => $spec ? $products->getDerivedProductLabel($spec) : (count($match) > 1 ? count($match).' possible products' : null),
+            'candidates' => $this->candidates($match, $products),
+            'linear' => $this->isLinear($config['productCategory'] ?? null),
+            'product_category' => $config['productCategory'] ?? null,
+            'material' => $spec['material'] ?? null,
+            'grade' => $spec['grade'] ?? null,
+        ];
+
+        $group = $config['supplierGroup']->value;
+
+        $reason = match (true) {
+            ! $business->supplierGroupIsCurrentPlan($group) => 'Recognised, but outside this business\'s plan',
+            count($match) === 0 => 'Recognised, but no catalogue product matches',
+            default => 'Recognised and matched, but skipped (plan, quantity or length)',
+        };
+
+        return [...$base, 'skip_reason' => $reason];
     }
 
     /**
@@ -87,6 +308,8 @@ class AdminTemplateImportedRowsController extends Controller
             'description' => $row->description,
             'matched' => $matched,
             'matched_label' => $label,
+            'candidates' => $this->candidates($general, $products),
+            'linear' => $this->isLinear($spec['product_category'] ?? $row->product_category),
             'product_category' => $spec['product_category'] ?? $row->product_category,
             'material' => $spec['material'] ?? $row->material,
             'grade' => $spec['grade'] ?? $row->grade,

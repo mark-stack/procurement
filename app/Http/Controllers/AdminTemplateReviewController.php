@@ -32,6 +32,15 @@ class AdminTemplateReviewController extends Controller
             return back()->with('warning', sprintf('"%s" was written by a person, so there is nothing to review.', $template->name));
         }
 
+        //Only a complete review counts: every row and heading column has a verdict, so "reviewed" means all of it was read
+        $progress = app(AdminTemplateImportedRowsController::class)->payload($business, $template)['progress'];
+
+        if ($progress['total'] === 0 || $progress['done'] < $progress['total']) {
+            return back()->with('warning', $progress['total'] === 0
+                ? sprintf('"%s" has no sample to review: its source spreadsheet is not kept.', $template->name)
+                : sprintf('"%s" is %d of %d reviewed. Give every row and column a verdict first.', $template->name, $progress['done'], $progress['total']));
+        }
+
         /*
          * Locked, then checked. Two admins pressing together used to both pass an unlocked check and
          * the second overwrote the first reviewer, which broke "the first review is the one that

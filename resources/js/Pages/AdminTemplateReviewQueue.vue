@@ -1,6 +1,6 @@
 <script setup>
     //General Imports
-    import {Head, router} from '@inertiajs/vue3';
+    import {Head} from '@inertiajs/vue3';
     import moment from 'moment';
 
     //Component Imports
@@ -17,18 +17,7 @@
     //Methods
     const ago = (timestamp) => moment(timestamp).fromNow();
 
-    //Marking reviewed only records who looked; the template is live either way. The controller
-    //answers with back(), so this page redraws without the row.
-    function markReviewed(template){
-        //A review is only worth having if somebody did the reading, so the button asks
-        if (!window.confirm(`Mark "${template.name}" as reviewed?\n\nOnly do this once you have checked its cells against the customer's sheet and run Test.`)) {
-            return;
-        }
-
-        router.post(route('admin.businesses.templates.reviewed', [template.business_id, template.id]), {}, {
-            preserveScroll: true,
-        });
-    }
+    const percent = (progress) => progress.total ? Math.floor(progress.done / progress.total * 100) : 0;
 </script>
 
 <template>
@@ -43,8 +32,8 @@
                     </h1>
                     <p class="mb-5 text-sm text-gray-600 dark:text-gray-400">
                         Templates written by a customer's upload that nobody here has read. They are
-                        already live, so the customer is not waiting &mdash; open one to check the cells
-                        against the sheet and run Test, then mark it reviewed. Anything past
+                        already live, so the customer is not waiting &mdash; review one to check its rows and columns against the sheet. It is marked reviewed from the review
+                        panel once every one has a verdict. Anything past
                         {{ overdueAfterHours }} hours is flagged.
                     </p>
 
@@ -63,6 +52,7 @@
                                 <th class="py-2 pr-4">Template</th>
                                 <th class="py-2 pr-4">Written</th>
                                 <th class="py-2 pr-4">Imports ({{ usageDays }}d)</th>
+                                <th class="py-2 pr-4">Review</th>
                                 <th class="py-2"></th>
                             </tr>
                         </thead>
@@ -82,17 +72,16 @@
                                     >Overdue</span>
                                 </td>
                                 <td class="py-2 pr-4">{{ template.imports }}</td>
+                                <td class="py-2 pr-4 whitespace-nowrap">
+                                    <template v-if="template.progress.total">{{ percent(template.progress) }}%</template>
+                                    <span v-else class="text-gray-400" title="The spreadsheet this template was first used on is not kept">No sample</span>
+                                </td>
                                 <td class="py-2 text-right whitespace-nowrap">
-                                    <!-- A plain anchor, not Link: a full load, so the edit drawer opens from ?edit= on mount -->
+                                    <!-- A plain anchor, not Link: a full load, so the review panel opens from ?review= on mount -->
                                     <a
-                                        :href="route('admin.businesses.templates.index', {business: template.business_id, edit: template.id})"
-                                        class="mr-4 text-blue-600 hover:underline"
-                                    >Open</a>
-                                    <button
-                                        type="button"
-                                        class="text-gray-700 hover:underline dark:text-gray-200"
-                                        @click="markReviewed(template)"
-                                    >Mark reviewed</button>
+                                        :href="route('admin.businesses.templates.index', {business: template.business_id, review: template.id})"
+                                        class="text-blue-600 hover:underline"
+                                    >Review</a>
                                 </td>
                             </tr>
                         </tbody>
