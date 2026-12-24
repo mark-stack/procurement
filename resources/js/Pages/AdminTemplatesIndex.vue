@@ -1182,11 +1182,12 @@
                                             <span v-if="progress.incorrect" class="font-medium text-red-600">{{progress.incorrect}} incorrect</span>
                                             <span v-if="saveState !== 'idle'" :class="saveState === 'failed' ? 'text-red-600' : 'text-gray-400'">{{saveState === 'saving' ? 'Saving…' : (saveState === 'saved' ? 'Saved' : 'Not saved, try again')}}</span>
                                             <span v-if="autoReview.message" :class="autoReview.failed ? 'text-red-600' : 'text-gray-500'">{{autoReview.message}}</span>
+                                            <span v-if="rerun.running" class="flex items-center gap-1.5 font-medium text-violet-700 dark:text-violet-300"><span class="inline-block w-3 h-3 border-2 border-current rounded-full animate-spin border-t-transparent"></span>Re-running the sample against the current code. This can take a minute or two.</span>
                                             <span v-if="rerun.message" :class="rerun.failed ? 'text-red-600' : 'text-emerald-600'">{{rerun.message}}</span>
                                             <span class="flex items-center gap-3 ml-auto">
                                                 <button v-if="nextStep.key !== 'review' && !reviewComplete" type="button" :disabled="autoReview.running" @click="runAutoReview()" class="underline text-violet-700 dark:text-violet-300">Auto review</button>
                                                 <button v-if="nextStep.key !== 'brief' && progress.incorrect" type="button" @click="copyFixBrief(reviewingTemplate.id)" class="text-gray-700 underline dark:text-gray-300">{{briefCopied ? 'Copied ✓' : 'Copy fix brief'}}</button>
-                                                <button v-if="nextStep.key !== 'rerun' && reviewingTemplate && (reviewingTemplate.awaiting_release || progress.incorrect)" type="button" :disabled="rerun.running" @click="runRerun(reviewingTemplate.id)" class="underline text-violet-700 dark:text-violet-300">Re-run</button>
+                                                <button v-if="nextStep.key !== 'rerun' && reviewingTemplate && (reviewingTemplate.awaiting_release || progress.incorrect)" type="button" :disabled="rerun.running" @click="runRerun(reviewingTemplate.id)" class="underline text-violet-700 dark:text-violet-300 disabled:no-underline disabled:opacity-60">{{rerun.running ? 'Re-running…' : 'Re-run'}}</button>
                                             </span>
                                         </div>
                                     </div>

@@ -351,7 +351,7 @@ class Business extends Model
          */
 
         $supplierGroupIsCurrentPlan = true;
-        if ($supplierGroup === SupplierGroupEnums::PROFILE_CUTTING->value) {
+        if (in_array($supplierGroup, [SupplierGroupEnums::PROFILE_CUTTING->value, SupplierGroupEnums::TIMBER_MERCHANT->value], true)) {
             $supplierGroupIsCurrentPlan = false;
         }
 
