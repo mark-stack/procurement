@@ -62,6 +62,9 @@ class TemplateController extends Controller
         //Who wrote this row and whether anybody has read it since - see the provenance migration
         'generated_by_ai',
         'reviewed_at',
+        //awaiting_release and verified are read off these two; left out of the select they read as null, so a released template looked held
+        'verified_at',
+        'released_at',
         'updated_at',
     ];
 

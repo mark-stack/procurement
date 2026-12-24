@@ -32,7 +32,19 @@ class AdminTemplateImportedRowsController extends Controller
 
     public function __invoke(Business $business, Template $template): JsonResponse
     {
-        return response()->json($this->current($business, $template) ?? $this->payload($business, $template));
+        return response()->json($this->view($business, $template));
+    }
+
+    /**
+     * What the review panel shows: the sample as read now once a round exists, else as first stored.
+     * Anything that judges "is the review complete" must use this, not payload(), or it counts a
+     * different sheet from the one the reviewer was looking at.
+     *
+     * @return array<string, mixed>
+     */
+    public function view(Business $business, Template $template): array
+    {
+        return $this->current($business, $template) ?? $this->payload($business, $template);
     }
 
     /**
