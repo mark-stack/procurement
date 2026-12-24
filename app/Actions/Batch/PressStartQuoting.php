@@ -4,6 +4,8 @@ namespace App\Actions\Batch;
 
 use App\Formatters\NestingFormatter;
 use App\Models\Batch;
+use App\Models\ImportRun;
+use App\Models\Template;
 use App\Exceptions\UnorderableNestException;
 use App\Models\User;
 use App\PrerequisiteConditions\PrerequisiteConditions;
@@ -124,6 +126,22 @@ class PressStartQuoting
             ];
         }
 
+        /*
+         * A list read by a template nobody has finished reviewing is not yet safe to buy from. The
+         * customer can upload, edit and nest as normal; only closing the batch waits, and it says why.
+         */
+        $unverified = $this->projectsOnUnreleasedTemplates($piecesReadyForBatching->pluck('project_id')->unique()->all());
+
+        if ($unverified !== []) {
+            return [
+                'allowed' => true,
+                'batch' => null,
+                'refusal' => 'We review every new material list layout before steel is ordered from it, and that review'
+                    .' is not finished for: '.implode(', ', $unverified).'. Nothing is wrong with your list - you can keep'
+                    .' editing it - and you will be emailed as soon as it is ready to close.',
+            ];
+        }
+
         try {
             /*
              * The locking, the batch, the nesting and the order approvals all live in the action. The
@@ -182,5 +200,33 @@ class PressStartQuoting
         (new NotificationColleagueQuotedImplementation)->notifyAffectedProjectManagers($batch, $user);
 
         return ['allowed' => true, 'batch' => $batch, 'refusal' => null];
+    }
+
+    /**
+     * Names of the projects among these whose materials were read by a template still awaiting release.
+     *
+     * @param  list<int>  $projectIds
+     * @return list<string>
+     */
+    public function projectsOnUnreleasedTemplates(array $projectIds): array
+    {
+        if ($projectIds === []) {
+            return [];
+        }
+
+        $templateIds = Template::query()->awaitingRelease()->pluck('id');
+
+        if ($templateIds->isEmpty()) {
+            return [];
+        }
+
+        return \App\Models\Project::query()
+            ->whereIn('id', ImportRun::query()
+                ->whereIn('project_id', $projectIds)
+                ->whereIn('template_id', $templateIds)
+                ->select('project_id'))
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
     }
 }

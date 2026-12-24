@@ -46,16 +46,25 @@ class AdminTemplateReviewController extends Controller
          * the second overwrote the first reviewer, which broke "the first review is the one that
          * counts". Through the model, inside the lock, so the change log still records it.
          */
-        $reviewed = DB::transaction(function () use ($template) {
+        $reviewed = DB::transaction(function () use ($template, $progress) {
             $current = Template::query()->lockForUpdate()->find($template->id);
 
             if ($current === null || $current->reviewed_at !== null) {
                 return false;
             }
 
+            /*
+             * Reviewed is "a person read all of it"; verified is "and all of it was right". With nothing
+             * marked incorrect there is nothing to fix and nothing to tell the customer, so it is
+             * released in the same breath. Anything incorrect keeps the gate on closing batches until a
+             * fix and a clean re-run have been through.
+             */
+            $clean = ($progress['incorrect'] ?? 0) === 0;
+
             $current->update([
                 'reviewed_at' => now(),
                 'reviewed_by_user_id' => auth()->id(),
+                ...($clean ? ['verified_at' => now(), 'released_at' => now(), 'released_by_user_id' => auth()->id()] : []),
             ]);
 
             return true;
@@ -66,6 +75,8 @@ class AdminTemplateReviewController extends Controller
             return back();
         }
 
-        return back()->with('success', sprintf('"%s" marked as reviewed.', $template->name));
+        return back()->with(($progress['incorrect'] ?? 0) === 0 ? 'success' : 'warning', ($progress['incorrect'] ?? 0) === 0
+            ? sprintf('"%s" marked as reviewed.', $template->name)
+            : sprintf('"%s" reviewed with %d incorrect. Customers cannot close batches on it until it is fixed and re-run clean - use "Copy fix brief".', $template->name, $progress['incorrect'] ?? 0));
     }
 }

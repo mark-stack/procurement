@@ -319,6 +319,9 @@ class TemplateController extends Controller
              * Template::scopeAwaitingReview().
              */
             'awaiting_review' => $template->generated_by_ai && $template->reviewed_at === null,
+            //Reviewed, but customers are still held from closing batches on it: fix, re-run until clean, then release
+            'awaiting_release' => $template->generated_by_ai && $template->released_at === null,
+            'verified' => $template->verified_at !== null,
             'source_file_name' => isset($sourceNames[$template->id]) ? (string) $sourceNames[$template->id] : null,
         ])->all();
     }

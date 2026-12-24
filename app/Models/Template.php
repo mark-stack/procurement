@@ -44,6 +44,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $generated_by_ai
  * @property \Illuminate\Support\Carbon|null $reviewed_at
  * @property int|null $reviewed_by_user_id
+ * @property \Illuminate\Support\Carbon|null $verified_at
+ * @property \Illuminate\Support\Carbon|null $released_at
+ * @property int|null $released_by_user_id
  */
 class Template extends Model
 {
@@ -72,6 +75,8 @@ class Template extends Model
             'active' => 'boolean',
             'generated_by_ai' => 'boolean',
             'reviewed_at' => 'datetime',
+            'verified_at' => 'datetime',
+            'released_at' => 'datetime',
             'expected_heading_labels' => 'array',
             'compound_description_cells' => 'array',
         ];
@@ -119,6 +124,17 @@ class Template extends Model
     public function scopeAwaitingReview(Builder $query): void
     {
         $query->where('generated_by_ai', true)->whereNull('reviewed_at');
+    }
+
+    /**
+     * Machine-written templates whose changes the customer has not yet been given: the ones that stop a
+     * batch being closed on the rows they read. See PressStartQuoting.
+     *
+     * @param  Builder<Template>  $query
+     */
+    public function scopeAwaitingRelease(Builder $query): void
+    {
+        $query->where('generated_by_ai', true)->whereNull('released_at');
     }
     /**
      * The templates an upload by this user is matched against: their own business's, and active.

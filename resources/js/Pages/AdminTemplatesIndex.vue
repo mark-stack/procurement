@@ -1,6 +1,6 @@
 <script setup>
     //General Imports
-    import { Head, useForm, usePage } from '@inertiajs/vue3';
+    import { Head, router, useForm, usePage } from '@inertiajs/vue3';
     import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 
     //Component Imports
@@ -177,6 +177,35 @@
     });
     //Anthropic gives a verdict on every row and column that has none; a person's verdicts are left alone
     const autoReview = ref({ running: false, message: null, failed: false });
+
+    //Re-reads the sample with the current code and judges again what changed; a clean round verifies the template
+    const rerun = ref({ running: false, message: null, failed: false });
+    async function runRerun(id) {
+        rerun.value = { running: true, message: null, failed: false };
+        try {
+            const { data } = await window.axios.post(route('admin.businesses.templates.rerun', [props.business.id, id]));
+            rerun.value = { running: false, failed: !data.clean, message: 'Round ' + data.round + ': ' + data.correct + ' of ' + data.units + ' correct' + (data.incorrect ? ', ' + data.incorrect + ' incorrect' : '') + (data.unjudged ? ', ' + data.unjudged + ' not judged (run again)' : '') + (data.clean ? '. Clean: ready to release.' : '.') };
+            router.reload({ only: ['templates'] });
+            //The verdicts it gave replace what is on screen
+            await loadImportedRows(id);
+        } catch (e) {
+            rerun.value = { running: false, failed: true, message: e.response?.data?.error ?? 'The re-run could not be run.' };
+        }
+    }
+    const formRelease = useForm({});
+    function releaseTemplate(template) {
+        if (!confirm('Re-read every customer list this template read, lift the hold on closing batches, and email each customer what changed?')) return;
+        formRelease.post(route('admin.businesses.templates.release', [props.business.id, template.id]), { preserveScroll: true });
+    }
+
+    //The failing verdicts as a brief to paste into Claude Code
+    const briefCopied = ref(false);
+    async function copyFixBrief(id) {
+        const { data } = await window.axios.get(route('admin.businesses.templates.fix-brief', [props.business.id, id]), { responseType: 'text', transformResponse: r => r });
+        await navigator.clipboard.writeText(data);
+        briefCopied.value = true;
+        setTimeout(() => briefCopied.value = false, 2500);
+    }
     const runAutoReview = async () => {
         const id = reviewId.value;
         autoReview.value = { running: true, message: null, failed: false };
@@ -207,6 +236,8 @@
             //A skipped row is checked twice: should it be skipped, and does it read as the right product
             done: units.reduce((n, r) => n + (r.skipped ? (r.skip_verdict ? 1 : 0) + (r.match_verdict ? 1 : 0) : (r.verdict ? 1 : 0)), 0) + columns.filter((c) => c.verdict).length,
             total: units.reduce((n, r) => n + (r.skipped ? 2 : 1), 0) + columns.length,
+            //Reviewed is not right: these are the ones that need a fix
+            incorrect: units.reduce((n, r) => n + (r.skipped ? (r.skip_verdict === 'incorrect' ? 1 : 0) + (r.match_verdict === 'incorrect' ? 1 : 0) : (r.verdict === 'incorrect' ? 1 : 0)), 0) + columns.filter((c) => c.verdict === 'incorrect').length,
         };
     });
     const progressPercent = computed(() => progress.value.total ? Math.floor(progress.value.done / progress.value.total * 100) : 0);
@@ -1106,6 +1137,11 @@
                                             <button type="button" :disabled="autoReview.running" @click="runAutoReview()" class="px-3 py-1 text-xs font-medium text-white bg-violet-600 rounded-md disabled:opacity-40 disabled:cursor-not-allowed" :title="'Anthropic gives a verdict on each row and column that has none, and redoes its earlier ones. Your own verdicts are kept'">{{autoReview.running ? 'Reviewing…' : 'Auto review'}}</button>
                                             <span v-if="saveState !== 'idle'" class="text-xs" :class="saveState === 'failed' ? 'text-red-600' : 'text-gray-400'">{{saveState === 'saving' ? 'Saving…' : (saveState === 'saved' ? 'Saved' : 'Not saved, try again')}}</span>
                                             <span class="text-gray-600 dark:text-gray-300">Reviewed {{progress.done}} of {{progress.total}} &middot; {{progressPercent}}%</span>
+                                            <span v-if="progress.incorrect" class="text-xs font-medium text-red-600">{{progress.incorrect}} incorrect</span>
+                                            <span v-if="rerun.message" class="text-xs" :class="rerun.failed ? 'text-red-600' : 'text-emerald-600'">{{rerun.message}}</span>
+                                            <button v-if="reviewingTemplate && (reviewingTemplate.awaiting_release || progress.incorrect)" type="button" :disabled="rerun.running" @click="runRerun(reviewingTemplate.id)" class="px-3 py-1 text-xs font-medium text-white bg-violet-600 rounded-md disabled:opacity-40" title="Reads the sample again with the current code and judges what changed">{{rerun.running ? 'Re-running…' : 'Re-run'}}</button>
+                                            <button v-if="reviewingTemplate?.awaiting_release && reviewingTemplate.verified" type="button" @click="releaseTemplate(reviewingTemplate); closeReview()" class="px-3 py-1 text-xs font-medium text-white rounded-md bg-emerald-600">Release to customers</button>
+                                            <button v-if="progress.incorrect" type="button" @click="copyFixBrief(reviewingTemplate.id)" class="px-3 py-1 text-xs font-medium text-white bg-gray-800 rounded-md" title="Copies the failing rows, what the importer read and the reviewer's comments, to paste into Claude Code">{{briefCopied ? 'Copied' : 'Copy fix brief'}}</button>
                                             <div class="w-32 h-2 bg-gray-200 rounded-full dark:bg-gray-700"><div class="h-2 rounded-full" :class="reviewComplete ? 'bg-emerald-500' : 'bg-sky-500'" :style="{width: progressPercent + '%'}"></div></div>
                                             <button v-if="reviewingTemplate?.awaiting_review" type="button" :disabled="!reviewComplete" @click="markReviewed(reviewingTemplate); closeReview()" class="px-3 py-1 text-xs font-medium text-white rounded-md bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed" :title="reviewComplete ? '' : 'Give every row and column a verdict first'">Mark reviewed</button>
                                         </div>
