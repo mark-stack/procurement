@@ -1,7 +1,7 @@
 <script setup>
     //General Imports
     import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-    import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+    import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
     //Component Imports
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -161,6 +161,11 @@
     const importedRows = ref(null);
     const openedForReview = (template) => { openReview.value = null; reviewId.value = template.id; };
     const closeReview = () => { reviewId.value = null; };
+    //The template whose screenshot is open full size in a modal
+    const shotTemplate = ref(null);
+    const closeShotOnEscape = (e) => { if (e.key === 'Escape') shotTemplate.value = null; };
+    onMounted(() => window.addEventListener('keydown', closeShotOnEscape));
+    onUnmounted(() => window.removeEventListener('keydown', closeShotOnEscape));
     const loadImportedRows = async (id) => {
         try {
             const response = await fetch(route('admin.businesses.templates.imported-rows', [props.business.id, id]), { headers: { Accept: 'application/json' } });
@@ -2185,15 +2190,15 @@
                                                                 the sheet it draws, and a Tekla report reaching column S is six times
                                                                 wider than it is tall. Cropped to a 128x80 box it showed column A.
                                                             -->
-                                                            <a v-if="template.has_screenshot"
-                                                               :href="screenshotUrl(template.id)"
-                                                               target="_blank"
-                                                               title="Open the full size screenshot">
-                                                                <img class="object-contain w-32 h-20 border border-gray-200 rounded bg-gray-50 dark:border-gray-700 dark:bg-gray-800"
+                                                            <button v-if="template.has_screenshot"
+                                                               type="button"
+                                                               @click="shotTemplate = template"
+                                                               title="View the screenshot">
+                                                                <img class="object-contain w-32 h-20 border border-gray-200 rounded cursor-zoom-in bg-gray-50 dark:border-gray-700 dark:bg-gray-800"
                                                                      :src="screenshotUrl(template.id)"
                                                                      loading="lazy"
                                                                      :alt="template.name">
-                                                            </a>
+                                                            </button>
                                                             <!--
                                                                 No screenshot to ask for. The seeded templates have none -
                                                                 they are ours, not photographs of a customer's file - and
@@ -2216,7 +2221,7 @@
                                                                     v-if="template.awaiting_review"
                                                                     class="inline-block mt-1 px-2 py-0.5 text-xs rounded-full text-amber-800 bg-amber-100 dark:bg-amber-900/40 dark:text-amber-300"
                                                                 >
-                                                                    Written by an upload &middot; not reviewed
+                                                                    Needs review
                                                                 </small>
                                                                 <!-- Why this row cannot detect, or reads oddly: kept from the old Detects column -->
                                                                 <!--
@@ -2268,10 +2273,14 @@
                                                     </td>
                                                     <td class="px-4 py-4 text-sm whitespace-nowrap">
                                                         <div class="flex items-center gap-x-6">
-                                                            <button
-                                                                type="button"
-                                                                @click="openedForReview(template)"
-                                                                class="text-sm font-medium text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 focus:outline-none">Review</button>
+                                                            <!-- Fixed width so Edit and Delete stay in their columns when there is nothing to review -->
+                                                            <span class="inline-block w-14">
+                                                                <button
+                                                                    v-if="template.awaiting_review || template.awaiting_release"
+                                                                    type="button"
+                                                                    @click="openedForReview(template)"
+                                                                    class="text-sm font-medium text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 focus:outline-none">Review</button>
+                                                            </span>
 
                                                             <button
                                                                 type="button"
@@ -2313,4 +2322,14 @@
         @confirm="confirmDialogAccepted()"
         @cancel="confirmDialogCancelled()"
     />
+    <!-- Screenshot, full size. Click anywhere or press Escape to close -->
+    <div v-if="shotTemplate" class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70" @click="shotTemplate = null">
+        <div class="max-w-[95vw] max-h-[92vh] overflow-auto bg-white rounded-lg shadow-2xl dark:bg-gray-900" @click.stop>
+            <div class="sticky top-0 flex items-center justify-between px-4 py-2 bg-white border-b border-gray-200 dark:bg-gray-900 dark:border-gray-700">
+                <p class="text-sm font-medium text-gray-800 dark:text-gray-100">{{shotTemplate.name}}</p>
+                <button type="button" class="px-3 py-1 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 dark:text-gray-300 dark:border-gray-600" @click="shotTemplate = null">Close</button>
+            </div>
+            <img :src="screenshotUrl(shotTemplate.id)" :alt="shotTemplate.name" class="block max-w-none">
+        </div>
+    </div>
 </template>

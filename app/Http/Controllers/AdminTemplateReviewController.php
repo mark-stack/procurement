@@ -33,7 +33,7 @@ class AdminTemplateReviewController extends Controller
         }
 
         //Only a complete review counts: every row and heading column has a verdict, so "reviewed" means all of it was read
-        $progress = app(AdminTemplateImportedRowsController::class)->payload($business, $template)['progress'];
+        $progress = app(AdminTemplateImportedRowsController::class)->view($business, $template)['progress'];
 
         if ($progress['total'] === 0 || $progress['done'] < $progress['total']) {
             return back()->with('warning', $progress['total'] === 0
