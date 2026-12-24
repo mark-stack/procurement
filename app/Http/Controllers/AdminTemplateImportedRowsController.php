@@ -23,6 +23,9 @@ use Illuminate\Http\JsonResponse;
  */
 class AdminTemplateImportedRowsController extends Controller
 {
+    //The skip reason for a recognised row whose supplier group no plan covers; the auto review keys on it
+    public const OUTSIDE_PLAN = 'Recognised, but outside this business\'s plan';
+
     public const LIMIT = 500;
 
     //The sheet pane is a look at the file, not a copy of it
@@ -349,7 +352,7 @@ class AdminTemplateImportedRowsController extends Controller
         $group = $config['supplierGroup']->value;
 
         $reason = match (true) {
-            ! $business->supplierGroupIsCurrentPlan($group) => 'Recognised, but outside this business\'s plan',
+            ! $business->supplierGroupIsCurrentPlan($group) => self::OUTSIDE_PLAN,
             count($match) === 0 && array_filter($declared) !== [] => 'Recognised, but no catalogue product matches the '.implode(', ', array_keys(array_filter($declared))).' the sheet names ('.implode(', ', array_filter($declared)).')',
             count($match) === 0 => 'Recognised, but no catalogue product matches',
             default => 'Recognised and matched, but skipped (plan, quantity or length)',
