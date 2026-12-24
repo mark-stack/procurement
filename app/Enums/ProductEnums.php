@@ -24,6 +24,9 @@ enum ProductEnums: string
     case EA = 'EA';
     case UA = 'UA';
 
+    //Recognised so it can be told to the customer as outside the plan; never stocked, never imported
+    case TIMBER = 'TIMBER';
+
     //todo more
 
     //        "UBS", "Universal Beam Section","Universal Beam Sections",

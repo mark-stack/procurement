@@ -247,6 +247,24 @@
     });
     const progressPercent = computed(() => progress.value.total ? Math.floor(progress.value.done / progress.value.total * 100) : 0);
     const reviewComplete = computed(() => progress.value.total > 0 && progress.value.done === progress.value.total);
+    //The review header shows one step at a time: what is left to do, and the one button that does it
+    const reviewSteps = ['Check every row', 'Fix what is wrong', 'Finish'];
+    const nextStep = computed(() => {
+        const t = reviewingTemplate.value;
+        const p = progress.value;
+        const left = p.total - p.done;
+        if (!reviewComplete.value) return { n: 1, key: 'review', tone: 'border-sky-200 bg-sky-50 dark:border-sky-800 dark:bg-sky-950/30', title: `Step 1: check every row and column (${left} left)`, hint: 'Click a row to mark it right or wrong, or let Auto review give the first verdicts. Your own verdicts are never overwritten.' };
+        if (p.incorrect) {
+            if (briefCopied.value) return { n: 2, key: 'rerun', tone: 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30', title: 'Step 2: now Re-run', hint: 'Once Claude Code has fixed the importer, this reads the sample again and judges what changed.' };
+            return { n: 2, key: 'brief', tone: 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30', title: `Step 2: ${p.incorrect} ${p.incorrect === 1 ? 'thing is' : 'things are'} wrong`, hint: 'Copy the fix brief, paste it into Claude Code, then come back and Re-run.' };
+        }
+        if (t?.awaiting_release) {
+            if (t.verified) return { n: 3, key: 'release', tone: 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30', title: 'Step 3: all correct, release it', hint: 'The customer is emailed and their project is created.' };
+            return { n: 2, key: 'rerun', tone: 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30', title: 'Step 2: Re-run to confirm the fix', hint: 'Nothing is marked wrong, but the sample has not been read again since the last change.' };
+        }
+        if (t?.awaiting_review) return { n: 3, key: 'mark', tone: 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30', title: 'Step 3: everything is correct, mark it reviewed', hint: 'This closes the review.' };
+        return { n: 4, key: 'done', tone: 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30', title: 'Nothing left to do', hint: 'Every row and column is checked and correct.' };
+    });
     //The category is left off when the product label already says it: "360UB51" is a UB
     const categoryShown = (p) => p.product_category && p.matched_label?.toLowerCase().includes(p.product_category.toLowerCase()) ? null : p.product_category;
     const reviewable = (row) => row.parsed.length > 0 || row.skipped || row.n === importedRows.value?.heading_row;
@@ -1135,23 +1153,44 @@
                                             <section v-if="importedRows && importedRows.file" class="p-4 space-y-6">
                             <div class="min-w-0 border border-gray-200 rounded-md dark:border-gray-700">
                                 <header class="px-4 py-3 text-sm border-b border-gray-200 dark:border-gray-700">
-                                    <div class="flex items-center justify-between gap-4">
-                                        <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As uploaded</h3>
-                                        <div class="flex items-center gap-3">
-                                            <span v-if="autoReview.message" class="text-xs" :class="autoReview.failed ? 'text-red-600' : 'text-gray-500'">{{autoReview.message}}</span>
-                                            <button type="button" :disabled="autoReview.running" @click="runAutoReview()" class="px-3 py-1 text-xs font-medium text-white bg-violet-600 rounded-md disabled:opacity-40 disabled:cursor-not-allowed" :title="'Anthropic gives a verdict on each row and column that has none, and redoes its earlier ones. Your own verdicts are kept'">{{autoReview.running ? 'Reviewing…' : 'Auto review'}}</button>
-                                            <span v-if="saveState !== 'idle'" class="text-xs" :class="saveState === 'failed' ? 'text-red-600' : 'text-gray-400'">{{saveState === 'saving' ? 'Saving…' : (saveState === 'saved' ? 'Saved' : 'Not saved, try again')}}</span>
+                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As uploaded</h3>
+                                    <span class="block text-gray-500 dark:text-gray-400">{{importedRows.file}} &middot; <template v-if="importedRows.sheet_total > importedRows.sheet.length">first {{importedRows.sheet.length}} of </template>{{importedRows.sheet_total}} rows &middot; click a blue row to review the product it matched, or a yellow one to confirm it was right to skip it</span>
+
+                                    <!-- One step at a time: what to do now, one obvious button, the rest tucked underneath -->
+                                    <div class="p-3 mt-3 border rounded-md" :class="nextStep.tone">
+                                        <ol class="flex flex-wrap mb-2 text-xs gap-x-4 gap-y-1">
+                                            <li v-for="(s, i) in reviewSteps" :key="s" class="flex items-center gap-1" :class="i + 1 === nextStep.n ? 'font-semibold text-gray-900 dark:text-gray-100' : (i + 1 < nextStep.n ? 'text-emerald-600' : 'text-gray-400')">
+                                                <span class="inline-flex items-center justify-center w-5 h-5 text-[10px] rounded-full border" :class="i + 1 === nextStep.n ? 'bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900' : 'border-current'">{{i + 1 < nextStep.n ? '✓' : i + 1}}</span>{{s}}
+                                            </li>
+                                        </ol>
+                                        <div class="flex flex-wrap items-center justify-between gap-3">
+                                            <div class="min-w-0">
+                                                <p class="text-sm font-medium text-gray-900 dark:text-gray-100">{{nextStep.title}}</p>
+                                                <p class="text-xs text-gray-600 dark:text-gray-300">{{nextStep.hint}}</p>
+                                            </div>
+                                            <div class="flex items-center gap-2">
+                                                <button v-if="nextStep.key === 'review'" type="button" :disabled="autoReview.running" @click="runAutoReview()" class="px-4 py-2 text-sm font-medium text-white rounded-md bg-violet-600 hover:bg-violet-500 disabled:opacity-40" title="Anthropic gives a verdict on each row and column that has none, and redoes its earlier ones. Your own verdicts are kept">{{autoReview.running ? 'Reviewing…' : 'Auto review the rest'}}</button>
+                                                <button v-else-if="nextStep.key === 'brief'" type="button" @click="copyFixBrief(reviewingTemplate.id)" class="px-4 py-2 text-sm font-medium text-white bg-gray-800 rounded-md hover:bg-gray-700" title="Copies the failing rows, what the importer read and the reviewer's comments, to paste into Claude Code">{{briefCopied ? 'Copied ✓' : 'Copy fix brief'}}</button>
+                                                <button v-else-if="nextStep.key === 'rerun'" type="button" :disabled="rerun.running" @click="runRerun(reviewingTemplate.id)" class="px-4 py-2 text-sm font-medium text-white rounded-md bg-violet-600 hover:bg-violet-500 disabled:opacity-40" title="Reads the sample again with the current code and judges what changed">{{rerun.running ? 'Re-running…' : 'Re-run now'}}</button>
+                                                <button v-else-if="nextStep.key === 'release'" type="button" @click="releaseTemplate(reviewingTemplate); closeReview()" class="px-4 py-2 text-sm font-medium text-white rounded-md bg-emerald-600 hover:bg-emerald-500">Release to customers</button>
+                                                <button v-else-if="nextStep.key === 'mark'" type="button" @click="markReviewed(reviewingTemplate); closeReview()" class="px-4 py-2 text-sm font-medium text-white rounded-md bg-emerald-600 hover:bg-emerald-500">Mark reviewed</button>
+                                            </div>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-3 mt-2 text-xs">
+                                            <div class="w-40 h-2 bg-gray-200 rounded-full dark:bg-gray-700"><div class="h-2 rounded-full" :class="reviewComplete ? 'bg-emerald-500' : 'bg-sky-500'" :style="{width: progressPercent + '%'}"></div></div>
                                             <span class="text-gray-600 dark:text-gray-300">Reviewed {{progress.done}} of {{progress.total}} &middot; {{progressPercent}}%</span>
-                                            <span v-if="progress.incorrect" class="text-xs font-medium text-red-600">{{progress.incorrect}} incorrect</span>
-                                            <span v-if="rerun.message" class="text-xs" :class="rerun.failed ? 'text-red-600' : 'text-emerald-600'">{{rerun.message}}</span>
-                                            <button v-if="reviewingTemplate && (reviewingTemplate.awaiting_release || progress.incorrect)" type="button" :disabled="rerun.running" @click="runRerun(reviewingTemplate.id)" class="px-3 py-1 text-xs font-medium text-white bg-violet-600 rounded-md disabled:opacity-40" title="Reads the sample again with the current code and judges what changed">{{rerun.running ? 'Re-running…' : 'Re-run'}}</button>
-                                            <button v-if="reviewingTemplate?.awaiting_release && reviewingTemplate.verified" type="button" @click="releaseTemplate(reviewingTemplate); closeReview()" class="px-3 py-1 text-xs font-medium text-white rounded-md bg-emerald-600">Release to customers</button>
-                                            <button v-if="progress.incorrect" type="button" @click="copyFixBrief(reviewingTemplate.id)" class="px-3 py-1 text-xs font-medium text-white bg-gray-800 rounded-md" title="Copies the failing rows, what the importer read and the reviewer's comments, to paste into Claude Code">{{briefCopied ? 'Copied' : 'Copy fix brief'}}</button>
-                                            <div class="w-32 h-2 bg-gray-200 rounded-full dark:bg-gray-700"><div class="h-2 rounded-full" :class="reviewComplete ? 'bg-emerald-500' : 'bg-sky-500'" :style="{width: progressPercent + '%'}"></div></div>
-                                            <button v-if="reviewingTemplate?.awaiting_review" type="button" :disabled="!reviewComplete" @click="markReviewed(reviewingTemplate); closeReview()" class="px-3 py-1 text-xs font-medium text-white rounded-md bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed" :title="reviewComplete ? '' : 'Give every row and column a verdict first'">Mark reviewed</button>
+                                            <span v-if="progress.incorrect" class="font-medium text-red-600">{{progress.incorrect}} incorrect</span>
+                                            <span v-if="saveState !== 'idle'" :class="saveState === 'failed' ? 'text-red-600' : 'text-gray-400'">{{saveState === 'saving' ? 'Saving…' : (saveState === 'saved' ? 'Saved' : 'Not saved, try again')}}</span>
+                                            <span v-if="autoReview.message" :class="autoReview.failed ? 'text-red-600' : 'text-gray-500'">{{autoReview.message}}</span>
+                                            <span v-if="rerun.running" class="flex items-center gap-1.5 font-medium text-violet-700 dark:text-violet-300"><span class="inline-block w-3 h-3 border-2 border-current rounded-full animate-spin border-t-transparent"></span>Re-running the sample against the current code. This can take a minute or two.</span>
+                                            <span v-if="rerun.message" :class="rerun.failed ? 'text-red-600' : 'text-emerald-600'">{{rerun.message}}</span>
+                                            <span class="flex items-center gap-3 ml-auto">
+                                                <button v-if="nextStep.key !== 'review' && !reviewComplete" type="button" :disabled="autoReview.running" @click="runAutoReview()" class="underline text-violet-700 dark:text-violet-300">Auto review</button>
+                                                <button v-if="nextStep.key !== 'brief' && progress.incorrect" type="button" @click="copyFixBrief(reviewingTemplate.id)" class="text-gray-700 underline dark:text-gray-300">{{briefCopied ? 'Copied ✓' : 'Copy fix brief'}}</button>
+                                                <button v-if="nextStep.key !== 'rerun' && reviewingTemplate && (reviewingTemplate.awaiting_release || progress.incorrect)" type="button" :disabled="rerun.running" @click="runRerun(reviewingTemplate.id)" class="underline text-violet-700 dark:text-violet-300 disabled:no-underline disabled:opacity-60">{{rerun.running ? 'Re-running…' : 'Re-run'}}</button>
+                                            </span>
                                         </div>
                                     </div>
-                                    <span class="text-gray-500 dark:text-gray-400">{{importedRows.file}} &middot; <template v-if="importedRows.sheet_total > importedRows.sheet.length">first {{importedRows.sheet.length}} of </template>{{importedRows.sheet_total}} rows &middot; click a blue row to review the product it matched, or a yellow one to confirm it was right to skip it</span>
                                 </header>
                                 <div class="overflow-auto max-h-[12cm]">
                                     <table class="w-full text-xs text-left whitespace-nowrap">

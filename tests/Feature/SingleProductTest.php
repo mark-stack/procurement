@@ -264,7 +264,8 @@ test('that "90X63 LVL 7 meters" is not read at all any more', function () {
     $this->actingAs($adminUser);
     seedMasterMaterials();
 
-    expect((new DataClassificationService)->findProductConfigFromText('90X63 LVL 7 meters'))->toBeNull()
+    //Identified as timber (outside the plan) since 2026-12-25, but nothing is stocked to match
+    expect((new DataClassificationService)->findProductConfigFromText('90X63 LVL 7 meters')['productCategory'])->toBe('TIMBER')
         ->and(findProducts('90X63 LVL 7 meters'))->toBe([])
         ->and(Product::where('product_category', 'LVL')->count())->toBe(0);
 });

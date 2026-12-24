@@ -130,10 +130,12 @@ class SupplierGroupCosts
      */
     public static function all(): array
     {
+        $groups = array_filter(SupplierGroupEnums::cases(), fn (SupplierGroupEnums $group): bool => $group !== SupplierGroupEnums::TIMBER_MERCHANT);
+
         return array_map(fn (SupplierGroupEnums $group): array => [
             'value' => $group->value,
             'label' => ucwords(strtolower(str_replace('_', ' ', $group->value))),
-        ], SupplierGroupEnums::cases());
+        ], array_values($groups));
     }
 
     /**

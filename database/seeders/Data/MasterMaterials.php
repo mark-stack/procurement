@@ -508,6 +508,7 @@ class MasterMaterials
 
             //HEX_BOLT SS316 NONE
             ['description' => 'M12x50 GR4.6 SS316', 'product_category' => 'HEX_BOLT', 'material' => 'STAINLESS_STEEL', 'grade' => 'SS316', 'surface' => 'NONE', 'certificates' => false, 'nominal_length' => '50', 'nominal_width' => '12', 'pack_size_1' => '25', 'pack_size_2' => '50', 'pack_size_3' => '100'],
+            ['description' => 'M16x150 GR4.6 SS316', 'product_category' => 'HEX_BOLT', 'material' => 'STAINLESS_STEEL', 'grade' => 'SS316', 'surface' => 'NONE', 'certificates' => false, 'nominal_length' => '150', 'nominal_width' => '16', 'pack_size_1' => '25', 'pack_size_2' => '50', 'pack_size_3' => '100'],
 
             //HEX_BOLT GR_8_8 ZINC
             ['description' => 'M12x30 GR8.8 ZINC', 'product_category' => 'HEX_BOLT', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR_8_8', 'surface' => 'ZINC', 'certificates' => false, 'nominal_length' => '30', 'nominal_width' => '12', 'pack_size_1' => '25', 'pack_size_2' => '50', 'pack_size_3' => '100'],

@@ -244,7 +244,14 @@ it('would be a disaster if timber came back by accident', function (string $desc
      * refused, it VANISHES. That is the known price of the removal rather than an oversight, and
      * this test is what makes it a decision somebody can find again.
      */
-    expect((new DataClassificationService)->findProductConfigFromText($description))->toBeNull();
+    /**
+     * UPDATED 2026-12-25: timber is now IDENTIFIED (TIMBER, TIMBER_MERCHANT) so the customer is told
+     * the row is outside the plan, but it is still not stocked, so it can never be imported.
+     */
+    $config = (new DataClassificationService)->findProductConfigFromText($description);
+
+    expect($config['productCategory'] ?? null)->toBe(ProductEnums::TIMBER->value)
+        ->and($config['supplierGroup']->value)->toBe('TIMBER_MERCHANT');
 })->with([
     'LVL 90X63',
     'LVL 90X63 7 meter',

@@ -80,3 +80,35 @@ function expectSingleCatalogueMatch(string $descriptor, float $height, float $kg
     expect((float) $spec['nominal_height'])->toEqualWithDelta($height, 0.05, "$descriptor: depth")
         ->and((float) $spec['kg_per_m'])->toEqualWithDelta($kgPerM, 0.05, "$descriptor: mass");
 }
+
+/*
+ * A stainless M16x150 bolt was a catalogue gap: only an M12x50 SS316 was stocked, so
+ * "SS316 M16  x 150" was recognised as a hex bolt and then matched nothing.
+ */
+it('finds the stocked SS316 M16x150 hex bolt', function (string $descriptor) {
+    $business = createBusiness('gmail');
+    $user = createUser(1, $business, true, true);
+    $this->actingAs($user);
+    seedMasterMaterials();
+
+    $matches = (new DataClassificationService)->findGeneralProductMatchesFromText($descriptor, $user)['results'];
+
+    expect($matches)->toHaveCount(1)
+        ->and($matches[0]['grade'])->toBe('SS316')
+        ->and($matches[0]['nominal_length'])->toEqual(150);
+})->with(['SS316 M16  x 150', 'SS316 M16 x 150']);
+
+/*
+ * Timber is identified but outside every plan: a row naming it is listed as such, not as
+ * "not recognised as a material".
+ */
+it('recognises timber and keeps it outside the plan', function (string $descriptor) {
+    $config = (new DataClassificationService)->findProductConfigFromText($descriptor);
+
+    expect($config['productCategory'] ?? null)->toBe('TIMBER')
+        ->and(createBusiness('gmail')->supplierGroupIsCurrentPlan($config['supplierGroup']->value))->toBeFalse();
+})->with(['LVL 90X63', '90X63 LVL 7 meters']);
+
+it('does not offer the timber group on the cost form', function () {
+    expect(array_column(App\Services\SupplierGroupCosts::all(), 'value'))->not->toContain('TIMBER_MERCHANT');
+});
