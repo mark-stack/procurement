@@ -205,21 +205,13 @@ class SupplierGroupCosts
     }
 
     /**
-     * What the platform says one merchant charges, which today is nothing for every merchant.
-     *
-     * Read through here rather than off the constant because PLATFORM_DEFAULTS is empty, and an
-     * empty constant is a literal type: static analysis correctly reports that indexing it can
-     * never find anything, and would do so at every call site. Widening it once, here, keeps the
-     * callers honest about the shape this holds when somebody adds a merchant to it.
+     * What the platform says one merchant charges: its entry in PLATFORM_DEFAULTS, or nothing.
      *
      * @return array<string, float>
      */
     public static function platformDefaultsFor(string $supplierGroup): array
     {
-        /** @var array<string, array<string, float>> $defaults */
-        $defaults = self::PLATFORM_DEFAULTS;
-
-        return $defaults[$supplierGroup] ?? [];
+        return self::PLATFORM_DEFAULTS[$supplierGroup] ?? [];
     }
 
     /**
