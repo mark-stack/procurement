@@ -1018,7 +1018,7 @@ function withCompleteReview(int $done = 1, int $total = 1): void
     {
         public function __construct(private int $done, private int $total) {}
 
-        public function payload(\App\Models\Business $business, \App\Models\Template $template): array
+        public function payload(\App\Models\Business $business, \App\Models\Template $template, ?\App\Models\MaterialListFile $sample = null): array
         {
             return ['progress' => ['done' => $this->done, 'total' => $this->total]];
         }

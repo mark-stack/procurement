@@ -46,7 +46,8 @@ class AdminMiddleware
      */
     private function requireSecondFactor(Request $request, Closure $next, ?string $stage): Response
     {
-        if (! config('auth.admin_requires_two_factor')) {
+        //Local development only. Keyed on the environment name, not a flag, so it cannot be carried into production by a copied .env
+        if (app()->environment('local') || ! config('auth.admin_requires_two_factor')) {
             return $next($request);
         }
 

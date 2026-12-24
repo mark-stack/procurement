@@ -7,11 +7,13 @@ use App\Formatters\NestingFormatter;
 use App\Models\Business;
 use App\Models\RawMaterialQuote;
 use App\Models\Template;
+use App\Models\TemplateReviewRound;
 use App\Models\TemplateRowReview;
 use App\Services\CellReference;
 use App\Services\DataClassificationService;
 use App\Services\ProductService;
 use App\Services\SpreadsheetGrid;
+use App\Services\TemplateReread;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -30,15 +32,48 @@ class AdminTemplateImportedRowsController extends Controller
 
     public function __invoke(Business $business, Template $template): JsonResponse
     {
-        return response()->json($this->payload($business, $template));
+        return response()->json($this->current($business, $template) ?? $this->payload($business, $template));
+    }
+
+    /**
+     * The sample as the importer reads it NOW, once a re-run has been done.
+     *
+     * Until then the panel shows what was stored when the file was first imported, which is what the
+     * reviewer judged. After a re-run that stored import is out of date by definition - it is the
+     * very thing the fix changed - and showing it beside the new verdicts is how fifty rows looked
+     * still wrong after the round said four were. Read on a scratch project that is rolled back, the
+     * same way the re-run reads it.
+     *
+     * @return array<string, mixed>|null  null when there is no round yet, or no sample to re-read
+     */
+    private function current(Business $business, Template $template): ?array
+    {
+        if (! TemplateReviewRound::where('template_id', $template->id)->exists()) {
+            return null;
+        }
+
+        $sample = TemplateController::sourceFileFor($template);
+
+        if ($sample === null) {
+            return null;
+        }
+
+        try {
+            return app(TemplateReread::class)->dryRun($sample, fn ($scratch) => $this->payload($business, $template, $scratch));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function payload(Business $business, Template $template): array
+    public function payload(Business $business, Template $template, ?\App\Models\MaterialListFile $sample = null): array
     {
-        $file = TemplateController::sourceFileFor($template);
+        //A re-run reads a scratch copy of the sample, so it is passed in rather than looked up
+        $file = $sample ?? TemplateController::sourceFileFor($template);
 
         if ($file === null) {
             return ['file' => null, 'sheet' => [], 'rows' => [], 'total' => 0, 'progress' => ['done' => 0, 'total' => 0]];
@@ -131,6 +166,10 @@ class AdminTemplateImportedRowsController extends Controller
             'done' => array_sum(array_map(fn ($l) => $l['skipped']
                 ? (int) ($l['skip_verdict'] !== null) + (int) ($l['match_verdict'] !== null)
                 : (int) ($l['verdict'] !== null), $rowUnits)) + count(array_filter($columns, fn ($c) => $c['verdict'] !== null)),
+            //Reviewed is not the same as right: this is how many of the verdicts given are a pass
+            //Of what is on screen only: a verdict left on a row that has since changed shape (a skipped row now imported) is not a unit any more
+            'incorrect' => count(array_filter($rowUnits, fn ($l) => $l['verdict'] === TemplateRowReview::INCORRECT))
+                + count(array_filter($columns, fn ($c) => $c['verdict'] === TemplateRowReview::INCORRECT)),
             //A skipped row has two checks
             'total' => array_sum(array_map(fn ($l) => $l['skipped'] ? 2 : 1, $rowUnits)) + count($columns),
         ];

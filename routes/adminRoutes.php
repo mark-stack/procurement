@@ -24,6 +24,9 @@ use App\Http\Controllers\AdminTemplateAttemptResolveController;
 use App\Http\Controllers\AdminTemplateAttemptSampleController;
 use App\Http\Controllers\AdminTemplateProposalController;
 use App\Http\Controllers\AdminTemplateAutoReviewController;
+use App\Http\Controllers\AdminTemplateFixBriefController;
+use App\Http\Controllers\AdminTemplateRerunController;
+use App\Http\Controllers\AdminTemplateReleaseController;
 use App\Http\Controllers\AdminTemplateReviewController;
 use App\Http\Controllers\AdminTemplateReviewQueueController;
 use App\Http\Controllers\AdminTemplateImportedRowsController;
@@ -94,6 +97,18 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     Route::post('businesses/{business}/templates/{template}/row-reviews', AdminTemplateRowReviewController::class)
         ->scopeBindings()
         ->name('businesses.templates.row-reviews');
+
+    Route::get('businesses/{business}/templates/{template}/fix-brief', AdminTemplateFixBriefController::class)
+        ->scopeBindings()
+        ->name('businesses.templates.fix-brief');
+
+    Route::post('businesses/{business}/templates/{template}/rerun', AdminTemplateRerunController::class)
+        ->scopeBindings()
+        ->name('businesses.templates.rerun');
+
+    Route::post('businesses/{business}/templates/{template}/release', AdminTemplateReleaseController::class)
+        ->scopeBindings()
+        ->name('businesses.templates.release');
 
     Route::post('businesses/{business}/templates/{template}/auto-review', AdminTemplateAutoReviewController::class)
         ->scopeBindings()
