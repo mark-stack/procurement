@@ -142,7 +142,7 @@ class RevalueScrap extends Command
             NestingSettings::asOf($row->batch, $business),
             $catalogueMass,
             null,
-            SupplierGroupCosts::forCategory($row->product_category),
+            SupplierGroupCosts::forProduct($row->product_category, $row->material ?? null),
         );
 
         $length = (float) $row->length;

@@ -189,7 +189,7 @@ class ScrapLedger
              * merchant that is not the steel one. The supplier group is resolved off the retained
              * settings like everything else here, so a batch keeps the rates it was nested on.
              */
-            $supplierGroup = SupplierGroupCosts::forCategory($product->product_category ?? null);
+            $supplierGroup = SupplierGroupCosts::forProduct($product->product_category ?? null, $product->material ?? null);
 
             $key = ($kgPerM ?? 'default').'|'.($supplierGroup ?? '-');
             $model = $models[$key] ??= new NestingCostModel($costSettings, $kgPerM, null, $supplierGroup);

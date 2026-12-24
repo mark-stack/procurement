@@ -112,7 +112,7 @@ class OffcutCleanout
              * and what the bin pays back all differ, and a shared model would quietly answer for
              * whichever was reached first.
              */
-            $supplierGroup = SupplierGroupCosts::forCategory($offcut->product_category);
+            $supplierGroup = SupplierGroupCosts::forProduct($offcut->product_category, $offcut->material ?? null);
 
             $key = ($kgPerM ?? 'default').'|'.$reference.'|'.($supplierGroup ?? '-');
             $model = $models[$key] ??= new NestingCostModel($business, $kgPerM, $reference, $supplierGroup);

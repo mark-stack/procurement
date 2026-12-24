@@ -1499,7 +1499,10 @@ class NestingFormatter
              */
             isset($newPieceSpec->kg_per_m) ? (float) $newPieceSpec->kg_per_m : null,
             count($candidateLengths) > 0 ? max($candidateLengths) : null,
-            SupplierGroupCosts::forCategory(is_string($category) ? $category : null),
+            SupplierGroupCosts::forProduct(
+                is_string($category) ? $category : null,
+                is_string($newPieceSpec->material ?? null) ? $newPieceSpec->material : null,
+            ),
         );
     }
 
