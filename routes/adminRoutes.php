@@ -23,6 +23,7 @@ use App\Http\Controllers\AdminTemplateAttemptReleaseController;
 use App\Http\Controllers\AdminTemplateAttemptResolveController;
 use App\Http\Controllers\AdminTemplateAttemptSampleController;
 use App\Http\Controllers\AdminTemplateProposalController;
+use App\Http\Controllers\AdminTemplateAutoReviewController;
 use App\Http\Controllers\AdminTemplateReviewController;
 use App\Http\Controllers\AdminTemplateReviewQueueController;
 use App\Http\Controllers\AdminTemplateImportedRowsController;
@@ -93,6 +94,10 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     Route::post('businesses/{business}/templates/{template}/row-reviews', AdminTemplateRowReviewController::class)
         ->scopeBindings()
         ->name('businesses.templates.row-reviews');
+
+    Route::post('businesses/{business}/templates/{template}/auto-review', AdminTemplateAutoReviewController::class)
+        ->scopeBindings()
+        ->name('businesses.templates.auto-review');
 
     //Every unread machine-written template across all businesses, oldest first
     Route::get('template-reviews', AdminTemplateReviewQueueController::class)->name('template-reviews.index');

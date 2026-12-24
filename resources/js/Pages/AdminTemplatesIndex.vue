@@ -161,16 +161,38 @@
     const importedRows = ref(null);
     const openedForReview = (template) => { openReview.value = null; reviewId.value = template.id; };
     const closeReview = () => { reviewId.value = null; };
-    watch(reviewId, async (id) => {
-        importedRows.value = null;
-        if(!id){ return; }
+    const loadImportedRows = async (id) => {
         try {
             const response = await fetch(route('admin.businesses.templates.imported-rows', [props.business.id, id]), { headers: { Accept: 'application/json' } });
             if(reviewId.value === id && response.ok){ importedRows.value = await response.json(); }
         } catch (e) {
             importedRows.value = null;
         }
+    };
+    watch(reviewId, async (id) => {
+        importedRows.value = null;
+        autoReview.value = { running: false, message: null, failed: false };
+        if(!id){ return; }
+        await loadImportedRows(id);
     });
+    //Anthropic gives a verdict on every row and column that has none; a person's verdicts are left alone
+    const autoReview = ref({ running: false, message: null, failed: false });
+    const runAutoReview = async () => {
+        const id = reviewId.value;
+        autoReview.value = { running: true, message: null, failed: false };
+        try {
+            const { data } = await window.axios.post(route('admin.businesses.templates.auto-review', [props.business.id, id]));
+            await loadImportedRows(id);
+            autoReview.value = {
+                running: false,
+                failed: Boolean(data.error),
+                message: data.error ?? (data.reviewed === 0 ? 'Nothing to review: every verdict is yours.' : 'Reviewed ' + data.reviewed + (data.remaining ? ', ' + data.remaining + ' left: run it again.' : '. Check them, then mark reviewed.')),
+            };
+        } catch (e) {
+            await loadImportedRows(id);
+            autoReview.value = { running: false, failed: true, message: e.response?.data?.error ?? 'The auto review could not be run.' };
+        }
+    };
     //The sheet row whose review box is open
     const openReview = ref(null);
     const toggleReview = (n) => { openReview.value = openReview.value === n ? null : n; };
@@ -1080,6 +1102,8 @@
                                     <div class="flex items-center justify-between gap-4">
                                         <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As uploaded</h3>
                                         <div class="flex items-center gap-3">
+                                            <span v-if="autoReview.message" class="text-xs" :class="autoReview.failed ? 'text-red-600' : 'text-gray-500'">{{autoReview.message}}</span>
+                                            <button type="button" :disabled="autoReview.running" @click="runAutoReview()" class="px-3 py-1 text-xs font-medium text-white bg-violet-600 rounded-md disabled:opacity-40 disabled:cursor-not-allowed" :title="'Anthropic gives a verdict on each row and column that has none, and redoes its earlier ones. Your own verdicts are kept'">{{autoReview.running ? 'Reviewing…' : 'Auto review'}}</button>
                                             <span v-if="saveState !== 'idle'" class="text-xs" :class="saveState === 'failed' ? 'text-red-600' : 'text-gray-400'">{{saveState === 'saving' ? 'Saving…' : (saveState === 'saved' ? 'Saved' : 'Not saved, try again')}}</span>
                                             <span class="text-gray-600 dark:text-gray-300">Reviewed {{progress.done}} of {{progress.total}} &middot; {{progressPercent}}%</span>
                                             <div class="w-32 h-2 bg-gray-200 rounded-full dark:bg-gray-700"><div class="h-2 rounded-full" :class="reviewComplete ? 'bg-emerald-500' : 'bg-sky-500'" :style="{width: progressPercent + '%'}"></div></div>
@@ -1098,7 +1122,7 @@
                                                     :class="[rowTone(row), reviewable(row) ? 'cursor-pointer' : '']"
                                                     @click="reviewable(row) && toggleReview(row.n)"
                                                 >
-                                                    <td class="sticky left-0 px-2 py-1 text-gray-500 bg-inherit">{{row.n}}</td>
+                                                    <td class="sticky left-0 px-2 py-1 text-gray-500 bg-inherit">{{row.n}}<span v-if="row.ai" class="ml-1 text-violet-600" title="Verdict given by the auto review: click to confirm or overrule">AI</span></td>
                                                     <td v-for="(cell, c) in row.cells" :key="c" class="px-2 py-1" :class="columnTone(row, c)">{{cell}}</td>
                                                 </tr>
                                                 <tr v-if="openReview === row.n" class="border-t border-gray-200 dark:border-gray-700">
@@ -1107,7 +1131,7 @@
                                                             <table v-if="row.n === importedRows.heading_row" class="w-full">
                                                                 <template v-for="col in importedRows.columns" :key="col.index">
                                                                 <tr class="border-t border-gray-100 dark:border-gray-800">
-                                                                    <td class="py-1 pr-4 font-medium">{{col.label}}</td>
+                                                                    <td class="py-1 pr-4 font-medium">{{col.label}}<span v-if="col.ai" class="ml-1 text-violet-600" title="Verdict given by the auto review">AI</span></td>
                                                                     <td class="py-1 pr-4 text-gray-500 dark:text-gray-400">{{col.used_for.length ? col.used_for.join(', ') : '-'}}</td>
                                                                     <td class="py-1 text-right whitespace-nowrap">
                                                                         <button type="button" class="px-2 py-0.5 mr-1 border rounded-md" :class="col.verdict === 'correct' ? 'text-white bg-emerald-600 border-emerald-600' : 'border-gray-300 dark:border-gray-600'" @click.stop="reviewColumn(col, col.verdict === 'correct' ? null : 'correct')">Correct</button>

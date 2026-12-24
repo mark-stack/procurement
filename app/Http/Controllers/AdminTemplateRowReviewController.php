@@ -44,6 +44,8 @@ class AdminTemplateRowReviewController extends Controller
             'description' => $data['description'] ?? null,
             'matched_label' => $data['matched_label'] ?? null,
             'reviewed_by' => $request->user()?->id,
+            //A person's click confirms or overrules whatever the auto review said
+            'by_ai' => false,
         ];
 
         //A comment explains an incorrect verdict: it goes when the verdict stops being one, and is left alone by a click that does not send one
