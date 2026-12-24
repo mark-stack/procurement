@@ -73,6 +73,8 @@ class AdminTemplateReviewQueueController extends Controller
                 'business' => $template->business?->domain,
                 'created_at' => $template->created_at?->toIso8601String(),
                 'imports' => (int) ($used[$template->id] ?? 0),
+                //Counted from the saved verdicts against what the sample has to be given verdicts on
+                'progress' => app(AdminTemplateImportedRowsController::class)->payload($template->business, $template)['progress'],
                 'overdue' => $template->created_at?->lte(now()->subHours(self::OVERDUE_AFTER_HOURS)) ?? false,
             ])->all(),
         ]);

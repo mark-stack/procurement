@@ -155,18 +155,151 @@
 
     //Variables
     const editId = ref(null);
-    //What the importer kept from the file this template was first used on - fetched when Edit opens
+    //Reviewing is its own panel, apart from the edit form: reading a template against its sample changes nothing about it
+    const reviewId = ref(null);
+    //What the importer kept from the file this template was first used on - fetched when Review opens
     const importedRows = ref(null);
-    watch(editId, async (id) => {
+    const openedForReview = (template) => { openReview.value = null; reviewId.value = template.id; };
+    const closeReview = () => { reviewId.value = null; };
+    watch(reviewId, async (id) => {
         importedRows.value = null;
         if(!id){ return; }
         try {
             const response = await fetch(route('admin.businesses.templates.imported-rows', [props.business.id, id]), { headers: { Accept: 'application/json' } });
-            if(editId.value === id && response.ok){ importedRows.value = await response.json(); }
+            if(reviewId.value === id && response.ok){ importedRows.value = await response.json(); }
         } catch (e) {
             importedRows.value = null;
         }
     });
+    //The sheet row whose review box is open
+    const openReview = ref(null);
+    const toggleReview = (n) => { openReview.value = openReview.value === n ? null : n; };
+    //Header purple, reviewed rows green/red, imported rows light blue, data-position rows the importer skipped light yellow, everything else light grey
+    const reviewingTemplate = computed(() => props.templates.find((t) => t.id === reviewId.value) ?? null);
+    //Verdicts given out of everything that can be given one; kept in step by counting rather than by the server's figure, which is only as old as the last fetch
+    const progress = computed(() => {
+        const sheet = importedRows.value?.sheet ?? [];
+        const units = sheet.filter((r) => r.parsed.length);
+        const columns = importedRows.value?.columns ?? [];
+        return {
+            //A skipped row is checked twice: should it be skipped, and does it read as the right product
+            done: units.reduce((n, r) => n + (r.skipped ? (r.skip_verdict ? 1 : 0) + (r.match_verdict ? 1 : 0) : (r.verdict ? 1 : 0)), 0) + columns.filter((c) => c.verdict).length,
+            total: units.reduce((n, r) => n + (r.skipped ? 2 : 1), 0) + columns.length,
+        };
+    });
+    const progressPercent = computed(() => progress.value.total ? Math.floor(progress.value.done / progress.value.total * 100) : 0);
+    const reviewComplete = computed(() => progress.value.total > 0 && progress.value.done === progress.value.total);
+    //The category is left off when the product label already says it: "360UB51" is a UB
+    const categoryShown = (p) => p.product_category && p.matched_label?.toLowerCase().includes(p.product_category.toLowerCase()) ? null : p.product_category;
+    const reviewable = (row) => row.parsed.length > 0 || row.skipped || row.n === importedRows.value?.heading_row;
+    const cellText = (row) => row.cells.filter((c) => c.trim() !== '').join(' ');
+    const rowTone = (row) => {
+        if(row.verdict === 'correct'){ return 'bg-green-100 dark:bg-green-900/40'; }
+        if(row.verdict === 'incorrect'){ return 'bg-red-100 dark:bg-red-900/40'; }
+        if(importedRows.value?.heading_row === row.n){ return 'bg-purple-100 dark:bg-purple-900/40'; }
+        if(row.skipped){ return 'bg-yellow-100 dark:bg-yellow-900/30'; }
+        if(row.parsed.length){ return 'bg-sky-100 dark:bg-sky-900/40'; }
+        return 'bg-gray-100 dark:bg-gray-800';
+    };
+    //Rows marked incorrect, from the sheet itself so a click updates the list at once
+    const incorrectColumns = computed(() => (importedRows.value?.columns ?? []).filter((c) => c.verdict === 'incorrect'));
+    const incorrectRows = computed(() => (importedRows.value?.sheet ?? []).filter((r) => r.verdict === 'incorrect').map((r) => ({
+        n: r.n,
+        description: r.parsed[0]?.description || cellText(r),
+        comment: [r.comment, r.skip_comment, r.match_comment].filter(Boolean).join(' / '),
+        skipped: r.skipped,
+        which: r.skipped ? [r.skip_verdict === 'incorrect' ? 'should not be skipped' : null, r.match_verdict === 'incorrect' ? 'wrong product match' : null].filter(Boolean).join(', ') : '',
+        label: r.parsed.map((p) => p.matched_label || 'nothing').join(', '),
+    })));
+    const columnTone = (row, c) => {
+        if(row.n !== importedRows.value?.heading_row){ return ''; }
+        const v = importedRows.value.columns.find((col) => col.index === c)?.verdict;
+        return v === 'correct' ? 'bg-green-200 dark:bg-green-900/60' : (v === 'incorrect' ? 'bg-red-200 dark:bg-red-900/60' : '');
+    };
+    //Every verdict is written as it is given; this says so, and says when one did not go through
+    const saveState = ref('idle');
+    let savedTimer = null;
+    const saving = async (request) => {
+        saveState.value = 'saving';
+        try {
+            await request();
+            saveState.value = 'saved';
+            clearTimeout(savedTimer);
+            savedTimer = setTimeout(() => { if(saveState.value === 'saved'){ saveState.value = 'idle'; } }, 2500);
+            return true;
+        } catch (e) {
+            saveState.value = 'failed';
+            return false;
+        }
+    };
+    const reviewColumn = async (col, verdict) => {
+        const before = col.verdict;
+        col.verdict = verdict;
+        if(verdict !== 'incorrect'){ col.comment = null; }
+        const ok = await saving(async () => {
+            await window.axios.post(route('admin.businesses.templates.row-reviews', [props.business.id, reviewId.value]), {
+                sheet_row: importedRows.value.heading_row,
+                column_index: col.index,
+                verdict,
+                description: 'Column: ' + col.label,
+                matched_label: col.used_for.length ? 'read as ' + col.used_for.join(', ') : 'not read',
+            });
+        });
+        if(!ok){ col.verdict = before; }
+    };
+    //The reason for an incorrect verdict, saved when the box loses focus. Sent with the verdict it belongs to
+    const saveComment = async (target, check = null) => {
+        const isColumn = target.index !== undefined && target.label !== undefined;
+        const key = check ? check + '_comment' : 'comment';
+        const verdict = isColumn ? target.verdict : (check ? target[check + '_verdict'] : target.verdict);
+        if(verdict !== 'incorrect'){ return; }
+        const first = isColumn ? {} : (target.parsed[0] ?? {});
+        const ok = await saving(async () => {
+            await window.axios.post(route('admin.businesses.templates.row-reviews', [props.business.id, reviewId.value]), {
+                sheet_row: isColumn ? importedRows.value.heading_row : target.n,
+                column_index: isColumn ? target.index : undefined,
+                check,
+                verdict,
+                comment: target[key] ?? '',
+                description: isColumn ? 'Column: ' + target.label : (first.description || cellText(target)),
+                matched_label: isColumn
+                    ? (target.used_for.length ? 'read as ' + target.used_for.join(', ') : 'not read')
+                    : (target.parsed.map((p) => p.matched_label).filter(Boolean).join(', ') || null),
+            });
+        });
+        if(ok && !isColumn && rowFinished(target)){ goToNext(target); }
+    };
+    //A skipped row is incorrect if either check is, and correct only once both are
+    const rowVerdict = (row) => [row.skip_verdict, row.match_verdict].includes('incorrect') ? 'incorrect' : (row.skip_verdict && row.match_verdict ? 'correct' : null);
+    const review = async (row, verdict, check = null) => {
+        const first = row.parsed[0] ?? {};
+        const before = check ? row[check + '_verdict'] : row.verdict;
+        const setVerdict = (value) => {
+            if(check){ row[check + '_verdict'] = value; row.verdict = rowVerdict(row); if(value !== 'incorrect'){ row[check + '_comment'] = null; } } else { row.verdict = value; if(value !== 'incorrect'){ row.comment = null; } }
+        };
+        setVerdict(verdict);
+        const ok = await saving(async () => {
+            await window.axios.post(route('admin.businesses.templates.row-reviews', [props.business.id, reviewId.value]), {
+                sheet_row: row.n,
+                verdict,
+                check,
+                description: first.description || cellText(row),
+                matched_label: row.parsed.map((p) => p.matched_label).filter(Boolean).join(', ') || null,
+            });
+        });
+        if(!ok){ setVerdict(before); return; }
+        //An incorrect verdict stays open for its comment; the comment moves on
+        if(verdict && rowFinished(row) && row.verdict !== 'incorrect'){ goToNext(row); }
+    };
+    //Both checks of a skipped row have to be given before it is done
+    const rowFinished = (row) => row.skipped ? Boolean(row.skip_verdict && row.match_verdict) : Boolean(row.verdict);
+    const goToNext = (row) => {
+        //On to the next row there is something to decide on, rather than back to the list
+        const sheet = importedRows.value.sheet;
+        const next = sheet.slice(sheet.indexOf(row) + 1).find((r) => reviewable(r) && r.n !== importedRows.value.heading_row);
+        openReview.value = next ? next.n : null;
+        if(next){ nextTick(() => document.getElementById('sheet-row-' + next.n)?.scrollIntoView({ block: 'nearest' })); }
+    };
     const editSourceFile = computed(() => props.templates.find((t) => t.id === editId.value)?.source_file_name ?? null);
     const editVersion = ref(null);
     /*
@@ -740,6 +873,11 @@
 
     //The review queue links here with ?edit=ID: open that template in the form, as its Edit button would
     onMounted(() => {
+        //?review= opens the review panel, which is where the queue sends an admin
+        const reviewing = Number(new URLSearchParams(window.location.search).get('review'));
+        const toReview = reviewing ? props.templates.find((t) => t.id === reviewing) : null;
+        if(toReview){ openedForReview(toReview); return; }
+
         const id = Number(new URLSearchParams(window.location.search).get('edit'));
         const template = id ? props.templates.find((t) => t.id === id) : null;
         if(template){
@@ -926,6 +1064,117 @@
 
                 <div v-if="formOpen" class="fixed inset-0 z-30 bg-gray-900/50" @click="resetForm()"></div>
 
+                <!-- Review: the sheet this template was first used on, read against what the importer made of it -->
+                <section
+                    v-show="reviewId"
+                    class="fixed inset-y-0 right-0 z-40 w-full lg:w-[80vw] overflow-y-auto bg-white shadow-2xl dark:bg-gray-900"
+                >
+                    <div class="sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200 dark:bg-gray-900 dark:border-gray-700">
+                        <p class="font-medium text-gray-800 dark:text-gray-100">Reviewing {{reviewingTemplate?.name}}</p>
+                        <button type="button" class="px-3 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-800" @click="closeReview()">Close</button>
+                    </div>
+                    <p v-if="reviewId && importedRows && !importedRows.file" class="p-4 text-sm text-gray-500 dark:text-gray-400">No sample to review: the spreadsheet this template was first used on is not kept.</p>
+                                            <section v-if="importedRows && importedRows.file" class="p-4 space-y-6">
+                            <div class="min-w-0 border border-gray-200 rounded-md dark:border-gray-700">
+                                <header class="px-4 py-3 text-sm border-b border-gray-200 dark:border-gray-700">
+                                    <div class="flex items-center justify-between gap-4">
+                                        <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As uploaded</h3>
+                                        <div class="flex items-center gap-3">
+                                            <span v-if="saveState !== 'idle'" class="text-xs" :class="saveState === 'failed' ? 'text-red-600' : 'text-gray-400'">{{saveState === 'saving' ? 'Saving…' : (saveState === 'saved' ? 'Saved' : 'Not saved, try again')}}</span>
+                                            <span class="text-gray-600 dark:text-gray-300">Reviewed {{progress.done}} of {{progress.total}} &middot; {{progressPercent}}%</span>
+                                            <div class="w-32 h-2 bg-gray-200 rounded-full dark:bg-gray-700"><div class="h-2 rounded-full" :class="reviewComplete ? 'bg-emerald-500' : 'bg-sky-500'" :style="{width: progressPercent + '%'}"></div></div>
+                                            <button v-if="reviewingTemplate?.awaiting_review" type="button" :disabled="!reviewComplete" @click="markReviewed(reviewingTemplate); closeReview()" class="px-3 py-1 text-xs font-medium text-white rounded-md bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed" :title="reviewComplete ? '' : 'Give every row and column a verdict first'">Mark reviewed</button>
+                                        </div>
+                                    </div>
+                                    <span class="text-gray-500 dark:text-gray-400">{{importedRows.file}} &middot; <template v-if="importedRows.sheet_total > importedRows.sheet.length">first {{importedRows.sheet.length}} of </template>{{importedRows.sheet_total}} rows &middot; click a blue row to review the product it matched, or a yellow one to confirm it was right to skip it</span>
+                                </header>
+                                <div class="overflow-auto max-h-[12cm]">
+                                    <table class="w-full text-xs text-left whitespace-nowrap">
+                                        <tbody>
+                                            <template v-for="row in importedRows.sheet" :key="row.n">
+                                                <tr
+                                                    :id="'sheet-row-' + row.n"
+                                                    class="border-t border-gray-100 dark:border-gray-800"
+                                                    :class="[rowTone(row), reviewable(row) ? 'cursor-pointer' : '']"
+                                                    @click="reviewable(row) && toggleReview(row.n)"
+                                                >
+                                                    <td class="sticky left-0 px-2 py-1 text-gray-500 bg-inherit">{{row.n}}</td>
+                                                    <td v-for="(cell, c) in row.cells" :key="c" class="px-2 py-1" :class="columnTone(row, c)">{{cell}}</td>
+                                                </tr>
+                                                <tr v-if="openReview === row.n" class="border-t border-gray-200 dark:border-gray-700">
+                                                    <td :colspan="row.cells.length + 1" class="p-0">
+                                                        <div class="sticky left-0 w-[min(100%,48rem)] px-4 py-3 space-y-2 text-gray-800 whitespace-normal bg-white dark:bg-gray-900 dark:text-gray-200">
+                                                            <table v-if="row.n === importedRows.heading_row" class="w-full">
+                                                                <template v-for="col in importedRows.columns" :key="col.index">
+                                                                <tr class="border-t border-gray-100 dark:border-gray-800">
+                                                                    <td class="py-1 pr-4 font-medium">{{col.label}}</td>
+                                                                    <td class="py-1 pr-4 text-gray-500 dark:text-gray-400">{{col.used_for.length ? col.used_for.join(', ') : '-'}}</td>
+                                                                    <td class="py-1 text-right whitespace-nowrap">
+                                                                        <button type="button" class="px-2 py-0.5 mr-1 border rounded-md" :class="col.verdict === 'correct' ? 'text-white bg-emerald-600 border-emerald-600' : 'border-gray-300 dark:border-gray-600'" @click.stop="reviewColumn(col, col.verdict === 'correct' ? null : 'correct')">Correct</button>
+                                                                        <button type="button" class="px-2 py-0.5 border rounded-md" :class="col.verdict === 'incorrect' ? 'text-white bg-red-600 border-red-600' : 'border-gray-300 dark:border-gray-600'" @click.stop="reviewColumn(col, col.verdict === 'incorrect' ? null : 'incorrect')">Incorrect</button>
+                                                                    </td>
+                                                                </tr>
+                                                                <tr v-if="col.verdict === 'incorrect'">
+                                                                    <td colspan="3" class="pb-2"><input type="text" v-model="col.comment" @click.stop @change="saveComment(col)" placeholder="What is wrong with this column?" class="w-full px-2 py-1 text-xs border border-red-300 rounded-md dark:bg-gray-800 dark:border-red-800" /></td>
+                                                                </tr>
+                                                                </template>
+                                                            </table>
+                                                            <p v-if="row.skipped" class="font-medium text-yellow-800 dark:text-yellow-300">Skipped: {{row.parsed[0]?.skip_reason}}</p>
+                                                            <div v-for="p in row.parsed" :key="p.id">
+                                                                <p class="font-medium">{{p.matched_label || 'No match: ' + p.description}}</p>
+                                                                <ul v-if="p.candidates?.length" class="mt-1 ml-4 list-disc">
+                                                                    <li v-for="(c, i) in p.candidates" :key="i">{{c}}</li>
+                                                                </ul>
+                                                                <p class="text-gray-500 dark:text-gray-400">
+                                                                    {{[categoryShown(p), p.material, p.grade].filter(Boolean).join(' · ') || 'No category, material or grade'}}
+                                                                    <template v-if="!row.skipped">&middot; Qty {{p.sub_qty}} &middot; Length {{p.length_required}}<template v-if="!p.linear"> &middot; Width {{p.width_required}}</template></template>
+                                                                </p>
+                                                            </div>
+                                                            <div v-if="row.skipped" class="space-y-1">
+                                                                <div v-for="check in [{key: 'skip', label: 'Should skip'}, {key: 'match', label: 'Product match'}]" :key="check.key" class="flex items-center gap-3">
+                                                                    <span class="w-32 font-medium">{{check.label}}</span>
+                                                                    <button type="button" class="px-3 py-1 border rounded-md" :class="row[check.key + '_verdict'] === 'correct' ? 'text-white bg-emerald-600 border-emerald-600' : 'border-gray-300 dark:border-gray-600'" @click.stop="review(row, row[check.key + '_verdict'] === 'correct' ? null : 'correct', check.key)">Correct</button>
+                                                                    <button type="button" class="px-3 py-1 border rounded-md" :class="row[check.key + '_verdict'] === 'incorrect' ? 'text-white bg-red-600 border-red-600' : 'border-gray-300 dark:border-gray-600'" @click.stop="review(row, row[check.key + '_verdict'] === 'incorrect' ? null : 'incorrect', check.key)">Incorrect</button>
+                                                                    <input v-if="row[check.key + '_verdict'] === 'incorrect'" type="text" v-model="row[check.key + '_comment']" @click.stop @change="saveComment(row, check.key)" placeholder="What is wrong?" class="flex-1 px-2 py-1 text-xs border border-red-300 rounded-md dark:bg-gray-800 dark:border-red-800" />
+                                                                </div>
+                                                            </div>
+                                                            <div v-else-if="row.n !== importedRows.heading_row" class="flex gap-2">
+                                                                <button type="button" class="px-3 py-1 text-white bg-emerald-600 rounded-md hover:bg-emerald-700" @click.stop="review(row, 'correct')">Correct</button>
+                                                                <button type="button" class="px-3 py-1 text-white bg-red-600 rounded-md hover:bg-red-700" @click.stop="review(row, 'incorrect')">Incorrect</button>
+                                                                <button v-if="row.verdict" type="button" class="px-3 py-1 text-gray-600 border border-gray-300 rounded-md dark:text-gray-300 dark:border-gray-600" @click.stop="review(row, null)">Clear</button>
+                                                                <input v-if="row.verdict === 'incorrect'" type="text" v-model="row.comment" @click.stop @change="saveComment(row)" placeholder="What is wrong?" class="flex-1 px-2 py-1 text-xs border border-red-300 rounded-md dark:bg-gray-800 dark:border-red-800" />
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div v-if="incorrectRows.length || incorrectColumns.length" class="min-w-0 border border-red-200 rounded-md dark:border-red-900">
+                                <header class="px-4 py-3 text-sm border-b border-red-200 dark:border-red-900">
+                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Marked incorrect</h3>
+                                    <span class="text-gray-500 dark:text-gray-400">To fix in the code, then re-review &middot; {{incorrectRows.length}} row{{incorrectRows.length === 1 ? '' : 's'}}<template v-if="incorrectColumns.length"> and {{incorrectColumns.length}} column{{incorrectColumns.length === 1 ? '' : 's'}}</template></span>
+                                </header>
+                                <ul class="text-xs divide-y divide-gray-100 dark:divide-gray-800">
+ <li v-for="c in incorrectColumns" :key="'c' + c.index" class="flex gap-4 px-4 py-2">
+                                        <span class="text-gray-400">Column</span>
+                                        <span class="font-medium">{{c.label}}</span>
+                                        <span class="text-red-700 dark:text-red-400">{{c.used_for.length ? 'read as ' + c.used_for.join(', ') : 'not read'}}</span>
+                                        <span v-if="c.comment" class="text-gray-600 dark:text-gray-300">&ldquo;{{c.comment}}&rdquo;</span>
+                                    </li>
+                                    <li v-for="r in incorrectRows" :key="r.n" class="flex gap-4 px-4 py-2">
+                                        <span class="text-gray-400">Row {{r.n}}</span>
+                                        <span class="font-medium">{{r.description}}</span>
+                                        <span v-if="r.comment" class="text-gray-600 dark:text-gray-300">&ldquo;{{r.comment}}&rdquo;</span>
+                                        <span class="text-red-700 dark:text-red-400">{{r.skipped ? r.which + ' (' + r.label + ')' : 'matched ' + r.label}}</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </section>
+                </section>
+
                 <section
                     v-show="formOpen"
                     class="fixed inset-y-0 right-0 z-40 w-full lg:w-[80vw] overflow-y-auto bg-white shadow-2xl dark:bg-gray-900"
@@ -1009,61 +1258,6 @@
                             without switching it on.
                         </p>
 
-                        <!-- What the app read from the upload this template was first used on, to check against the sheet -->
-                        <section v-if="editId && importedRows && importedRows.file" class="mt-6 space-y-6">
-                            <div class="min-w-0 border border-gray-200 rounded-md dark:border-gray-700">
-                                <header class="px-4 py-3 text-sm border-b border-gray-200 dark:border-gray-700">
-                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As uploaded</h3>
-                                    <span class="text-gray-500 dark:text-gray-400">{{importedRows.file}} &middot; <template v-if="importedRows.sheet_total > importedRows.sheet.length">first {{importedRows.sheet.length}} of </template>{{importedRows.sheet_total}} rows</span>
-                                </header>
-                                <div class="overflow-auto max-h-[7cm]">
-                                    <table class="w-full text-xs text-left whitespace-nowrap">
-                                        <tbody>
-                                            <tr v-for="row in importedRows.sheet" :key="row.n" class="border-t border-gray-100 dark:border-gray-800">
-                                                <td class="sticky left-0 px-2 py-1 text-gray-400 bg-gray-50 dark:bg-gray-800">{{row.n}}</td>
-                                                <td v-for="(cell, c) in row.cells" :key="c" class="px-2 py-1">{{cell}}</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                            <div class="min-w-0 border border-gray-200 rounded-md dark:border-gray-700">
-                                <header class="px-4 py-3 text-sm border-b border-gray-200 dark:border-gray-700">
-                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">As parsed</h3>
-                                    <span class="text-gray-500 dark:text-gray-400">Imported BOM &middot; {{importedRows.total}} row{{importedRows.total === 1 ? '' : 's'}}<template v-if="importedRows.total > importedRows.rows.length">, first {{importedRows.rows.length}} shown</template></span>
-                                </header>
-                                <div class="overflow-auto max-h-[7cm]">
-                                    <table class="w-full text-xs text-left">
-                                        <thead class="sticky top-0 text-gray-500 bg-gray-50 dark:bg-gray-800 dark:text-gray-400">
-                                            <tr>
-                                                <th class="px-3 py-2">Row</th>
-                                                <th class="px-3 py-2">Mark</th>
-                                                <th class="px-3 py-2">Matched product</th>
-                                                <th class="px-3 py-2">Category</th>
-                                                <th class="px-3 py-2">Material</th>
-                                                <th class="px-3 py-2">Grade</th>
-                                                <th class="px-3 py-2 text-right">Qty</th>
-                                                <th class="px-3 py-2 text-right">Length</th>
-                                                <th class="px-3 py-2 text-right">Width</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="row in importedRows.rows" :key="row.id" class="border-t border-gray-100 dark:border-gray-800">
-                                                <td class="px-3 py-1.5 text-gray-400">{{row.csv_index}}</td>
-                                                <td class="px-3 py-1.5">{{row.assembly_mark}}</td>
-                                                <td class="px-3 py-1.5" :class="row.matched === 'matched' ? '' : 'text-amber-700 dark:text-amber-400'" :title="'From the sheet: ' + row.description">{{row.matched_label || 'No match: ' + row.description}}</td>
-                                                <td class="px-3 py-1.5">{{row.product_category}}</td>
-                                                <td class="px-3 py-1.5">{{row.material}}</td>
-                                                <td class="px-3 py-1.5">{{row.grade}}</td>
-                                                <td class="px-3 py-1.5 text-right">{{row.sub_qty}}</td>
-                                                <td class="px-3 py-1.5 text-right">{{row.length_required}}</td>
-                                                <td class="px-3 py-1.5 text-right">{{row.width_required}}</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </section>
 
                         <!--
                             Recorded, tested, and switched off - which looks like nothing is wrong
@@ -2014,29 +2208,20 @@
                                                     </td>
                                                     <td class="px-4 py-4 text-sm whitespace-nowrap">
                                                         <div class="flex items-center gap-x-6">
-                                                            <!--
-                                                                Records that somebody read it. It writes nothing else - the
-                                                                template is already live, and an admin who disagrees with what
-                                                                they are reading edits it or unticks Live instead.
-                                                            -->
-                                                            <button
-                                                                v-if="template.awaiting_review"
-                                                                type="button"
-                                                                @click="markReviewed(template)"
-                                                                class="text-xs font-medium text-amber-700 underline dark:text-amber-300"
-                                                            >
-                                                                Mark reviewed
-                                                            </button>
-
                                                             <button
                                                                 type="button"
-                                                                @click="submitDelete(template)"
- class="text-sm font-medium text-red-600 hover:text-red-500 dark:text-red-400 focus:outline-none">Delete</button>
+                                                                @click="openedForReview(template)"
+                                                                class="text-sm font-medium text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 focus:outline-none">Review</button>
 
                                                             <button
                                                                 type="button"
                                                                 @click="initiateUpdate(template)"
- class="text-sm font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 focus:outline-none">Edit</button>
+                                                                class="text-sm font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 focus:outline-none">Edit</button>
+
+                                                            <button
+                                                                type="button"
+                                                                @click="submitDelete(template)"
+                                                                class="text-sm font-medium text-red-600 hover:text-red-500 dark:text-red-400 focus:outline-none">Delete</button>
                                                         </div>
                                                     </td>
                                                 </tr>
