@@ -21,7 +21,8 @@ it('reproduces the mass of every catalogue row it has a rule for', function () {
     $out = [];
 
     foreach (array_keys(StandardSectionCheck::GEOMETRY_TOLERANCE) as $category) {
-        Product::query()->active()->where('product_category', $category)->whereNotNull('kg_per_m')->get()
+        //Steel only: the density passed is steel's, and aluminium rows are derived from steel's by 2700/7850
+        Product::query()->active()->where('product_category', $category)->where('material', 'PLAIN_CARBON_STEEL')->whereNotNull('kg_per_m')->get()
             ->each(function (Product $p) use ($category, &$out) {
                 $geometry = $this->check->geometry($category, $p->toArray(), 7850.0);
                 $error = abs($geometry - $p->kg_per_m) / $p->kg_per_m;
@@ -99,17 +100,25 @@ it('does not stock a row the catalogue already holds', function () {
         ->and(implode(' ', $result['reasons']))->toContain('already in the catalogue');
 });
 
-it('scales a published mass by density for the same section in another metal, and will not stock it with nowhere to buy it', function () {
+it('scales a published mass by density for the same section in another metal', function () {
+    //90x90x8 is steel-only; the aluminium angles stocked on 2026-12-24 stop at 100x100x8
     $result = $this->check->check([
         'product_category' => 'EA', 'material' => 'ALUMINIUM', 'grade' => 'GR6060', 'surface' => 'NONE',
-        'nominal_width' => 50, 'nominal_height' => 50, 'wall' => 6,
+        'nominal_width' => 90, 'nominal_height' => 90, 'wall' => 8,
     ]);
 
-    //Steel 50x50x6 is 4.46, and aluminium is 2700/7850 of it - not geometry, which would drop the fillets
-    expect($result['mass'])->toBe(['kg_per_m' => round(4.46 * 2700 / 7850, 3), 'source' => 'sibling'])
-        //No aluminium is bought anywhere in the catalogue, so there is no length to offer
-        ->and($result['standard'])->toBeFalse()
-        ->and(implode(' ', $result['reasons']))->toContain('stock length');
+    //Steel 90x90x8 is 10.6, and aluminium is 2700/7850 of it - not geometry, which would drop the fillets
+    expect($result['mass'])->toBe(['kg_per_m' => round(10.6 * 2700 / 7850, 3), 'source' => 'sibling']);
+});
+
+it('stocks aluminium angle at the mass its steel twin implies, so a derived mass and a stocked one agree', function () {
+    $alu = Product::query()->where('description', '50x50x6 EA 6060 Aluminium 6m')->firstOrFail();
+
+    expect((float) $alu->kg_per_m)->toBe(round(4.46 * 2700 / 7850, 3))
+        ->and($this->check->check([
+            'product_category' => 'EA', 'material' => 'ALUMINIUM', 'grade' => 'GR6060', 'surface' => 'NONE',
+            'nominal_width' => 50, 'nominal_height' => 50, 'wall' => 6,
+        ])['reasons'])->not->toBeEmpty();
 });
 
 it('will not derive an angle from its cross-section when no other metal gives a published mass', function () {

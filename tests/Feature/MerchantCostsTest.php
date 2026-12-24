@@ -234,22 +234,36 @@ it('records the effective merchant rates, not the ones a yard happened to type',
         ->toBe(SupplierGroupCosts::effectiveFor(yardBuying($typed), 'PROFILE_CUTTING'));
 });
 
-it('carries no platform figures at all, which is a decision and not an oversight', function () {
+it('carries a platform figure for aluminium and for nothing else', function () {
     /**
-     * PLATFORM_DEFAULTS held exactly one entry, TIMBER_MERCHANT, because the catalogue carried LVL
-     * that was being priced as steel. Timber went on 2026-10-08 and nothing in the catalogue is
-     * bought from anyone but a steel merchant now, so every figure here would be invented.
-     *
-     * Asserted rather than assumed, so that adding one is a deliberate act with a test to update -
-     * the rule being that a default nobody has measured is indistinguishable from a real one once
-     * it is sitting there. A yard that wants different figures still overrides them per merchant.
+     * PLATFORM_DEFAULTS held TIMBER_MERCHANT until 2026-10-08 and is back to one entry, aluminium, for
+     * the same reason: the catalogue holds a metal that is not the yard's steel, and costing it at the
+     * steel rate is wrong by a factor. Asserted so that adding a second is a deliberate act - a default
+     * nobody has measured is indistinguishable from a real one once it is sitting there.
      */
-    expect(SupplierGroupCosts::PLATFORM_DEFAULTS)->toBe([]);
+    expect(array_keys(SupplierGroupCosts::PLATFORM_DEFAULTS))->toBe(['ALUMINIUM_MERCHANT']);
 
-    //So a yard that has said nothing records nothing - the key is absent, not an empty object
+    //A yard that has said nothing records only the platform's figure, and none for any other merchant
     $snapshot = NestingSettings::inForce(yardBuying());
 
-    expect($snapshot)->not->toHaveKey(NestingSettings::OVERRIDES_KEY);
+    expect(array_keys($snapshot[NestingSettings::OVERRIDES_KEY]))->toBe(['ALUMINIUM_MERCHANT']);
+});
+
+it('prices aluminium as aluminium, never at the steel rate', function () {
+    $business = yardBuying();
+
+    expect(SupplierGroupCosts::forProduct('EA', 'ALUMINIUM'))->toBe('ALUMINIUM_MERCHANT')
+        ->and(SupplierGroupCosts::forProduct('ROUND', 'PLAIN_CARBON_STEEL'))->toBe('STEEL_MERCHANT')
+        //Quotes and orders still go through the steel merchant
+        ->and(SupplierGroupCosts::forCategory('EA'))->toBe('STEEL_MERCHANT');
+
+    //50x50x6 angle at its derived mass: ~$11/m, where the steel rate would have said ~$3/m
+    $alu = new NestingCostModel($business, 1.52, 6000, 'ALUMINIUM_MERCHANT');
+    $steel = new NestingCostModel($business, 1.52, 6000);
+
+    expect($alu->mmToCost(1000))->toBeGreaterThan($steel->mmToCost(1000) * 3)
+        //and the bin pays more for clean aluminium than for steel, per kilo of bare price
+        ->and($alu->scrapIncome(1000) / $alu->mmToCost(1000))->toBeGreaterThan($steel->scrapIncome(1000) / $steel->mmToCost(1000));
 });
 
 it('says nothing about a merchant nobody has an opinion on', function () {

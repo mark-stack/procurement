@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\MaterialEnums;
 use App\Enums\SupplierGroupEnums;
 use App\Models\Business;
 
@@ -40,26 +41,44 @@ class SupplierGroupCosts
     /**
      * What a merchant charges where nobody has said otherwise.
      *
-     * EMPTY, AND CORRECTLY SO. It held one entry, TIMBER_MERCHANT, and it existed because the
-     * catalogue carried LVL that was being priced as steel: $4,100 a tonne rather than the yard's
-     * steel rate, no scrap recovery because no timber merchant buys offcuts back, and a 3.5 kg/m
-     * fallback instead of the yard's 10.0. With the timber gone there is nothing left in the
-     * catalogue that is not steel bought from a steel merchant, so every figure here would be an
-     * invention.
+     * One entry, ALUMINIUM_MERCHANT, for the same reason timber once had one: the catalogue carries
+     * a metal that is not the yard's steel and costing it at the steel rate is wrong by a factor, where
+     * a platform default is wrong only by a margin. TIMBER_MERCHANT was here until 2026-10-08, when
+     * the LVL went. PURLINS has never had an entry because nobody has given a figure for it, and an
+     * invented one would be indistinguishable from a real one once it sat here.
      *
-     * The rule that kept it to one entry is the rule that empties it now: PURLINS is the next group
-     * that will want one - purlin steel is a different price per tonne from structural sections -
-     * and it has never had an entry because nobody has given a figure for it, and an invented one
-     * would be indistinguishable from a real one once it is sitting here.
-     *
-     * So this staying empty is the seam working, not the seam being unused. A business can still
-     * override any merchant's coefficients on the admin nesting page; what is gone is the platform
-     * presuming to know one. Anything added here is A STARTING POINT, NOT A MEASUREMENT OF ANY
-     * PARTICULAR YARD - the same warning NestingCostModel::DEFAULTS carries.
+     * Anything added here is A STARTING POINT, NOT A MEASUREMENT OF ANY PARTICULAR YARD - the same
+     * warning NestingCostModel::DEFAULTS carries. A business can override any merchant's
+     * coefficients on the admin nesting page.
      *
      * @var array<string, array<string, float>>
      */
-    public const array PLATFORM_DEFAULTS = [];
+    public const array PLATFORM_DEFAULTS = [
+        /*
+         * Aluminium extrusions (6060/6061 round bar and angle), AUD, added 2026-12-24 with the first
+         * aluminium rows in the catalogue. BEST GUESSES, NOT QUOTES - supplied by nobody, and meant to
+         * be overridden per business on the admin nesting page.
+         *
+         * material_cost_per_tonne 7,500: merchant extrusions run roughly $6-9 a kilo cut to length,
+         * against steel's $2,000 default. At the true masses in the catalogue the old steel rate
+         * would have priced a 50x50x6 angle at $3.04/m when it is nearer $11.40/m - the same
+         * mass-fixed-price-not trap timber fell into, so the mass and the rate land together.
+         *
+         * scrap_recovery_rate 0.25: unlike timber, aluminium has a real scrap market - clean
+         * single-alloy offcuts fetch $1.80-2.50 a kilo, which is a quarter to a third of the bare
+         * price, where steel's weighbridge pays 13%.
+         *
+         * default_kg_per_m 1.5: what a mass-less row is costed at, a 50x50x6 angle rather than the
+         * yard's 10.0, which is steel bar.
+         *
+         * Freight and the per-order charge are left to the yard: nobody has given a figure.
+         */
+        'ALUMINIUM_MERCHANT' => [
+            'material_cost_per_tonne' => 7500.00,
+            'scrap_recovery_rate' => 0.25,
+            'default_kg_per_m' => 1.5,
+        ],
+    ];
 
     /**
      * Product category => supplier group, built once per process.
@@ -85,6 +104,23 @@ class SupplierGroupCosts
         }
 
         return self::map()[strtoupper($category)] ?? null;
+    }
+
+    /**
+     * The merchant whose COST COEFFICIENTS apply to a product - forCategory() for everything but
+     * aluminium, which is the same category (a ROUND, an EA) bought on the same flow and priced as a
+     * different metal. Costing call sites use this; quotes and orders keep using forCategory().
+     */
+    public static function forProduct(?string $category, ?string $material): ?string
+    {
+        $group = self::forCategory($category);
+
+        if ($group === SupplierGroupEnums::STEEL_MERCHANT->value
+            && strtoupper((string) $material) === MaterialEnums::ALUMINIUM->value) {
+            return SupplierGroupEnums::ALUMINIUM_MERCHANT->value;
+        }
+
+        return $group;
     }
 
     /**

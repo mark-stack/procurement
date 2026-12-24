@@ -602,11 +602,12 @@ it('would be a disaster if a grade the sheet named went back to buying something
     $project = createProject($user);
     (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
 
-    expect(RawMaterialQuote::count())->toBe(45)
+    expect(RawMaterialQuote::count())->toBe(49)
         ->and($project->unimportedItems()['couldNotBeRead'])->toBe([]);
 
     /*
-     * What is left is the four 6060 rows: the catalogue stocks no aluminium. The C350 tube in
+     * Nothing is left over now: the four 6060 rows import since aluminium was stocked on
+     * 2026-12-24 (round bar and angle, GR6060, priced through ALUMINIUM_MERCHANT). The C350 tube in
      * 26.9x3.2, 33.7x3.2 and 42.4x4.0 refused here until it was stocked, and the review panel then
      * showed those skipped rows beside the galvanised GR250 twin, because it matched on the
      * description alone - the very substitution the grade column is read to stop.
@@ -616,47 +617,49 @@ it('would be a disaster if a grade the sheet named went back to buying something
      * refused and the four steel ones import, which only happens if the grade is being read per
      * ROW rather than per description.
      */
-    expect($project->unimportedItems()['notRecognised'])->toBe([
-        'D16',
-        'D20',
-        'EA50*50*6',
-    ]);
+    expect($project->unimportedItems()['notRecognised'])->toBe([]);
 
     $matched = RawMaterialQuote::all()
-        ->unique('description')
-        ->mapWithKeys(function (RawMaterialQuote $quote) {
+        ->map(function (RawMaterialQuote $quote) {
             $results = unserialize($quote->general_product_matches)['results'];
 
             expect($results)->toHaveCount(1, "{$quote->description} should name one product");
 
-            return [$quote->description => [
+            return [$quote->description, [
                 $results[0]['material'],
                 $results[0]['grade'],
                 $results[0]['surface'],
             ]];
         })
+        ->groupBy(0)
+        ->map(fn ($rows) => $rows->pluck(1)->unique()->values()->all())
         ->all();
 
-    expect($matched)->toBe([
+    //toEqual: the keys come back in sheet order, which is not what this is about
+    expect($matched)->toEqual([
         //C350 is the heavier-wall tube, which is GR350 and plain, not the galvanised C250 pipe of the same diameter
-        'CHS26.9*3.2' => ['PLAIN_CARBON_STEEL', 'GR350', 'NONE'],
-        'CHS33.7*3.2' => ['PLAIN_CARBON_STEEL', 'GR350', 'NONE'],
-        'CHS42.4*4.0' => ['PLAIN_CARBON_STEEL', 'GR350', 'NONE'],
+        'CHS26.9*3.2' => [['PLAIN_CARBON_STEEL', 'GR350', 'NONE']],
+        'CHS33.7*3.2' => [['PLAIN_CARBON_STEEL', 'GR350', 'NONE']],
+        'CHS42.4*4.0' => [['PLAIN_CARBON_STEEL', 'GR350', 'NONE']],
         /*
          * Galvanised, and correctly so: C250 IS the galvanised pipe grade, so these three are the
          * sheet and the catalogue agreeing rather than the importer settling for something.
          */
-        'CHS76.1*4.5' => ['PLAIN_CARBON_STEEL', 'GR250', 'GALVANISED'],
-        'CHS114.3*4.5' => ['PLAIN_CARBON_STEEL', 'GR250', 'GALVANISED'],
-        'CHS139.7*5.0' => ['PLAIN_CARBON_STEEL', 'GR250', 'GALVANISED'],
+        'CHS76.1*4.5' => [['PLAIN_CARBON_STEEL', 'GR250', 'GALVANISED']],
+        'CHS114.3*4.5' => [['PLAIN_CARBON_STEEL', 'GR250', 'GALVANISED']],
+        'CHS139.7*5.0' => [['PLAIN_CARBON_STEEL', 'GR250', 'GALVANISED']],
         //300PLUS reaching GR300 is what the trade name means
-        'EA50*50*5' => ['PLAIN_CARBON_STEEL', 'GR300', 'NONE'],
-        'EA50*50*6' => ['PLAIN_CARBON_STEEL', 'GR300', 'NONE'],
-        'EA65*65*6' => ['PLAIN_CARBON_STEEL', 'GR300', 'NONE'],
+        'EA50*50*5' => [['PLAIN_CARBON_STEEL', 'GR300', 'NONE']],
+        //Both at once: the 300PLUS rows are steel and the 6060 row is aluminium, read per ROW
+        'EA50*50*6' => [['ALUMINIUM', 'GR6060', 'NONE'], ['PLAIN_CARBON_STEEL', 'GR300', 'NONE']],
+        'EA65*65*6' => [['PLAIN_CARBON_STEEL', 'GR300', 'NONE']],
+        //The alloy in the Grade column reaches aluminium bar, never the steel round of the same diameter
+        'D16' => [['ALUMINIUM', 'GR6060', 'NONE']],
+        'D20' => [['ALUMINIUM', 'GR6060', 'NONE']],
     ]);
 
-    //Nothing on this sheet is bought in a material it did not ask for
-    expect(collect($matched)->pluck(0)->unique()->all())->toBe(['PLAIN_CARBON_STEEL']);
+    //Aluminium only where the sheet said 6060, and steel nowhere else
+    expect(collect($matched)->flatten(1)->pluck(0)->unique()->sort()->values()->all())->toBe(['ALUMINIUM', 'PLAIN_CARBON_STEEL']);
 });
 
 it('would be a disaster if the Bolt Summary top example stopped parsing', function () {
@@ -864,8 +867,8 @@ it('stocks the standard sizes a list asks for, marks them unreviewed, and still 
     $project = createProject($user);
     (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
 
-    expect(RawMaterialQuote::count())->toBe(45)
-        ->and($project->unimportedItems()['notRecognised'])->toBe(['D16', 'D20', 'EA50*50*6']);
+    expect(RawMaterialQuote::count())->toBe(49)
+        ->and($project->unimportedItems()['notRecognised'])->toBe([]);
 
     $proposed = Product::query()->whereNotNull('proposed_at')->orderBy('description')->get();
 
