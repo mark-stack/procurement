@@ -87,12 +87,18 @@ class AdminTemplateImportedRowsController extends Controller
             if ($first !== null && $line['n'] >= $first && $blank && ! $line['parsed']) {
                 $inTable = false;
             }
-            $line['skipped'] = $first !== null && $line['n'] >= $first && $inTable && ! $line['parsed'] && ! $blank;
+            //A sum row is not a data row the importer failed to read: nothing is expected of it, so it has nothing to review
+            $line['skipped'] = $first !== null && $line['n'] >= $first && $inTable && ! $line['parsed'] && ! $blank && ! $this->isSummaryRow($line['cells']);
             if ($line['skipped']) {
                 $line['parsed'] = [$this->classifySkipped($line['cells'], $template, $business, $file->user, $products)];
             }
             $line['verdict'] = $reviews->get($line['n'])?->verdict;
             $line['comment'] = $reviews->get($line['n'])?->comment;
+            //Which of its verdicts the auto review gave, so a second run can redo those and only those
+            $line['ai_row'] = (bool) $reviews->get($line['n'])?->by_ai;
+            $line['ai_skip'] = (bool) $skipReviews->get($line['n'])?->by_ai;
+            $line['ai_match'] = (bool) $matchReviews->get($line['n'])?->by_ai;
+            $line['ai'] = (bool) ($reviews->get($line['n'])?->by_ai || $skipReviews->get($line['n'])?->by_ai || $matchReviews->get($line['n'])?->by_ai);
 
             if ($line['skipped']) {
                 $line['skip_verdict'] = $skipReviews->get($line['n'])?->verdict;
@@ -184,10 +190,23 @@ class AdminTemplateImportedRowsController extends Controller
             if (trim($cell) === '') {
                 continue;
             }
-            $out[] = ['index' => $i, 'label' => trim($cell), 'used_for' => $usedFor[$i] ?? [], 'verdict' => $reviews->get($i)?->verdict, 'comment' => $reviews->get($i)?->comment];
+            $out[] = ['index' => $i, 'label' => trim($cell), 'used_for' => $usedFor[$i] ?? [], 'verdict' => $reviews->get($i)?->verdict, 'comment' => $reviews->get($i)?->comment, 'ai' => (bool) $reviews->get($i)?->by_ai];
         }
 
         return $out;
+    }
+
+    /**
+     * "Total for 18 assemblies:", "Subtotal", "Sum", "Grand total": a line that adds up the rows around
+     * it. A band of a bill of materials is often closed with one, and it is never an item to buy.
+     *
+     * @param  list<string>  $cells
+     */
+    private function isSummaryRow(array $cells): bool
+    {
+        $text = trim(implode(' ', array_filter($cells, fn ($c) => trim($c) !== '')));
+
+        return preg_match('/^\W*(?:grand\s+|sub\s*-?\s*)?(?:totals?|sum)\b/i', $text) === 1;
     }
 
     /**
