@@ -36,6 +36,9 @@ it('reproduces the mass of every catalogue row it has a rule for', function () {
 });
 
 it('accepts a real tube in a wall the family carries, and works out its mass and bore', function () {
+    //33.7x3.2 C350 is stocked by hand now; this is about a size the catalogue lacks
+    Product::query()->where('description', 'like', 'CHS % C350 6.5m')->delete();
+
     $result = $this->check->check([
         'product_category' => 'CHS', 'material' => 'PLAIN_CARBON_STEEL', 'grade' => 'GR350', 'surface' => 'NONE',
         'precise_width' => 33.7, 'wall' => 3.2,

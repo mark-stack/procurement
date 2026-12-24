@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\AdminTemplateImportedRowsController;
 use App\Imports\ExcelImport;
+use App\Models\Template;
+use App\Services\ProductService;
 use App\Models\Project;
 use App\Models\Product;
 use App\Notifications\CatalogueRowsProposedEmail;
@@ -599,13 +602,14 @@ it('would be a disaster if a grade the sheet named went back to buying something
     $project = createProject($user);
     (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
 
-    expect(RawMaterialQuote::count())->toBe(19)
+    expect(RawMaterialQuote::count())->toBe(45)
         ->and($project->unimportedItems()['couldNotBeRead'])->toBe([]);
 
     /*
-     * Four of these are the grade being read and one is not. CHS26.9*3.2 would be refused whatever
-     * grade it named - the catalogue's 26.9 is a 2.6 wall and the sheet asks for 3.2 - and the
-     * other four are stocked at this size in a grade nobody asked for.
+     * What is left is the four 6060 rows: the catalogue stocks no aluminium. The C350 tube in
+     * 26.9x3.2, 33.7x3.2 and 42.4x4.0 refused here until it was stocked, and the review panel then
+     * showed those skipped rows beside the galvanised GR250 twin, because it matched on the
+     * description alone - the very substitution the grade column is read to stop.
      *
      * EA50*50*6 is in both lists at once, and that is the whole case for reading the column. Its
      * band holds one 6060 row and four 300PLUS rows of the same section: the aluminium one is
@@ -613,9 +617,6 @@ it('would be a disaster if a grade the sheet named went back to buying something
      * ROW rather than per description.
      */
     expect($project->unimportedItems()['notRecognised'])->toBe([
-        'CHS26.9*3.2',
-        'CHS33.7*3.2',
-        'CHS42.4*4.0',
         'D16',
         'D20',
         'EA50*50*6',
@@ -637,6 +638,10 @@ it('would be a disaster if a grade the sheet named went back to buying something
         ->all();
 
     expect($matched)->toBe([
+        //C350 is the heavier-wall tube, which is GR350 and plain, not the galvanised C250 pipe of the same diameter
+        'CHS26.9*3.2' => ['PLAIN_CARBON_STEEL', 'GR350', 'NONE'],
+        'CHS33.7*3.2' => ['PLAIN_CARBON_STEEL', 'GR350', 'NONE'],
+        'CHS42.4*4.0' => ['PLAIN_CARBON_STEEL', 'GR350', 'NONE'],
         /*
          * Galvanised, and correctly so: C250 IS the galvanised pipe grade, so these three are the
          * sheet and the catalogue agreeing rather than the importer settling for something.
@@ -826,6 +831,17 @@ it('would be a disaster if an example that imported nothing looked like a succes
         ->and(RawMaterialQuote::count())->toBe(0);
 });
 
+
+/**
+ * The catalogue as it stood before the C350 tube in 26.9x3.2, 33.7x3.2 and 42.4x4.0 was stocked by
+ * hand. The proposer's tests need a standard size the catalogue lacks, and that sheet was the one
+ * that supplied them; once a person stocked them it supplies none, so they are taken out again here.
+ */
+function withoutHandStockedC350Tube(): void
+{
+    Product::query()->where('description', 'like', 'CHS % C350 6.5m')->delete();
+}
+
 it('stocks the standard sizes a list asks for, marks them unreviewed, and still refuses what is not steel', function () {
     /**
      * The same file as the test above, with the proposer switched on.
@@ -842,6 +858,7 @@ it('stocks the standard sizes a list asks for, marks them unreviewed, and still 
 
     $user = exampleUploader();
     seedMasterMaterials();
+    withoutHandStockedC350Tube();
     $before = Product::count();
 
     $project = createProject($user);
@@ -870,6 +887,7 @@ it('tells every admin, once per project per hour, when an upload adds rows - and
     $customer = createUser(2, createBusiness('somefab'), false, true);
     $uploader = exampleUploader();
     seedMasterMaterials();
+    withoutHandStockedC350Tube();
 
     $project = createProject($uploader);
     (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $project);
@@ -886,6 +904,7 @@ it('stops proposing once a project has added as many rows as the ceiling allows'
 
     $uploader = exampleUploader();
     seedMasterMaterials();
+    withoutHandStockedC350Tube();
     $before = Product::count();
 
     $project = createProject($uploader);
@@ -901,4 +920,29 @@ it('stops proposing once a project has added as many rows as the ceiling allows'
     (new CsvService)->processTemplate(exampleTables('pages_1_2_material_list.xlsx'), $again);
 
     expect(Product::query()->where('proposed_from_project_id', $again->id)->count())->toBe(0);
+});
+
+it('shows a skipped row beside the product its own Grade cell asks for, not its galvanised twin', function () {
+    /**
+     * The admin review panel classifies the rows an import dropped. It matched on the description
+     * alone, so "CHS33.7*3.2" was shown as the galvanised GR250 pipe whatever the sheet's Grade cell
+     * said - which is a product the import itself refuses for a C350 row, and made twenty-odd rows
+     * read as "wrongly skipped, wrong match" when they were only mislabelled.
+     */
+    $user = exampleUploader();
+    seedMasterMaterials();
+    Product::query()->where('description', 'like', 'CHS % C350 6.5m')->delete();
+
+    $template = Template::query()->where('name', 'Material List - pages 1-2')->firstOrFail();
+    $classify = new ReflectionMethod(AdminTemplateImportedRowsController::class, 'classifySkipped');
+
+    $skipped = fn (array $cells) => $classify->invoke(app(AdminTemplateImportedRowsController::class), $cells, $template, $user->business, $user, app(ProductService::class));
+
+    //No C350 product exists here, so naming the grade matches nothing - and says so
+    $c350 = $skipped(['CHS33.7*3.2', 'C350', '1', '88.66']);
+    expect($c350['matched'])->toBe('none')
+        ->and($c350['skip_reason'])->toContain('grade the sheet names (C350)');
+
+    //With no grade cell it is still the galvanised pipe, which is what the description alone says
+    expect($skipped(['CHS33.7*3.2', '', '1', '88.66'])['grade'])->toBe('GR250');
 });

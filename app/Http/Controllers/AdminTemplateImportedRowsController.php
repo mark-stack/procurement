@@ -252,8 +252,9 @@ class AdminTemplateImportedRowsController extends Controller
 
     /**
      * What a skipped row would have been, read from its description the way the importer reads it,
-     * and why it went no further. The material and grade columns are not consulted, so a row the
-     * importer matched only with their help may read as less here than it did there.
+     * and why it went no further. The template's material, grade and surface cells are read as the
+     * import reads them: matching on the description alone offered the galvanised GR250 twin for a
+     * row whose Grade cell said C350, which the import refuses.
      *
      * @param  list<string>  $cells
      * @return array<string, mixed>
@@ -275,7 +276,14 @@ class AdminTemplateImportedRowsController extends Controller
             return [...$base, 'skip_reason' => 'Not recognised as a material, so nothing was imported'];
         }
 
-        $match = $classifier->findGeneralProductMatchesFromText($description, $user)['results'] ?? [];
+        $declared = [];
+        foreach (['material' => $template->first_material_cell, 'grade' => $template->first_grade_cell, 'surface' => $template->first_surface_cell] as $key => $reference) {
+            $index = $reference !== null ? CellReference::tryFrom($reference)?->columnIndex : null;
+            $text = $index !== null ? trim($cells[$index] ?? '') : '';
+            $declared[$key] = $text !== '' ? $text : null;
+        }
+
+        $match = $classifier->findGeneralProductMatchesFromText($description, $user, $declared)['results'] ?? [];
         $spec = count($match) === 1 ? $match[0] : null;
         $base = [...$base,
             'matched' => $spec ? 'matched' : (count($match) > 1 ? 'several' : 'none'),
@@ -291,6 +299,7 @@ class AdminTemplateImportedRowsController extends Controller
 
         $reason = match (true) {
             ! $business->supplierGroupIsCurrentPlan($group) => 'Recognised, but outside this business\'s plan',
+            count($match) === 0 && array_filter($declared) !== [] => 'Recognised, but no catalogue product matches the '.implode(', ', array_keys(array_filter($declared))).' the sheet names ('.implode(', ', array_filter($declared)).')',
             count($match) === 0 => 'Recognised, but no catalogue product matches',
             default => 'Recognised and matched, but skipped (plan, quantity or length)',
         };
