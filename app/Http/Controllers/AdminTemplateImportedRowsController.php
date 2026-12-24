@@ -311,11 +311,18 @@ class AdminTemplateImportedRowsController extends Controller
         $custom = $products->decodeProductMatches($row->custom_product_matches);
 
         $spec = count($general) === 1 ? $general[0] : null;
-        $matched = $spec !== null ? 'matched' : (count($general) > 1 ? 'several' : (count($custom) > 0 ? 'custom' : 'none'));
+        //Counted once, so the branches below read a number rather than re-asking PHPStan what an array's size can be
+        $generalCount = count($general);
+        $matched = match (true) {
+            $spec !== null => 'matched',
+            $generalCount > 1 => 'several',
+            count($custom) > 0 => 'custom',
+            default => 'none',
+        };
 
         $label = match ($matched) {
             'matched' => $products->getDerivedProductLabel($spec),
-            'several' => count($general).' possible products, awaiting clarification',
+            'several' => $generalCount.' possible products, awaiting clarification',
             'custom' => 'Not in the catalogue: '.$products->getDerivedProductLabel(reset($custom)),
             default => null,
         };
