@@ -75,3 +75,18 @@ it('redoes its own verdicts, after the gaps, and never a person\'s', function ()
 
     expect($ids)->toBe(['4s', 'c0', '2']);
 });
+
+it('answers a row skipped for being outside the plan itself, without asking the model', function () {
+    $payload = autoReviewPayload();
+    $payload['sheet'][3]['parsed'][0]['skip_reason'] = App\Http\Controllers\AdminTemplateImportedRowsController::OUTSIDE_PLAN;
+    $payload['sheet'][3]['match_verdict'] = 'correct';
+    $payload['sheet'][1]['verdict'] = 'correct';
+    $payload['columns'][0]['verdict'] = 'correct';
+
+    $result = (new TemplateAutoReview(FakeAnthropic::expectingNoCalls()))->review($payload);
+
+    expect($result['verdicts'])->toHaveCount(1)
+        ->and($result['verdicts'][0]['column_index'])->toBe(-2)
+        ->and($result['verdicts'][0]['verdict'])->toBe('correct')
+        ->and($result['remaining'])->toBe(0);
+});

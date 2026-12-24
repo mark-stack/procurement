@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\AdminTemplateImportedRowsController;
 use App\Models\TemplateRowReview;
 use RuntimeException;
 
@@ -36,17 +37,30 @@ class TemplateAutoReview
      */
     public function review(array $payload): array
     {
-        $units = $this->units($payload);
+        $all = $this->units($payload);
+        $units = array_values(array_filter($all, fn ($u) => ! ($u['by_rule'] ?? false)));
+        $verdicts = [];
+
+        //A row skipped only because its group is outside the plan was rightly skipped, whatever it is
+        foreach ($all as $unit) {
+            if ($unit['by_rule'] ?? false) {
+                if (($unit['line']['skip_verdict'] ?? null) === TemplateRowReview::CORRECT) {
+                    continue;
+                }
+                $verdicts[] = ['sheet_row' => $unit['sheet_row'], 'column_index' => -2, 'verdict' => TemplateRowReview::CORRECT, 'comment' => null, 'description' => $unit['description'], 'matched_label' => $unit['matched_label']];
+            }
+        }
+
+        $ruled = count($verdicts);
 
         if ($units === []) {
-            return ['verdicts' => [], 'asked' => 0, 'remaining' => 0, 'error' => null];
+            return ['verdicts' => $verdicts, 'asked' => count($verdicts), 'remaining' => 0, 'error' => null];
         }
 
         if (! $this->anthropic->isConfigured()) {
-            return ['verdicts' => [], 'asked' => 0, 'remaining' => count($units), 'error' => 'ANTHROPIC_API_KEY is not set, so nothing was reviewed.'];
+            return ['verdicts' => $verdicts, 'asked' => count($verdicts), 'remaining' => count($units), 'error' => 'ANTHROPIC_API_KEY is not set, so nothing was reviewed.'];
         }
 
-        $verdicts = [];
         $error = null;
         $chunks = array_slice(array_chunk($units, self::CHUNK), 0, self::MAX_CHUNKS);
 
@@ -84,7 +98,7 @@ class TemplateAutoReview
         return [
             'verdicts' => $verdicts,
             'asked' => count($verdicts),
-            'remaining' => count($units) - count($verdicts),
+            'remaining' => count($units) - (count($verdicts) - $ruled),
             'error' => $error,
         ];
     }
@@ -110,7 +124,10 @@ class TemplateAutoReview
             $base = ['sheet_row' => $line['n'], 'description' => $description, 'matched_label' => $label, 'line' => $line];
 
             if ($line['skipped'] ?? false) {
-                if (($line['skip_verdict'] ?? null) === null || ($line['ai_skip'] ?? false)) {
+                //Plan scope is a business decision, not a reading fault, so it is never put to the model
+                if ($this->outsidePlan($line)) {
+                    $units[] = [...$base, 'id' => $line['n'].'s', 'column_index' => -2, 'question' => '', 'by_rule' => true];
+                } elseif (($line['skip_verdict'] ?? null) === null || ($line['ai_skip'] ?? false)) {
                     $units[] = [...$base, 'id' => $line['n'].'s', 'column_index' => -2, 'question' => 'Was it right to skip this row, i.e. is it NOT a material line the import should have kept?'];
                 }
                 if (($line['match_verdict'] ?? null) === null || ($line['ai_match'] ?? false)) {
@@ -146,6 +163,14 @@ class TemplateAutoReview
         usort($units, fn ($a, $b) => $a['redo'] <=> $b['redo']);
 
         return $units;
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    private function outsidePlan(array $line): bool
+    {
+        return collect($line['parsed'] ?? [])->contains(fn ($p) => ($p['skip_reason'] ?? null) === AdminTemplateImportedRowsController::OUTSIDE_PLAN);
     }
 
     /**
@@ -214,8 +239,9 @@ class TemplateAutoReview
           size or family, such as an M20 or a washer offered for an M16 bolt), or when none of them
           fits. Do not mark a row incorrect merely because it was not narrowed to one.
         - No match at all is incorrect whenever the row reads as a material to buy - anything with a
-          size or profile, in any material, timber and LVL included ("90x63 LVL 7 meters" is a material).
-          Only a row that is plainly not an item to buy (a total, a note, a heading) is correctly
+          size or profile, in any material. A row whose skipped_because says it is outside the plan is
+          a business scope decision (plate and timber are not bought through this plan): judge only
+          whether its category is read right, never that it has no product. Only a row that is plainly not an item to buy (a total, a note, a heading) is correctly
           unmatched. A catalogue gap is exactly the fault this review exists to find.
         - A skipped row was rightly skipped when it is not an item to buy: a total, a note, a heading, a
           blank, a bolt or fixing the plan excludes. It was wrongly skipped when it reads as a
