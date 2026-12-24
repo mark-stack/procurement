@@ -36,6 +36,9 @@ class TemplateReverification
             throw new RuntimeException('There is no sample to re-run: the source spreadsheet is not kept.');
         }
 
+        //A catalogue fix only counts once it is in THIS database; missing products are added, anything bigger stops the run
+        app(CatalogueDrift::class)->addMissing();
+
         $rows = app(AdminTemplateImportedRowsController::class);
         $business = $template->business;
 
