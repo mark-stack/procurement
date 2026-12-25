@@ -66,7 +66,8 @@ class TemplateAutoReview
 
         foreach ($chunks as $chunk) {
             try {
-                $answer = $this->anthropic->structuredJson('template_auto_review', $this->schema(), $this->instructions(), $this->input($payload, $chunk));
+                //A correct/incorrect verdict per row, up to 240 a press and again each re-run round: the bulk call, and a narrow one
+                $answer = $this->anthropic->structuredJson('template_auto_review', $this->schema(), $this->instructions(), $this->input($payload, $chunk), null, $this->anthropic->lightModel());
             } catch (RuntimeException $exception) {
                 $error = $exception->getMessage();
 
