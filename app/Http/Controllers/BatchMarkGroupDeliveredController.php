@@ -69,6 +69,18 @@ class BatchMarkGroupDeliveredController extends Controller
         }
 
         /*
+         * The last block in is the whole batch delivered, so say so the way the batch-wide press does.
+         * Without delivered_at the card read Delivered but the auto-done sweep, which counts its five
+         * days from that column, never saw the batch and it sat on the page for ever.
+         */
+        if ($batch->delivered_at === null && $batch->everySupplierGroupDelivered($user->business)) {
+            $batch->update([
+                'delivered_at' => now(),
+                'delivered_by_user_id' => $user->id,
+            ]);
+        }
+
+        /*
          * Asked after every block, answered only by the one that completes the set.
          *
          * Services\BatchMeasurements puts the question to the batch rather than taking this press's

@@ -25,8 +25,8 @@ use Throwable;
  *
  * The wait is the whole point of the delay rather than an arbitrary pause. The days after a delivery
  * are when the certificates get chased, the docket gets queried and the short-shipped bundle gets
- * argued about, and every one of those conversations happens with the card in front of you. Five days
- * is long enough for them and short enough that the column still reads as the current month's work.
+ * argued about, and every one of those conversations happens with the card in front of you. Thirty
+ * days is long enough for them, and still a month, so the column reads as the current month's work.
  *
  * Deliberately conservative, because nothing in the application re-opens a closed batch: see
  * doneDueDate() for the four things that hold a card on the board indefinitely rather than guess.
@@ -36,11 +36,11 @@ class DeliveredBatchAutoDone
     /**
      * How long a fully delivered batch stays on the board before it closes itself.
      *
-     * Five days, the figure asked for, and the same window App\Services\FabricationDeadlineQuoting
-     * uses at the other end of the board - there is one "a few working days" in this application and
-     * it is worth the two constants reading the same.
+     * Thirty days, since 2026-12-25 (it was five). Long enough that the certificates, dockets and
+     * short shipments are settled and the offcuts have been cut into by the next job; the card says
+     * when it will close, so nothing disappears unannounced.
      */
-    public const int DAYS_AFTER_DELIVERY = 5;
+    public const int DAYS_AFTER_DELIVERY = 30;
 
     /**
      * @return array<int, Batch> the batches closed, for the command to report
@@ -163,7 +163,7 @@ class DeliveredBatchAutoDone
      *    goods receipt columns existed (see the add_goods_receipt_to_orders migration, which refused
      *    to backfill them from updated_at for the same reason this refuses to read it): there is no
      *    honest answer to "when did this arrive", and a closed batch cannot be re-opened, so this
-     *    counts five days from nothing rather than from a guess. Every delivery booked in through the
+     *    counts 30 days from nothing rather than from a guess. Every delivery booked in through the
      *    app since has the date.
      *  - A delivered steel merchant order is missing its material certs. This is the one case where
      *    the wait is not just a wait: the warning on the card is the only thing chasing the
@@ -188,7 +188,7 @@ class DeliveredBatchAutoDone
 
         /*
          * The batch delivered by hand, which has no order to read a receipt off and says so with the
-         * mark instead. Five days from the day somebody said the steel was in - the same wait, counted
+         * mark instead. Thirty days from the day somebody said the steel was in - the same wait, counted
          * from the same event, just recorded by a person rather than by a goods receipt.
          *
          * From the cut where there is one, because that is the later of the two and the batch is

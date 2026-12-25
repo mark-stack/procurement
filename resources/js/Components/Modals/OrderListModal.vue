@@ -21,6 +21,7 @@
     //General Imports
     import {computed, onBeforeUnmount, ref} from "vue";
     import {useForm} from "@inertiajs/vue3";
+    import axios from "axios";
 
     //Component Imports
     import Modal from "@/Layouts/Modal.vue";
@@ -196,6 +197,31 @@
      */
     const openTabs = ref({});
 
+    //Ticks the user has just made, keyed by supplier group; what is saved on the batch is the fallback
+    const noCertificates = ref({});
+
+    function certificatesWaived(group) {
+        return noCertificates.value[group.supplierGroup] ?? group.certificatesWaived ?? false;
+    }
+
+    //Saved straight away, against the batch, so the tick is there next time the list is opened
+    function setCertificatesWaived(group, waived) {
+        const batchId = props.orderList?.batch_id ?? null;
+
+        noCertificates.value[group.supplierGroup] = waived;
+
+        if (batchId === null) {
+            return;
+        }
+
+        axios.put(route('batch.certificates.waived', batchId), {
+            supplier_group: group.supplierGroup,
+            waived,
+        }).catch(() => {
+            noCertificates.value[group.supplierGroup] = !waived;
+        });
+    }
+
     //Methods
     function activeTab(group) {
         return openTabs.value[group.supplierGroup] ?? 'materials';
@@ -341,6 +367,10 @@
     function listText(group) {
         if (group.lines.length === 0) {
             return 'Nothing on this list.';
+        }
+
+        if (certificatesWaived(group)) {
+            return group.lines.join("\n");
         }
 
         return group.lines.join("\n") + "\n\n" + CERTIFICATE_NOTE;
@@ -661,6 +691,16 @@
                             <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
                                 <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>
                             </ul>
+
+                            <label v-if="group.lines.length > 0 && !isOpenBatch" class="flex items-center gap-2 mt-2 text-xs text-gray-600 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    :checked="certificatesWaived(group)"
+                                    @change="setCertificatesWaived(group, $event.target.checked)"
+                                    class="border-gray-300 rounded text-blue-600 focus:ring-blue-500"
+                                />
+                                No material certificates required
+                            </label>
 
                             <!--
                                 In the corner of the lines it copies, rather than under them or in

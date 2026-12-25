@@ -253,6 +253,8 @@ class BatchOrderListController extends Controller
                 'certificated' => $productCategories
                     ->intersect($certificateProductCategories)
                     ->isNotEmpty(),
+                //The "No material certificates required" tick, saved against the batch
+                'certificatesWaived' => in_array($supplierGroup, $batch?->certificates_waived_groups ?? [], true),
                 'certificates' => [
                     ...$this->certificates($orders),
                     ...$this->batchCertificates($batchCertificates, $supplierGroup),

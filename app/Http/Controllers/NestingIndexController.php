@@ -419,6 +419,19 @@ class NestingIndexController extends Controller
                             in_array($batch->id, $fullyMarkedDelivered, true),
                         )
                         : null,
+                    /*
+                     * How long the card has been on the page, and when it closes itself. Worked out
+                     * from columns already loaded - not DeliveredBatchAutoDone::doneDueDate, which
+                     * asks the database per batch - so it covers a batch delivered by a mark and
+                     * leaves one delivered through goods receipts to say nothing.
+                     */
+                    'daysOnPage' => (int) $batch->created_at?->diffInDays(now()),
+                    'closesOn' => $batch->delivered_at === null
+                        ? null
+                        : ($batch->cut_at !== null && $batch->cut_at->greaterThan($batch->delivered_at)
+                            ? $batch->cut_at
+                            : $batch->delivered_at
+                        )->copy()->addDays(\App\Services\DeliveredBatchAutoDone::DAYS_AFTER_DELIVERY)->toDateString(),
                     'prerequisiteMarkDone' => in_array($milestone, ['DELIVERED', 'CUT'], true)
                         ? (new PrerequisiteConditions)->markBatchDone($user, $batch, true)
                         : null,
@@ -892,7 +905,7 @@ class NestingIndexController extends Controller
      * out, not about steel arriving - a card reading "Delivered" on that alone would be telling the
      * shop its material is in the rack while it is still on a lorry.
      *
-     * A fully delivered batch closes itself five days after its last goods receipt
+     * A fully delivered batch closes itself 30 days after its last goods receipt
      * (App\Services\DeliveredBatchAutoDone), so DELIVERED is what a card says in that window, and for
      * as long as a hold on the auto-done sweep keeps it on the board.
      */

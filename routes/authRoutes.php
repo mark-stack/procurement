@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BatchCertificateController;
+use App\Http\Controllers\BatchCertificatesWaivedController;
 use App\Http\Controllers\BatchMarkCutController;
 use App\Http\Controllers\BatchMarkDeliveredController;
 use App\Http\Controllers\BatchMarkGroupDeliveredController;
@@ -318,6 +319,8 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
             ->name('batch.certificates.index');
         Route::post('batches/{batch}/material-certificates', [BatchCertificateController::class, 'store'])
             ->name('batch.certificates.store');
+        Route::put('batches/{batch}/certificates-waived', BatchCertificatesWaivedController::class)
+            ->name('batch.certificates.waived');
 
         /*
          * Nesting - and the home page, which is why it is named "dashboard".
