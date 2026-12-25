@@ -636,8 +636,8 @@ it('offers the delivered mark on a merchant that has been bought from, and not b
         ->and($batch->refresh()->delivered_supplier_groups)->toBe(['STEEL_MERCHANT'])
         //Nothing was booked in by it: no receipt, no order, nobody contacted
         ->and($batch->orders()->count())->toBe(0)
-        //And the batch itself is untouched - one merchant is not the whole job
-        ->and($batch->delivered_at)->toBeNull();
+        //This was the only merchant on the batch, so the last block in is the whole batch delivered
+        ->and($batch->delivered_at)->not->toBeNull();
 });
 
 it('calls the batch delivered once every merchant on it has been marked in', function () {
@@ -676,7 +676,8 @@ it('calls the batch delivered once every merchant on it has been marked in', fun
     //And the gate behind the mark the card used to carry refuses: there is nothing left to record
     $this->post(route('batch.all.delivered', $batch->id))->assertForbidden();
 
-    expect($batch->refresh()->delivered_at)->toBeNull();
+    //Stamped by the last block in; the refused press above changed nothing
+    expect($batch->refresh()->delivered_at)->not->toBeNull();
 
     //And the press it unblocked really is allowed, not merely drawn
     $this->withoutExceptionHandling();
@@ -819,4 +820,39 @@ it('leaves the certificates behind when the batch they belong to is re-nested', 
 
     expect(Batch::query()->whereKey($batch->id)->exists())->toBeFalse()
         ->and(MaterialCertificate::query()->count())->toBe(0);
+});
+
+it('remembers per batch which merchants need no certificates', function () {
+    [$business, $user, $batch] = batchWithFakedDisk();
+
+    $this->actingAs($user);
+
+    $this->putJson(route('batch.certificates.waived', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'waived' => true])
+        ->assertOk();
+
+    expect($batch->fresh()->certificates_waived_groups)->toBe(['STEEL_MERCHANT']);
+
+    $groups = collect($this->getJson(route('batch.order.list', $batch))->json('orderList.groups'));
+    expect($groups->firstWhere('supplierGroup', 'STEEL_MERCHANT')['certificatesWaived'])->toBeTrue();
+
+    $this->putJson(route('batch.certificates.waived', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'waived' => false])
+        ->assertOk();
+
+    expect($batch->fresh()->certificates_waived_groups)->toBe([]);
+});
+
+it('closes a batch 30 days after its last merchant is marked delivered', function () {
+    [$business, $user, $batch] = batchWithFakedDisk();
+
+    $this->actingAs($user);
+
+    $this->post(route('batch.group.delivered', $batch), ['supplier_group' => 'STEEL_MERCHANT']);
+
+    expect($batch->fresh()->delivered_at)->not->toBeNull();
+
+    //Wound back rather than travelled forward: a trial that lapses mid-test would stop the sweep writing
+    $batch->update(['delivered_at' => now()->subDays(31)]);
+    (new App\Services\DeliveredBatchAutoDone)->sweep();
+
+    expect((bool) $batch->fresh()->done)->toBeTrue();
 });

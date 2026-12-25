@@ -97,6 +97,8 @@ class Batch extends Model
              * See the 2026_10_05_110000 migration, and BatchMarkGroupDeliveredController.
              */
             'delivered_supplier_groups' => 'array',
+            //Merchants whose order list omits the "certificates required" note - see the 2026_12_25 migration
+            'certificates_waived_groups' => 'array',
         ];
     }
 

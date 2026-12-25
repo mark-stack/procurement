@@ -1414,6 +1414,16 @@
                                         say are open right now (never the greyed ones), so a pill with
                                         nowhere to go is a plain pill rather than a dead dropdown.
                                     -->
+                                    <span
+                                        v-if="batch.id !== null && batch.closesOn"
+                                        class="text-xs text-gray-500"
+                                        title="A delivered batch closes itself 30 days after its last delivery or cut"
+                                    >Closes {{ batch.closesOn }}</span>
+                                    <span
+                                        v-else-if="batch.id !== null && batch.daysOnPage >= 21"
+                                        class="text-xs font-medium text-amber-700"
+                                        title="This batch has been on the page a while - move it on or close it if it is finished"
+                                    >On the page {{ batch.daysOnPage }} days</span>
                                     <Dropdown v-if="batch.id !== null && stageMoves(batch).length" align="left" width="60">
                                         <template #trigger>
                                             <button type="button" title="Move this batch to another step" class="rounded-full cursor-pointer hover:opacity-80">

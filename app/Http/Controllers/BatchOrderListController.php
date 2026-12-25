@@ -86,6 +86,7 @@ class BatchOrderListController extends Controller
          * - which is why the block offering it is also the block with no purchase order behind it.
          */
         $deliveredGroups = $batch === null ? [] : ($batch->delivered_supplier_groups ?? []);
+        $waivedGroups = $batch === null ? [] : ($batch->certificates_waived_groups ?? []);
 
         /*
          * Plus the merchants whose price came back through the quotes screen, which is the other way
@@ -253,6 +254,8 @@ class BatchOrderListController extends Controller
                 'certificated' => $productCategories
                     ->intersect($certificateProductCategories)
                     ->isNotEmpty(),
+                //The "No material certificates required" tick, saved against the batch
+                'certificatesWaived' => in_array($supplierGroup, $waivedGroups, true),
                 'certificates' => [
                     ...$this->certificates($orders),
                     ...$this->batchCertificates($batchCertificates, $supplierGroup),

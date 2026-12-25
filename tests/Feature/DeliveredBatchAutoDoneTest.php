@@ -89,7 +89,7 @@ it('closes a batch whose steel has all been in for a week', function () {
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(7)->toDateTimeString());
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     $doneProject = (new DeliveredBatchAutoDone)->sweepBusiness($business);
 
@@ -130,7 +130,7 @@ it('counts from the last delivery booked in, not the first', function () {
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(14)->toDateTimeString());
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     $lastDelivery = now()->subDay();
     doneBatchOrder(
@@ -155,7 +155,7 @@ it('would be a disaster if a batch with a delivery still out closed itself', fun
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(30)->toDateTimeString());
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     doneBatchOrder(
         $user,
@@ -180,7 +180,7 @@ it('would be a disaster if it closed a batch whose steel has no material certs',
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(30)->toDateTimeString(), materialCertNumbers: null);
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString(), materialCertNumbers: null);
 
     expect((new DeliveredBatchAutoDone)->sweepBusiness($business))->toBeEmpty()
         ->and((new DeliveredBatchAutoDone)->doneDueDate($batch))->toBeNull();
@@ -229,7 +229,7 @@ it('would be a disaster if it closed a batch carrying material nobody ever order
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(30)->toDateTimeString());
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     //A second material row on the same project, with no piece behind it
     $project = $batch->projects()->first();
@@ -248,7 +248,7 @@ it('leaves the board of a lapsed account alone', function () {
     $business = lapsedTrialBusiness();
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(30)->toDateTimeString());
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     expect((new DeliveredBatchAutoDone)->sweepBusiness($business))->toBeEmpty()
         ->and((bool) $batch->fresh()->done)->toBeFalse();
@@ -258,7 +258,7 @@ it('has nothing left to do on a second run', function () {
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    deliveredBatch($user, now()->subDays(7)->toDateTimeString());
+    deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     expect((new DeliveredBatchAutoDone)->sweepBusiness($business))->toHaveCount(1)
         ->and((new DeliveredBatchAutoDone)->sweepBusiness($business))->toBeEmpty();
@@ -286,7 +286,7 @@ it('closes the batch when the schedule runs it', function () {
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
 
-    [$batch] = deliveredBatch($user, now()->subDays(7)->toDateTimeString());
+    [$batch] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
 
     $this->artisan('batches:mark-delivered-done')
         ->expectsOutputToContain('Batches moved to past batches: 1')
@@ -295,7 +295,7 @@ it('closes the batch when the schedule runs it', function () {
     expect((bool) $batch->fresh()->done)->toBeTrue();
 });
 
-it('waits exactly the five days it says it does', function () {
+it('waits exactly the days it says it does', function () {
     /*
      * The boundary, asked both ways round from one fixture: the card is still on the board on the
      * fourth day and gone on the fifth.
@@ -333,7 +333,7 @@ function handDeliveredBatch(User $user, ?string $deliveredAt, ?string $cutAt = n
     return $batch->fresh();
 }
 
-it('closes a batch bought over the phone, five days after somebody said the steel was in', function () {
+it('closes a batch bought over the phone, 30 days after somebody said the steel was in', function () {
     /*
      * The shop that rings the merchant has no order to book in, so its finished batches never reach
      * the Delivering column at all - they sit in Quoting with "Delivered" on the card. This sweep
@@ -354,7 +354,7 @@ it('closes a batch bought over the phone, five days after somebody said the stee
         ->and((bool) $batch->fresh()->done)->toBeTrue();
 });
 
-it('leaves a batch delivered by hand alone until the same five days are up', function () {
+it('leaves a batch delivered by hand alone until the same days are up', function () {
     //The wait is the wait, whichever way the delivery was recorded
     $business = createBusiness('biz');
     $user = createUser(1, $business, false, true);
@@ -375,7 +375,7 @@ it('counts a batch cut after its delivery from the cut, which is the later of th
 
     $batch = handDeliveredBatch(
         $user,
-        now()->subDays(14)->toDateTimeString(),
+        now()->subDays(40)->toDateTimeString(),
         now()->toDateTimeString(),
     );
 
