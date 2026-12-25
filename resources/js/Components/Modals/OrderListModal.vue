@@ -332,6 +332,20 @@
         });
     }
 
+    const CERTIFICATE_NOTE = "Material certificates would be required with any order.";
+
+    /**
+     * The lines as shown and as copied, with the certificate note under them. One function so the
+     * pasted mail and the box on screen cannot differ. An empty list gets no note: nothing is being ordered.
+     */
+    function listText(group) {
+        if (group.lines.length === 0) {
+            return 'Nothing on this list.';
+        }
+
+        return group.lines.join("\n") + "\n\n" + CERTIFICATE_NOTE;
+    }
+
     /**
      * This group's lines, onto the clipboard, to be pasted into a mail to that merchant.
      *
@@ -340,7 +354,7 @@
      * no button, because the list looks copied until it is pasted.
      */
     async function copyGroup(group) {
-        const text = group.lines.join("\n");
+        const text = group.lines.length > 0 ? listText(group) : "";
         let copied = false;
 
         try {
@@ -642,7 +656,7 @@
                             <pre
                                 :class="isOpenBatch ? 'min-h-[5.5rem] sm:min-h-[6.5rem]' : null"
                                 class="p-3 pr-24 overflow-auto max-h-[45vh] text-sm text-gray-800 bg-gray-50"
-                            >{{ group.lines.length > 0 ? group.lines.join('\n') : 'Nothing on this list.' }}</pre>
+                            >{{ listText(group) }}</pre>
 
                             <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
                                 <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>
