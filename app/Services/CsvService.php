@@ -148,8 +148,8 @@ class CsvService
                  * in Profile and "GRADE 350" in Grade was matched against the catalogue with no
                  * grade at all.
                  *
-                 * They fill gaps rather than overrule, and the surface column is passed but not
-                 * matched on - see DataClassificationService::findGeneralProductMatchesFromText(),
+                 * They fill gaps rather than overrule, and the surface column counts only for a bought
+                 * coating (not PAINTED) - see DataClassificationService::findGeneralProductMatchesFromText(),
                  * which is where both of those decisions are written down.
                  */
                 $generalProductMatches = $dataClassificationService->findGeneralProductMatchesFromText(
@@ -160,6 +160,7 @@ class CsvService
                         'grade' => $row['grade'] ?? null,
                         'surface' => $row['surface'] ?? null,
                     ],
+                    true,
                 );
 
                 /*
@@ -174,6 +175,20 @@ class CsvService
                         'grade' => $row['grade'] ?? null,
                         'surface' => $row['surface'] ?? null,
                     ], $project) > 0) {
+                    $generalProductMatches = $dataClassificationService->findGeneralProductMatchesFromText(
+                        $row['description'],
+                        $project->user,
+                        [
+                            'material' => $row['material'] ?? null,
+                            'grade' => $row['grade'] ?? null,
+                            'surface' => $row['surface'] ?? null,
+                        ],
+                        true,
+                    );
+                }
+
+                //Nothing carries the column's coating and none could be stocked: match without it
+                if ($generalProductMatches['results'] === []) {
                     $generalProductMatches = $dataClassificationService->findGeneralProductMatchesFromText(
                         $row['description'],
                         $project->user,
