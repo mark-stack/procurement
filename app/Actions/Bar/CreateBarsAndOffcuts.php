@@ -11,6 +11,7 @@ use App\Models\Business;
 use App\Models\Cut;
 use App\Models\Offcut;
 use App\Services\BatchMeasurements;
+use App\Services\CutTrail;
 use App\Services\NestingSettings;
 use App\Services\ScrapLedger;
 use Illuminate\Database\QueryException;
@@ -275,7 +276,16 @@ class CreateBarsAndOffcuts
                             );
                         }
                         else {
+                            /*
+                             * Thrown, not logged. Carrying on wrote an offcut-of-offcut pointing at a row
+                             * that is not there, and left every part this offcut was to supply with no
+                             * cut and no steel behind it.
+                             */
                             Log::error("Offcut with ID wasn't found: ", [$offcutData["sourceOffcut"]["offcutId"]]);
+
+                            throw new UnorderableNestException(
+                                'An offcut in this nest no longer exists. Nothing was locked - press again to nest without it.'
+                            );
                         }
 
                         /*
@@ -380,6 +390,12 @@ class CreateBarsAndOffcuts
         (new ScrapLedger)->recordNest($batch);
 
         /*
+         * Every part the nest planned has a cut row, or nothing is saved. The throw rolls the batch back
+         * with StartQuoting's transaction. See Services\CutTrail.
+         */
+        (new CutTrail)->reconcile($batch);
+
+        /*
          * And what the nest achieved, as a row that can be added up across a month.
          *
          * After the ledger and after the save, for the same reason: it reads the nest back off the
@@ -417,6 +433,14 @@ class CreateBarsAndOffcuts
 
         foreach (array_values($pieceIds) as $index => $pieceId) {
             if ($pieceId === null) {
+                //Not written, and not silent: CutTrail::reconcile refuses the nest on the count
+                Log::warning('A planned cut named no piece and was not recorded', [
+                    'batch_id' => $batch->id,
+                    'bar_id' => $barId,
+                    'offcut_id' => $offcutId,
+                    'index' => $index,
+                ]);
+
                 continue;
             }
 

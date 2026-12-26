@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $order_sent_at
  * @property Carbon|null $order_confirmation_received_at
  * @property Carbon|null $received_at
+ * @property Carbon|null $receipt_hold_released_at
  * @property int|null $received_by_user_id
  * @property string|null $delivery_docket_number
  * @property bool|null $quantity_verified
@@ -42,6 +43,7 @@ class Order extends Model
             'order_sent_at' => 'datetime',
             'order_confirmation_received_at' => 'datetime',
             'received_at' => 'datetime',
+            'receipt_hold_released_at' => 'datetime',
             /*
              * Tri-state on purpose, like products.certificates: null is "nobody has answered",
              * false is "checked, and it was wrong". A boolean with a default would turn every

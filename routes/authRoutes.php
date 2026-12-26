@@ -4,6 +4,7 @@ use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BatchCertificateController;
 use App\Http\Controllers\BatchCertificatesWaivedController;
 use App\Http\Controllers\BatchMarkCutController;
+use App\Http\Controllers\CutDeviationController;
 use App\Http\Controllers\BatchMarkDeliveredController;
 use App\Http\Controllers\BatchMarkGroupDeliveredController;
 use App\Http\Controllers\BatchMarkGroupOrderedController;
@@ -294,6 +295,7 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
         Route::post('batch-all-ordered/{batch}', BatchMarkOrderedController::class)->name('batch.all.ordered');
         Route::post('batch-all-delivered/{batch}', BatchMarkDeliveredController::class)->name('batch.all.delivered');
         Route::post('batch-cut/{batch}', BatchMarkCutController::class)->name('batch.cut');
+        Route::post('cut-deviation/{cut}', CutDeviationController::class)->name('cut.deviate');
         //And the same three said of one merchant rather than the whole batch - the order list's own
         Route::post('batch-group-quoted/{batch}', BatchMarkGroupQuotedController::class)->name('batch.group.quoted');
         Route::post('batch-group-ordered/{batch}', BatchMarkGroupOrderedController::class)->name('batch.group.ordered');
