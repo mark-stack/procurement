@@ -41,6 +41,10 @@ class RHS_Implementation extends ProductBaseImplementation
                 "\bHSS\s?(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]",  //HSS6X4X1/4
                 "\bTS\s?(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]",   //TS8X4X1/4
                 "rectangular+\s+hollow+\s+section",
+                //Tube, by the same rule as HSS above: the faces must differ, or it is square
+                "\brect(angular)?\.?\s+(hollow\s+)?(tube|tubing)\b",                                                    //Rect tube 100x50x3
+                "(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]\s*\d+(?:\.\d+)?\s*(mm)?\s*(tube|tubing)\b",   //100x50x3 tube
+                "\b(tube|tubing)\s+(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\2\s*[x*])\d+(?:\.\d+)?\s*[x*]\s*\d",                   //Tube 100x50x3
             ],
             'nominalLengthRegex' => [
 
@@ -91,7 +95,12 @@ class RHS_Implementation extends ProductBaseImplementation
         ?float $kg_per_m,
         ?string $material,
     ): string {
-        return $nominal_height.'x'.$nominal_width.'x'.$wall.' RHS';
+        //Name the coating, painted included: left unmarked, the default read as 'no information' beside a
+        //galvanised (DuraGal) item of the same size in the clarification list.
+        $coating = trim((string) $actualSurface);
+        $coating = $coating === '' ? '' : ' '.$coating;
+
+        return $nominal_height.'x'.$nominal_width.'x'.$wall.' RHS'.$coating;
     }
 
     public function generalProductDefinition(): array

@@ -29,6 +29,7 @@ class UC_Implementation extends ProductBaseImplementation
             'productRegex' => [
                 "(\d+)+UC",             //3000UC
                 "(\d+)+\s+UC",          //300 UC
+                "(\d+)\s*-\s*UC\b",      //200-UC-46
                 "UC\s?(\d+)\s?[x*]",    //UC360*57, UC360x57, UC 310x305x118
                 "universal+\s+column",
                 "steel+\s+column",
@@ -54,6 +55,7 @@ class UC_Implementation extends ProductBaseImplementation
                 "\bUKC\s?(\d+)",        //UKC305x305x97
                 "\bHE[ABM]\s?(\d+)",    //HEA300
                 "(\d+)+UC",      //300UC
+                "(?<num>\d+)\s*-\s*UC\b",   //310-UC-40
                 "(\d+)+\s+UC",   //300 UC
             ],
             'wallRegex' => [
@@ -67,6 +69,7 @@ class UC_Implementation extends ProductBaseImplementation
                 "UC\s+(\d+(?:\.\d+)?)", //UC 57 or 56.7   300 UC 57
                 "UC(\d+(?:\.\d+)?)",    //UC57 or 56.7    300UC57
                 "[x*](\d+(?:\.\d+)?)",  //*57 or x57      UC360*57   UC360x57
+                "UC\s*-\s*(?<num>\d+(?:\.\d+)?)",   //310-UC-40
                 "UC\s?\d+\s?[x*]\s?\d+\s?[x*]\s?(?<num>\d+(?:\.\d+)?)",     //UC 310x305x118
                 "\bUKC\s?\d+\s?[x*]\s?\d+\s?[x*]\s?(?<num>\d+(?:\.\d+)?)",  //UKC305x305x97
             ],

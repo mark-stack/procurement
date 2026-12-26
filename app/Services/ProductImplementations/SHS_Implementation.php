@@ -52,6 +52,10 @@ class SHS_Implementation extends ProductBaseImplementation
                 "\bHSS\s?(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]",  //HSS6X6X1/4
                 "\bTS\s?(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]",   //TS6X6X1/4
                 "square+\s+hollow+\s+section",
+                "\b(square|sq\.?)\s+(hollow\s+)?(tube|tubing|section)\b",                                      //Square tube 100x100x6
+                "(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]\s*\d+(?:\.\d+)?\s*(mm)?\s*(sq\.?\s*)?(tube|tubing)\b",  //100x100x6 tube, 100x100x6 SQ TUBE
+                "\b(tube|tubing)\s+(\d+(?:\.\d+)?)\s*[x*]\s*\\2\s*[x*]\s*\d",                                  //Tube 100x100x6
+                "\b\d+(\.\d+)?\s*SQ\.?\s*[x*]\s*\d",                                                            //100 SQ x 6
             ],
             'nominalLengthRegex' => [
 
@@ -101,7 +105,12 @@ class SHS_Implementation extends ProductBaseImplementation
         ?float $kg_per_m,
         ?string $material,
     ): string {
-        return $nominal_height.'x'.$nominal_width.'x'.$wall.' SHS';
+        //Name the coating, painted included: left unmarked, the default read as 'no information' beside a
+        //galvanised (DuraGal) item of the same size in the clarification list.
+        $coating = trim((string) $actualSurface);
+        $coating = $coating === '' ? '' : ' '.$coating;
+
+        return $nominal_height.'x'.$nominal_width.'x'.$wall.' SHS'.$coating;
     }
 
     public function generalProductDefinition(): array

@@ -29,6 +29,7 @@ class UB_Implementation extends ProductBaseImplementation
             'productRegex' => [
                 "(\d+)+UB",             //300UB
                 "(\d+)+\s+UB",          //300 UB
+                "(\d+)\s*-\s*UB\b",      //310-UB-40
                 "UB\s?(\d+)\s?[x*]",    //UB360*57, UB360x57, UB 310x165x40
                 "universal+\s+beam",
                 "steel+\s+beam",
@@ -64,6 +65,7 @@ class UB_Implementation extends ProductBaseImplementation
                 //spelling of the same designation and ImperialSectionReader converts that
                 "\bW([1-9][0-9]{2,})\s?[x*]",   //W310X39
                 "(\d+)+UB",      //300UB       300UB57
+                "(?<num>\d+)\s*-\s*UB\b",   //310-UB-40
                 "(\d+)+\s+UB",   //300 UB      300 UB 57
             ],
             'wallRegex' => [
@@ -79,6 +81,7 @@ class UB_Implementation extends ProductBaseImplementation
                 "UB\s+(\d+(?:\.\d+)?)", //UB 57 or 56.7   300 UB 57
                 "UB(\d+(?:\.\d+)?)",    //UB57 or 56.7    300UB57
                 "[x*](\d+(?:\.\d+)?)",  //*57 or x57      UB360*57   UB360x57
+                "UB\s*-\s*(?<num>\d+(?:\.\d+)?)",   //310-UB-40
                 "UB\s?\d+\s?[x*]\s?\d+\s?[x*]\s?(?<num>\d+(?:\.\d+)?)",     //UB 310x165x40
                 "\bUKB\s?\d+\s?[x*]\s?\d+\s?[x*]\s?(?<num>\d+(?:\.\d+)?)",  //UKB305x165x40
                 "\bW[1-9][0-9]{2,}\s?[x*]\s?(?<num>\d+(?:\.\d+)?)",         //W310X39

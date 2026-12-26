@@ -32,6 +32,11 @@ class ALLTHREAD_Implementation extends ProductBaseImplementation
                 'chemset',              //chemset
                 'allthread',            //allthread
                 "threaded+\s+rod",      //thread rod
+                "\ball[\s-]thread",                 //all thread, all-thread
+                "\bthread(ed)?\s?bar\b",            //threadbar, threaded bar, thread bar
+                "\bthread(ed)?\s+rod\b",            //thread rod
+                "\brod\s+thread(ed)?\b",            //rod threaded
+                "\bstudding\b",                     //studding
             ],
             'nominalLengthRegex' => [
                 "x+(20[1-9]|2[1-9][0-9]|[3-9][0-9]{2,}|\d{4,})",      //x100     (201+)

@@ -53,6 +53,18 @@ class ROUND_Implementation extends ProductBaseImplementation
                 "(\d+)\s*(mm)?\s*dia\b",    //"20 DIA ROUND BAR", "20mm dia"
                 //RB is the merchants' round bar; two digits at least, so "RB1" the part code is left alone
                 "\bRB\s?\d{2,3}(\.\d+)?\b",   //"RB20", "RB 16"
+                /*
+                 * The same merchants' abbreviations written the other way round, or with a hyphen, and
+                 * the other names for the bar. Two digits at least, as for RB above.
+                 */
+                "\bRB-\d{2,3}(\.\d+)?\b",                                       //"RB-20"
+                "(?<![\d.x*])\d{2,3}(\.\d+)?\s*(mm)?\s*(?:Ø)?\s*RB\b",              //"20 RB", "20mm RB", "20Ø RB"
+                "Ø\s?\d{2,3}(\.\d+)?\s*RB\b",                                   //"Ø20 RB"
+                "\bRND\.?\s?\d+(\.\d+)?",                                       //"RND 20"
+                "(?<![\d.x*])\d+(\.\d+)?\s*(mm)?\s*RND\b",                      //"20 RND"
+                "\bsolid\s+bar\s+\d+(\.\d+)?",                                  //"Solid bar 20"
+                "(?<![\d.x*])\d+(\.\d+)?\s*(mm)?\s*(bright|solid)\s+bar\b",     //"20mm bright bar"
+                "(?<![\d.x*])\d+(\.\d+)?\s*(mm)?\s*Ø\s*bar\b",                  //"20mm Ø bar"
             ],
             'nominalLengthRegex' => [
 
@@ -72,6 +84,15 @@ class ROUND_Implementation extends ProductBaseImplementation
                 "\bROD\s?(\d+(\.\d+)?)",            //"ROD20"
                 "(\d+(\.\d+)?)\s*(mm)?\s*dia\b",    //"20 DIA ROUND BAR"
                 "\bRB\s?(\d{2,3}(?:\.\d+)?)\b",       //"RB20"
+                //Named groups below: a hyphen in the match would otherwise be read as a minus sign
+                "\bRB-(?<num>\d{2,3}(\.\d+)?)\b",                                       //"RB-20"
+                "(?<![\d.x*])(?<num>\d{2,3}(\.\d+)?)\s*(mm)?\s*(?:Ø)?\s*RB\b",              //"20 RB", "20mm RB"
+                "Ø\s?(?<num>\d{2,3}(\.\d+)?)\s*RB\b",                                   //"Ø20 RB"
+                "\bRND\.?\s?(?<num>\d+(\.\d+)?)",                                       //"RND 20"
+                "(?<![\d.x*])(?<num>\d+(\.\d+)?)\s*(mm)?\s*RND\b",                      //"20 RND"
+                "\bsolid\s+bar\s+(?<num>\d+(\.\d+)?)",                                  //"Solid bar 20"
+                "(?<![\d.x*])(?<num>\d+(\.\d+)?)\s*(mm)?\s*(bright|solid)\s+bar\b",     //"20mm bright bar"
+                "(?<![\d.x*])(?<num>\d+(\.\d+)?)\s*(mm)?\s*Ø\s*bar\b",                  //"20mm Ø bar"
             ],
             'nominalHeightRegex' => [
 

@@ -47,6 +47,8 @@ class PFC_Implementation extends ProductBaseImplementation
                  */
                 "\bC\d+(\.\d+)?\s?[xX*]\s?\d+(\.\d+)?",     //C15X33.9
                 "\bMC\d+(\.\d+)?\s?[xX*]\s?\d+(\.\d+)?",    //MC18X42.7
+                //The same designation with a space after the C. A third figure is a cold-formed section, as for the word form above
+                "\bC\s\d+(\.\d+)?\s?[xX*]\s?\d+(\.\d+)?(?![\d.]|\s*[x*]\s*\d)",   //C 200x75
             ],
             'nominalLengthRegex' => [
 
@@ -76,7 +78,7 @@ class PFC_Implementation extends ProductBaseImplementation
                 "\bchannel\s+(\d+)\s*[x*]\s*\d+(?![\d.]|\s*[x*]\s*\d)",   //"Channel 380x100": the depth
                 //The metric American channel. Three digits or more, because two is the inch
                 //spelling of the same designation and ImperialSectionReader converts that
-                "\bM?C([1-9][0-9]{2,})\s?[x*]",              //C310X31, MC460X63
+                "\bM?C\s?([1-9][0-9]{2,})\s?[x*]",           //C310X31, MC460X63, C 200x75
                 "(\d+)+PFC",          //200PFC
                 "(\d+)+\s+PFC",       //200 PFC
                 "(\d+)+mm+\s+PFC",    //200mm PFC
