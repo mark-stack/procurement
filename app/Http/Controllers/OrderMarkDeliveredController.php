@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\GoodsReceiptNonconformanceEnums;
 use App\Http\Requests\ReceiveOrderRequest;
 use App\Models\Order;
 use App\Services\BatchMeasurements;
@@ -100,7 +101,18 @@ class OrderMarkDeliveredController extends Controller
             return 'Delivery booked in.';
         }
 
-        return 'Delivery booked in, and recorded as "'.$nonconformance->label().'". The steel counts as '
-            .'delivered - the nest will use it - so chase this with the supplier separately.';
+        return 'Delivery booked in, and recorded as "'.$nonconformance->label().'". '.$this->stockingNote($nonconformance);
+    }
+
+    private function stockingNote(GoodsReceiptNonconformanceEnums $nonconformance): string
+    {
+        return match ($nonconformance) {
+            GoodsReceiptNonconformanceEnums::WRONG_GRADE,
+            GoodsReceiptNonconformanceEnums::WRONG_SIZE,
+            GoodsReceiptNonconformanceEnums::DAMAGED,
+            GoodsReceiptNonconformanceEnums::SHORT_DELIVERY
+                => 'The offcuts from this order are held out of inventory, and no nest will use them, until the hold is released (order.release.hold) once it is resolved with the supplier.',
+            default => 'The steel counts as delivered - the nest will use it - so chase this with the supplier separately.',
+        };
     }
 }

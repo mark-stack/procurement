@@ -136,6 +136,32 @@
 
     const {confirmDialog, askToConfirm, confirmDialogAccepted, confirmDialogCancelled} = useConfirm();
 
+    const formReleaseHold = useForm({});
+
+    /*
+     * A delivery booked in as the wrong grade, wrong size, damaged or short keeps its offcuts out of
+     * inventory until somebody accepts the steel. See OrderReleaseHoldController.
+     */
+    function releaseHold(group) {
+        askToConfirm({
+            title: "Release these offcuts into inventory?",
+            message: `This says the ${shared.supplierGroupLabel(group.supplierGroup)} steel is usable as ordered,`
+                + ` and nests will start drawing on its offcuts.`,
+            note: "Your name and the time are recorded against the delivery.",
+            confirmLabel: "Release",
+            onConfirmed: () => {
+                if (formReleaseHold.processing) {
+                    return;
+                }
+
+                formReleaseHold.post(route('order.release.hold', group.goodsReceipt.orderId), {
+                    preserveScroll: true,
+                    onSuccess: () => emit('refresh'),
+                });
+            },
+        });
+    }
+
     const formMarkDelivered = useForm({
         supplier_group: null,
     });
@@ -611,6 +637,24 @@
                             >
                                 <i class="fa-solid fa-truck text-[10px]"></i>
                                 Mark as delivered
+                            </button>
+
+                            <!-- A faulty delivery's offcuts stay out of the rack until somebody accepts the steel -->
+                            <span
+                                v-if="group.goodsReceipt?.held"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-amber-800"
+                            >
+                                <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>
+                                {{ group.goodsReceipt.nonconformance }}: offcuts held
+                            </span>
+                            <button
+                                v-if="group.goodsReceipt?.held"
+                                type="button"
+                                @click="releaseHold(group)"
+                                :disabled="formReleaseHold.processing"
+                                class="inline-flex items-center h-8 gap-1.5 px-2.5 text-xs font-semibold text-amber-800 bg-white border-2 border-amber-800 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Release offcuts
                             </button>
 
                             <!-- Takes back a mark made by hand, which is what lets the ordered one go unconfirmed -->

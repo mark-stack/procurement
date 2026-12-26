@@ -26,7 +26,7 @@ class OffcutRestoreController extends Controller
         abort_if($offcut === null, 404);
 
         /** @var Offcut $offcut */
-        $offcut->restoreToInventory();
+        $offcut->restoreToInventory($request->user());
 
         return back()->with(
             'success',

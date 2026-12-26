@@ -13,6 +13,7 @@ use App\Models\Offcut;
 use App\Services\BatchMeasurements;
 use App\Services\NestingSettings;
 use App\Services\ScrapLedger;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -188,8 +189,48 @@ class CreateBarsAndOffcuts
                         /*
                          * Assign source offcut to batch
                          */
-                        $offcut = Offcut::find($offcutData["sourceOffcut"]["offcutId"]);
+                        /*
+                         * Locked, and claimed only if it is still free. The plan was built from an
+                         * unlocked read of the inventory, and a nest can take seconds, so another
+                         * nest in the same business may have claimed this very offcut since. Without
+                         * the lock and the batch_to_id test the second save silently overwrote the
+                         * first and one physical bar was planned into two jobs.
+                         */
+                        try {
+                            $offcut = Offcut::query()
+                                ->whereKey($offcutData["sourceOffcut"]["offcutId"])
+                                ->lockForUpdate()
+                                ->first();
+                        } catch (QueryException $exception) {
+                            /*
+                             * 1020 "record has changed since last read": a database running snapshot
+                             * isolation (MariaDB 11.6+) aborts the loser of this race instead of
+                             * letting it read the winner's write. Same outcome as a claimed offcut.
+                             */
+                            if (($exception->errorInfo[1] ?? null) !== 1020) {
+                                throw $exception;
+                            }
+
+                            throw new UnorderableNestException(
+                                'An offcut in this nest was claimed by another batch after it was suggested.'
+                                .' Nothing was locked - press again to nest without it.'
+                            );
+                        }
                         if ($offcut) {
+                            if ($offcut->batch_to_id !== null && (int) $offcut->batch_to_id !== (int) $batch->id) {
+                                Log::warning('A nest tried to consume an offcut another batch had already claimed', [
+                                    'offcut_id' => $offcut->id,
+                                    'unique_mark' => $offcut->unique_mark,
+                                    'batch_id' => $batch->id,
+                                    'claimed_by' => $offcut->batch_to_id,
+                                ]);
+
+                                throw new UnorderableNestException(
+                                    'Offcut '.$offcut->unique_mark.' was claimed by another batch after this nest'
+                                    .' was suggested. Nothing was locked - press again to nest without it.'
+                                );
+                            }
+
                             /*
                              * Somebody took this piece out of inventory between the nest being
                              * suggested and it being saved - see Offcut::removeFromInventory. The plan

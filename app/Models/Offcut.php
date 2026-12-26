@@ -119,12 +119,35 @@ class Offcut extends Model
     {
         $note = trim((string) $note);
 
-        $this->forceFill([
-            'removed_at' => now(),
-            'removed_by_user_id' => $user->id,
-            'removed_reason' => $reason->value,
-            'removed_note' => $note === '' ? null : $note,
-        ])->save();
+        DB::transaction(function () use ($user, $reason, $note): void {
+            $this->forceFill([
+                'removed_at' => now(),
+                'removed_by_user_id' => $user->id,
+                'removed_reason' => $reason->value,
+                'removed_note' => $note === '' ? null : $note,
+            ])->save();
+
+            $this->logRemovalEvent('removed', $user->id, $reason->value, $note === '' ? null : $note);
+        });
+    }
+
+    /**
+     * Append to the removal log. Restoring wipes the flag columns above, so this is the only place
+     * that "stolen, then put back" stays visible. No foreign key on purpose: the log has to outlive
+     * the offcut when its batch is unwound.
+     */
+    private function logRemovalEvent(string $action, ?int $userId, ?string $reason, ?string $note): void
+    {
+        DB::table('offcut_removal_events')->insert([
+            'offcut_id' => $this->id,
+            'unique_mark' => $this->unique_mark,
+            'business_id' => $this->business_id,
+            'user_id' => $userId,
+            'action' => $action,
+            'reason' => $reason,
+            'note' => $note,
+            'created_at' => now(),
+        ]);
     }
 
     /**
@@ -140,9 +163,11 @@ class Offcut extends Model
      * of it. Only this offcut's own cleanout row goes: a nest drop is a fact about a cut plan and has
      * nothing to do with whether the offcut it came off was later restored.
      */
-    public function restoreToInventory(): void
+    public function restoreToInventory(?User $user = null): void
     {
-        DB::transaction(function (): void {
+        DB::transaction(function () use ($user): void {
+            $this->logRemovalEvent('restored', $user?->id, $this->removed_reason, $this->removed_note);
+
             Scrap::query()
                 ->where('offcut_id', $this->id)
                 ->where('source', ScrapSourceEnums::CLEANOUT)

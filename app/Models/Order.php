@@ -143,6 +143,20 @@ class Order extends Model
      * explicitly true, and a recorded nonconformance makes it false whatever the two flags say: a
      * delivery can be the right grade and the right count and still have arrived bent.
      */
+    /**
+     * Whether the offcuts of this delivery are being held out of inventory: booked in with a fault
+     * that means the planned steel is not what arrived, and nobody has released it. Mirrors the
+     * condition in Business::offcutsInInventory.
+     */
+    public function holdsOffcuts(): bool
+    {
+        return $this->is_delivered
+            && in_array($this->receipt_nonconformance, self::HOLDING_NONCONFORMANCES, true)
+            && $this->receipt_hold_released_at === null;
+    }
+
+    public const HOLDING_NONCONFORMANCES = ['WRONG_GRADE', 'WRONG_SIZE', 'DAMAGED', 'SHORT_DELIVERY'];
+
     public function receiptAccepted(): ?bool
     {
         if (! $this->hasReceiptRecord()) {
