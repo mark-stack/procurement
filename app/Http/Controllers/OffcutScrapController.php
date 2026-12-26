@@ -80,9 +80,26 @@ class OffcutScrapController extends Controller
          * loss counted against material the next nest will go looking for.
          */
         DB::transaction(function () use ($scrappable, $request, $ledger, $note, &$scrapped, &$weight): void {
+            /*
+             * Re-read under lock, inside the transaction. The candidates were derived before it, so
+             * a double click or a second tab holds the same list: without this both pass, both write
+             * a cleanout row, and the same steel is written off twice.
+             */
+            $stillOnRack = Offcut::query()
+                ->whereIn('id', collect($scrappable)->map(fn (array $c) => $c['offcut']->id)->all())
+                ->whereNull('removed_at')
+                ->whereNull('batch_to_id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
+
             foreach ($scrappable as $candidate) {
                 /** @var Offcut $offcut */
                 $offcut = $candidate['offcut'];
+
+                if (! in_array($offcut->id, $stillOnRack, true)) {
+                    continue;
+                }
 
                 $offcut->removeFromInventory($request->user(), OffcutRemovalEnums::SCRAPPED, $note);
 
@@ -97,6 +114,13 @@ class OffcutScrapController extends Controller
                 $weight += $scrap->weight_kg;
             }
         });
+
+        if (count($scrapped) === 0) {
+            return back()->with(
+                'warning',
+                'Those offcuts were used or removed while you were deciding, so nothing was scrapped.',
+            );
+        }
 
         $count = count($scrapped);
         $missed = count($requested) - $count;

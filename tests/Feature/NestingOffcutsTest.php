@@ -354,7 +354,7 @@ it('would be a disaster if using offcuts that belong to another company', functi
     );
 });
 
-it('would be a disaster if offcuts not added to inventory', function () {});
+// Covered by OffcutAuditFixesTest and OffcutsIndexTest (delivery gate)
 
 it('would be a disaster if using an offcut twice in the same project', function () {
     /**
@@ -418,6 +418,6 @@ it('would be a disaster if using an offcut twice in the same project', function 
     }
 });
 
-it("would be a disaster if a cancelled order doesn't release offcuts back to available status", function () {});
+// Release on unwind is covered by OffcutAuditFixesTest ('releases the offcuts a batch consumed')
 
 //todo more

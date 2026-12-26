@@ -673,6 +673,17 @@ class Batch extends Model
             ->exists();
     }
 
+    /**
+     * Whether any offcut this batch cut has been taken out of inventory by hand.
+     */
+    public function producedOffcutsRemoved(): bool
+    {
+        return Offcut::query()
+            ->where('batch_from_id', $this->id)
+            ->whereNotNull('removed_at')
+            ->exists();
+    }
+
     public function seedProducedOffcutsConsumed(bool $consumed): void
     {
         $this->producedOffcutsConsumedMemo ??= $consumed;

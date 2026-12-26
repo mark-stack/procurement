@@ -37,6 +37,7 @@ use App\Http\Controllers\OffcutRestoreController;
 use App\Http\Controllers\OffcutScrapController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderMarkDeliveredController;
+use App\Http\Controllers\OrderReleaseHoldController;
 use App\Http\Controllers\OrderSentController;
 use App\Http\Controllers\OrderUndoSentController;
 use App\Http\Controllers\PastBatchesController;
@@ -274,6 +275,7 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
         Route::post('order-undo-sent/{order}', OrderUndoSentController::class)->name('order.undo.sent');
 
         Route::post("order-mark-delivered/{order}", OrderMarkDeliveredController::class)->name("order.mark.delivered");
+        Route::post("order-release-hold/{order}", OrderReleaseHoldController::class)->name("order.release.hold");
 
         /*
          * The same steps said of the whole batch, naming no supplier - the Nesting page's "All

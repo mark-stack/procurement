@@ -97,6 +97,6 @@ class DownloadUsageController extends Controller
         return 'pending-nest-usage:'
             .$business->id
             .':'.(Sandbox::ownerId() ?? 'live')
-            .':'.md5($pieces.'#'.$offcuts);
+            .':'.md5($pieces.'#'.$offcuts.'#'.json_encode(\App\Services\NestingSettings::inForce($business)));
     }
 }

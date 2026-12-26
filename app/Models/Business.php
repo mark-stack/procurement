@@ -537,6 +537,18 @@ class Business extends Model
                                             ->from('orders')
                                             ->whereColumn('orders.batch_id', 'offcuts.batch_from_id')
                                             ->where('orders.is_delivered', true)
+                                            /*
+                                             * A load booked in as the wrong grade or size, damaged or
+                                             * short has not put the planned steel in the yard. Not
+                                             * stocked until somebody resolves it (clears the
+                                             * nonconformance). Missing paperwork and over-delivery
+                                             * leave the steel itself usable, so they do not block.
+                                             */
+                                            ->where(function ($query) {
+                                                $query->whereNull('orders.receipt_nonconformance')
+                                                    ->orWhereNotNull('orders.receipt_hold_released_at')
+                                                    ->orWhereNotIn('orders.receipt_nonconformance', Order::HOLDING_NONCONFORMANCES);
+                                            })
                                             ->whereExists(function ($query) use ($supplierCategory) {
                                                 $query->selectRaw('1')
                                                     ->from('quotes')
