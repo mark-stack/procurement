@@ -93,7 +93,7 @@ class ALLTHREAD_Implementation extends ProductBaseImplementation
             $actualSize = 'M'.$nominal_width;
         }
 
-        return 'x'.$actualSize.' '.$actualGrade.$actualSurface.' Allthread';
+        return $actualSize.' '.$actualGrade.$actualSurface.' Allthread';
     }
 
     public function generalProductDefinition(): array

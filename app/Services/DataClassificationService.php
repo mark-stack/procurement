@@ -108,6 +108,11 @@ class DataClassificationService
         28 => 0.378,
     ];
 
+    /**
+     * Categories that only exist in the catalogue as plain carbon steel.
+     */
+    private const PLAIN_ONLY_CATEGORIES = ['UB', 'UC', 'PFC', 'UA', 'EA'];
+
     public function findGeneralProductMatches(
         object $user,
         string $productCategory,
@@ -654,15 +659,15 @@ class DataClassificationService
      *     on the test screen. Nothing here invents a filter the sheet did not supply, so a row whose
      *     description already said everything is matched exactly as it was before.
      *
-     *     "surface" is deliberately NOT one of them, though it is read and stored like the others.
-     *     A finish column on a CAD export is a fabrication instruction rather than a purchasing
-     *     one: the examples carry "PAINTED", and nobody buys painted sections from a steel merchant
-     *     - they buy black steel and paint it afterwards. Filtering the catalogue by it asks for a
-     *     product that does not exist and reports the row as not stocked. A finish named inside the
-     *     DESCRIPTION is a different statement - that is the customer naming the item they want -
-     *     and still filters, exactly as it always has.
+     *     "surface" is read from the column only for a coating that is bought (galvanised, zinc,
+     *     passivated, treated). A finish column on a CAD export can also be a fabrication
+     *     instruction rather than a purchasing one: the examples carry "PAINTED", and nobody buys
+     *     painted sections from a steel merchant - they buy black steel and paint it afterwards.
+     *     Filtering the catalogue by it asks for a product that does not exist and reports the row
+     *     as not stocked, so PAINTED is ignored. A finish named inside the DESCRIPTION is a
+     *     different statement - that is the customer naming the item they want - and always filters.
      */
-    public function findGeneralProductMatchesFromText(?string $text, object $user, array $declared = []): array
+    public function findGeneralProductMatchesFromText(?string $text, object $user, array $declared = [], bool $strictColumnSurface = false): array
     {
         $generalProductMatches = [
             'allFields' => false,
@@ -687,6 +692,33 @@ class DataClassificationService
                 $spec['wall'],
                 $spec['kg_per_m'],
             );
+
+            /*
+             * A coating that came only from the finish COLUMN is asked for first and given up if
+             * nothing carries it, so a stocked galvanised product is found rather than its black
+             * twin, while a detailer's blanket "GALVANISED" on a section the catalogue only holds
+             * black (galvanising there is a later fabrication step) still imports as it always did.
+             * A caller that can stock the missing item asks for $strictColumnSurface and gets the
+             * empty result to act on, then asks again without it.
+             */
+            if ($generalProductMatches['results'] === []
+                && ! $strictColumnSurface
+                && $spec['surface'] !== null
+                && $this->matchSurface($text) === null) {
+                $generalProductMatches = $this->findGeneralProductMatches(
+                    $user,
+                    $spec['config']['productCategory'],
+                    $spec['material'],
+                    $spec['grades'],
+                    null,
+                    $spec['unit'],
+                    $spec['length'],
+                    $spec['width'],
+                    $spec['height'],
+                    $spec['wall'],
+                    $spec['kg_per_m'],
+                );
+            }
         }
 
         return $generalProductMatches;
@@ -733,8 +765,34 @@ class DataClassificationService
         $gradesEnums = $this->matchGrades($text)
             ?? $this->matchGrades($declared['grade'] ?? null);
 
-        //SURFACE - from the description only; see the note on $declared
-        $surfaceEnum = $this->matchSurface($text);
+        /*
+         * SURFACE - the description first; then the row's own finish column, but only for a coating
+         * that is bought. A sheet that says "Galvanised" in a Finish column is naming the item it
+         * wants as plainly as one that says it in the description, and ignoring it matched the row
+         * against black steel. PAINTED stays ignored: it is a fabrication instruction, not a
+         * purchasing one (see the note on $declared).
+         */
+        $declaredSurface = $this->matchSurface($declared['surface'] ?? null);
+        $surfaceEnum = $this->matchSurface($text)
+            ?? ($declaredSurface !== SurfaceEnums::PAINTED ? $declaredSurface : null);
+
+        /*
+         * Rolled sections and angles are only ever bought plain. A galvanised or painted mark on
+         * one is a later fabrication step done by someone else, so whatever the sheet says the
+         * product wanted is the plain one, and nothing is ever stocked for them at another finish.
+         */
+        if (in_array($productConfig['productCategory'], self::PLAIN_ONLY_CATEGORIES, true)) {
+            $surfaceEnum = SurfaceEnums::NONE;
+        }
+
+        /*
+         * Hollow sections are supplied painted, not black, so a sheet that names no finish, says
+         * "black" or says "painted" wants the same catalogue item. Galvanised stays its own finish.
+         */
+        if (in_array($productConfig['productCategory'], ['RHS', 'SHS'], true)
+            && in_array($surfaceEnum, [null, SurfaceEnums::NONE, SurfaceEnums::PAINTED], true)) {
+            $surfaceEnum = SurfaceEnums::PAINTED;
+        }
 
         //NOMINAL UNITS
         $measurementUnitEnum = MeasurementUnitEnums::MILLIMETERS; //$this->findMeasurementUnit($productConfig);
@@ -1302,6 +1360,8 @@ class DataClassificationService
                     'galv',
                     'gal',
                     'hdg',
+                    //A trade name for in-line galvanised hollow section
+                    'duragal',
                 ],
             ],
             [
