@@ -32,7 +32,8 @@ class RawMaterialListBulkDeleteController extends Controller
             ->whereIn('id', $validated['selectedRawMaterialQuoteIds'])
             ->with('piece.quotes', 'piece.order')
             ->get()
-            ->reject(fn (RawMaterialQuote $rawMaterialQuote) => $rawMaterialQuote->status() !== null);
+            ->reject(fn (RawMaterialQuote $rawMaterialQuote) => $rawMaterialQuote->status() !== null
+                || $rawMaterialQuote->onCommittedBatch());
 
         if ($rawMaterialQuotes->isEmpty()) {
             return back();

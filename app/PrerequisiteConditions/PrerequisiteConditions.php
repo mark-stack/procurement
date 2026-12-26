@@ -215,6 +215,15 @@ class PrerequisiteConditions
         $condition_9 = $batch->ordered_at === null
             && ($batch->ordered_supplier_groups ?? []) === [];
 
+        /*
+         * 12) CUT: No other batch's cut was recorded against this batch's steel.
+         *
+         * A cut moved off its plan can name a bar or offcut of another batch, and cuts cascade with
+         * the steel they point at - so unwinding this batch would delete that cut. Condition 8 does not
+         * see it: a deviation does not mark the offcut as consumed.
+         */
+        $condition_12 = ! $batch->steelCutByOtherBatches();
+
         return
             $condition_1 &&
             $condition_2 &&
@@ -225,7 +234,8 @@ class PrerequisiteConditions
             $condition_8 &&
             $condition_9 &&
             $condition_10 &&
-            $condition_11;
+            $condition_11 &&
+            $condition_12;
     }
 
     public function uploadMaterials(User $user, Project $project): bool

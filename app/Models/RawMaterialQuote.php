@@ -83,6 +83,20 @@ class RawMaterialQuote extends Model
     }
 
     /**
+     * Whether this row's piece sits on a batch somebody has marked bought, delivered or cut.
+     *
+     * status() only sees a sent quote or a sent order, and a batch bought off the application has
+     * neither - so without this a row on a delivered, cut batch read as deletable, and deleting it
+     * cascaded away the cuts recorded against its piece.
+     */
+    public function onCommittedBatch(): bool
+    {
+        $batch = $this->piece?->batch;
+
+        return $batch !== null && $batch->isCommittedByMarks();
+    }
+
+    /**
      * Strings
      */
     public function status(): ?string

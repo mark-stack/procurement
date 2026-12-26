@@ -263,6 +263,9 @@ class NestingIndexController extends Controller
             ->map(fn ($batchId) => (int) $batchId)
             ->all();
 
+        //And the batches another batch's cuts were moved onto, which unpicking would delete (condition 12)
+        $steelCutByOthers = Batch::idsWithSteelCutByOtherBatches($staged[BatchStages::QUOTING]->pluck('id')->map(fn ($id) => (int) $id)->all());
+
         /*
          * Which jobs are on which batch, and the jobs themselves - asked here, before the cards are
          * built, because the prerequisites inside the loop want them too.
@@ -327,6 +330,8 @@ class NestingIndexController extends Controller
                 $batch->seedProducedOffcutsConsumed(
                     in_array($batch->id, $producedOffcutsConsumed, true)
                 );
+
+                $batch->seedSteelCutByOtherBatches(in_array($batch->id, $steelCutByOthers, true));
 
                 $milestone = $this->milestoneOf(
                     $batch,

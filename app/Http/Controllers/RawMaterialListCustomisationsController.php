@@ -63,6 +63,11 @@ class RawMaterialListCustomisationsController extends Controller
                 ->whereIn('id', $deletedIds)
                 ->get();
             foreach($deleteRawMaterialQuotes as $rawMaterialQuote){
+                //A piece on a batch that was bought, delivered or cut carries cut records: leave it
+                if ($rawMaterialQuote->piece?->batch_id !== null || $rawMaterialQuote->onCommittedBatch()) {
+                    continue;
+                }
+
                 //Delete piece
                 $piece = $rawMaterialQuote->piece;
                 if($piece){

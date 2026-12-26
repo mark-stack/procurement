@@ -68,6 +68,15 @@ class DeleteBatchesWithoutPieces
                 continue;
             }
 
+            /*
+             * Nor one that has been bought, delivered or cut, nor one another batch's cuts were moved
+             * onto. Its pieces going is the bug; the shell is what is left of the record, and deleting
+             * it takes its cut_at, its bars and its offcuts - and the cuts hanging off them - too.
+             */
+            if ($batch->isCommittedByMarks() || $batch->steelCutByOtherBatches()) {
+                continue;
+            }
+
             //Delete associated order approvals
             $batch->orderApprovals()->delete();
 
