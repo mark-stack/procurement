@@ -95,3 +95,66 @@ it('refuses a deviation onto another business\'s bar', function () {
 
     expect($cut->fresh()->bar_id)->not->toBe($foreign->id);
 });
+
+it('refuses to unwind a batch whose bar another batch\'s cut was moved onto', function () {
+    [, $user, $a] = nestedBatch([[2500, 5]]);
+    $bar = Bar::query()->where('batch_id', $a->id)->first();
+    $b = App\Models\Batch::create(['user_id' => $user->id]);
+    Cut::create(['piece_id' => App\Models\Piece::first()->id, 'batch_id' => $b->id, 'bar_id' => $bar->id, 'length' => 100]);
+
+    $this->actingAs($user)->delete(route('batches.destroy', $a))->assertForbidden();
+
+    expect(Cut::query()->where('batch_id', $b->id)->count())->toBe(1)
+        ->and(App\Models\Batch::find($a->id))->not->toBeNull();
+});
+
+it('refuses to unwind a batch whose offcut another batch\'s cut was moved onto', function () {
+    [, $user, $a] = nestedBatch([[2500, 5]]);
+    $offcut = App\Models\Offcut::query()->where('batch_from_id', $a->id)->whereNull('batch_to_id')->first();
+    $b = App\Models\Batch::create(['user_id' => $user->id]);
+    Cut::create(['piece_id' => App\Models\Piece::first()->id, 'batch_id' => $b->id, 'offcut_id' => $offcut->id, 'length' => 100]);
+
+    $this->actingAs($user)->delete(route('batches.destroy', $a))->assertForbidden();
+
+    expect(Cut::query()->where('batch_id', $b->id)->count())->toBe(1);
+});
+
+it('does not let bulk delete take the rows of a batch that has been marked cut', function () {
+    [, $user, $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+    $batch->update(['cut_at' => now(), 'cut_by_user_id' => $user->id]);
+    $before = Cut::count();
+
+    $this->actingAs($user)->post(route('raw.material.quote.bulk.destroy'), [
+        'selectedRawMaterialQuoteIds' => App\Models\RawMaterialQuote::query()->pluck('id')->all(),
+    ]);
+
+    expect(Cut::count())->toBe($before)->and(App\Models\Batch::find($batch->id))->not->toBeNull();
+});
+
+it('does not sweep a marked batch even once its pieces are gone', function () {
+    [$business, $user, $batch] = nestedBatch([[2500, 5]]);
+    $batch->update(['delivered_at' => now()]);
+    App\Models\Piece::query()->where('batch_id', $batch->id)->update(['batch_id' => null]);
+    App\Models\Quote::query()->where('batch_id', $batch->id)->delete();
+
+    App\Actions\Batch\DeleteBatchesWithoutPieces::run($business);
+
+    expect(App\Models\Batch::find($batch->id))->not->toBeNull();
+});
+
+it('refuses to move a cut onto an offcut another batch has consumed, and claims a free one', function () {
+    [, $user, $a] = nestedBatch([[2500, 5]]);
+    $cut = Cut::query()->where('batch_id', $a->id)->first();
+    $other = App\Models\Batch::create(['user_id' => $user->id]);
+    $offcut = App\Models\Offcut::query()->where('batch_from_id', $a->id)->first();
+
+    $offcut->update(['batch_to_id' => $other->id]);
+    $this->actingAs($user)->post(route('cut.deviate', $cut), ['offcut_id' => $offcut->id, 'reason' => 'took the offcut'])
+        ->assertSessionHasErrors('offcut_id');
+    expect($cut->fresh()->offcut_id)->not->toBe($offcut->id);
+
+    $offcut->update(['batch_to_id' => null]);
+    $this->actingAs($user)->post(route('cut.deviate', $cut), ['offcut_id' => $offcut->id, 'reason' => 'took the offcut']);
+    expect($cut->fresh()->offcut_id)->toBe($offcut->id)
+        ->and($offcut->fresh()->batch_to_id)->toBe($a->id);
+});

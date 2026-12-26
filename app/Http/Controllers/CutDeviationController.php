@@ -8,6 +8,7 @@ use App\Models\Offcut;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Say that a part came off different steel from the one the nest planned.
@@ -48,7 +49,11 @@ class CutDeviationController extends Controller
                 ->firstOrFail();
         }
 
-        $cut->deviate($request->user(), $bar, $offcut, $validated['reason']);
+        try {
+            $cut->deviate($request->user(), $bar, $offcut, $validated['reason']);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['offcut_id' => $e->getMessage()]);
+        }
 
         return back();
     }

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property array<string, array<int, object>> $nested_state The saved nesting, keyed by nesting algo
@@ -57,6 +58,8 @@ class Batch extends Model
     private ?bool $hasSentOrderMemo = null;
 
     private ?bool $producedOffcutsConsumedMemo = null;
+
+    private ?bool $steelCutByOthersMemo = null;
 
     protected function casts(): array
     {
@@ -682,6 +685,66 @@ class Batch extends Model
             ->where('batch_from_id', $this->id)
             ->whereNotNull('removed_at')
             ->exists();
+    }
+
+    /**
+     * Whether another batch's cuts have been recorded against this batch's steel.
+     *
+     * A cut moved off its plan (Cut::deviate) can name a bar or an offcut that belongs to a different
+     * batch, and cuts cascade with the bar or offcut they point at. Unwinding or sweeping this batch
+     * would therefore delete that other batch's cut - and offcut consumption (batch_to_id) does not
+     * see it, because a deviation does not set that column.
+     */
+    public function steelCutByOtherBatches(): bool
+    {
+        return $this->steelCutByOthersMemo ??= in_array($this->id, self::idsWithSteelCutByOtherBatches([$this->id]), true);
+    }
+
+    /**
+     * The same question for a column of batches in two queries, for the page that asks it per card.
+     *
+     * @param  array<int, int>  $batchIds
+     * @return array<int, int>
+     */
+    public static function idsWithSteelCutByOtherBatches(array $batchIds): array
+    {
+        if ($batchIds === []) {
+            return [];
+        }
+
+        $onBars = DB::table('cuts')
+            ->join('bars', 'bars.id', '=', 'cuts.bar_id')
+            ->whereIn('bars.batch_id', $batchIds)
+            ->whereColumn('cuts.batch_id', '!=', 'bars.batch_id')
+            ->pluck('bars.batch_id');
+
+        $onOffcuts = DB::table('cuts')
+            ->join('offcuts', 'offcuts.id', '=', 'cuts.offcut_id')
+            ->whereIn('offcuts.batch_from_id', $batchIds)
+            ->whereColumn('cuts.batch_id', '!=', 'offcuts.batch_from_id')
+            ->pluck('offcuts.batch_from_id');
+
+        return $onBars->merge($onOffcuts)->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    public function seedSteelCutByOtherBatches(bool $cut): void
+    {
+        $this->steelCutByOthersMemo ??= $cut;
+    }
+
+    /**
+     * Whether anybody has said this batch was bought, delivered or cut, by any of the ways of saying so.
+     *
+     * Past this point its pieces are the record of steel that exists, and its cuts the record of what
+     * was made from it. See PrerequisiteConditions::undoStartQuoting, conditions 9 and 10.
+     */
+    public function isCommittedByMarks(): bool
+    {
+        return $this->ordered_at !== null
+            || $this->delivered_at !== null
+            || $this->cut_at !== null
+            || ($this->ordered_supplier_groups ?? []) !== []
+            || ($this->delivered_supplier_groups ?? []) !== [];
     }
 
     public function seedProducedOffcutsConsumed(bool $consumed): void
