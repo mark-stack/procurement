@@ -245,20 +245,24 @@ class Project extends Model
         $this->setRawAttributes([...$this->getAttributes(), 'items_not_found' => $stored], true);
     }
 
-    public function forgetImportedItems(): void
+    /**
+     * @param  array<string, list<string>>  $keep  Lines, by cause, that the import in progress has just listed and that no
+     *                                             other line of the same description may clear
+     */
+    public function forgetImportedItems(array $keep = []): void
     {
         /**
          * Drop anything that now has a material row. Without this the warning is
          * append-only: a line the user fixed and re-uploaded stays listed forever.
          */
-        DB::transaction(function (): void {
+        DB::transaction(function () use ($keep): void {
             $this->readItemsLocked();
 
-            $this->forgetImportedItemsFromLockedList();
+            $this->forgetImportedItemsFromLockedList($keep);
         });
     }
 
-    private function forgetImportedItemsFromLockedList(): void
+    private function forgetImportedItemsFromLockedList(array $keep = []): void
     {
         $existing = $this->unimportedItems();
 
@@ -268,7 +272,16 @@ class Project extends Model
 
         $imported = $this->rawMaterialQuotes()->pluck('description')->all();
 
-        $remaining = array_map(fn (array $list) => array_values(array_diff($list, $imported)), $existing);
+        //"310UB40 (row 12)" is the line "310UB40" at a row, and is settled the same way
+        $remaining = [];
+
+        foreach ($existing as $cause => $list) {
+            $remaining[$cause] = array_values(array_filter(
+                $list,
+                fn (string $entry) => in_array($entry, $keep[$cause] ?? [], true)
+                    || ! in_array(preg_replace('/ \(row \d+\)$/', '', $entry), $imported, true),
+            ));
+        }
 
         //A suggestion reads "line → reading", and is settled by the line it was about being imported
         $remaining['suggested'] = array_values(array_filter(

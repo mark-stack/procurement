@@ -64,7 +64,8 @@ final class SheetNumber
         }
 
         $units = self::units($text);
-        $value = self::figure($text);
+        //A figure that names metres is a decimal: "6.100m" is six metres ten, not six thousand one hundred metres
+        $value = self::figure($text, $units === 'm');
 
         if ($value === null) {
             return null;
@@ -76,6 +77,36 @@ final class SheetNumber
         }
 
         return new self($value, $units);
+    }
+
+    /**
+     * Whether the cell holds more than one figure, joined in a way this class does not do the sum of.
+     *
+     * "4+2", "6000-6500", "3 m 500", "6000/6500" and "6000 x 200" each have a first figure that is
+     * read and the rest dropped, which is a different number from the one the sheet meant. The
+     * importer lists those lines rather than order the wrong amount. Real fractions ("1 1/2", "3/4")
+     * and feet-and-inches are not ambiguous, and neither is a lone leading minus.
+     */
+    public static function isAmbiguous(?string $raw): bool
+    {
+        $text = self::cleaned($raw);
+
+        if ($text === '' || self::imperial($text) !== null) {
+            return false;
+        }
+
+        //A fraction: the numerator is the smaller and the denominator is a size a fraction comes in
+        if (preg_match('/^(?:\d+\s+)?(\d+)\s*\/\s*(\d+)$/', $text, $m) === 1) {
+            return ! ((int) $m[1] < (int) $m[2] && (int) $m[2] <= 64);
+        }
+
+        //A sum, a range, a product or a ratio between two figures
+        if (preg_match('/\d\s*[+\x{2013}\x{2014}\x{d7}x*\/-]\s*\d/iu', $text) === 1) {
+            return true;
+        }
+
+        //Metres and then millimetres: 3 m 500, 3m500
+        return preg_match('/\d\s*(?:m|mtr|metres?|meters?)\s*\d/i', $text) === 1;
     }
 
     /**
@@ -195,8 +226,13 @@ final class SheetNumber
     /**
      * The first figure in the cell, separators and fractions and all.
      */
-    private static function figure(string $text): ?float
+    private static function figure(string $text, bool $decimalOnly = false): ?float
     {
+        //Scientific notation, as Excel writes a big or small number it was given as text: 1e3, 1.2E3
+        if (preg_match('/^-?\d+(?:\.\d+)?[eE][+-]?\d+$/', $text) === 1) {
+            return (float) $text;
+        }
+
         //A fraction with no unit mark: a fraction of whatever the column is in
         if (preg_match('/(?<![\d.,])(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)(?![\d.,])/', $text, $matches) === 1
             && (float) $matches[3] > 0.0) {
@@ -211,7 +247,7 @@ final class SheetNumber
             return null;
         }
 
-        return (float) self::separated(trim($matches[0]));
+        return (float) self::separated(trim($matches[0]), $decimalOnly);
     }
 
     /**
@@ -223,9 +259,14 @@ final class SheetNumber
      * grouping and anything else makes it the decimal; and a separator appearing more than once is
      * grouping whichever it is.
      */
-    private static function separated(string $figure): string
+    private static function separated(string $figure, bool $decimalOnly = false): string
     {
         $figure = str_replace(' ', '', $figure);
+
+        //A figure in metres is never grouped in thousands: one separator, once, is the decimal point
+        if ($decimalOnly && substr_count($figure, '.') + substr_count($figure, ',') === 1) {
+            return str_replace(',', '.', $figure);
+        }
 
         $lastComma = strrpos($figure, ',');
         $lastPoint = strrpos($figure, '.');

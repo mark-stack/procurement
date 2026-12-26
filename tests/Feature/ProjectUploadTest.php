@@ -476,7 +476,8 @@ it('would be a disaster if one unreadable cell threw away the rest of the file',
         ->and(session('warning'))->toBeNull();
 
     //...and the user is told which line we could not use
-    expect(Project::first()->unimportedItems()['couldNotBeRead'])->toContain('75x50x2.5 RHS');
+    //Said with its row, so a section that repeats can be told apart
+    expect(collect(Project::first()->unimportedItems()['couldNotBeRead'])->contains(fn ($line) => str_starts_with($line, '75x50x2.5 RHS (row ')))->toBeTrue();
 });
 
 it('would be a disaster if a template with no SubQty column crashed the import', function () {
@@ -531,7 +532,8 @@ it('would be a disaster if a line the sheet gives a quantity of 0 was ordered on
 
     expect(RawMaterialQuote::count())->toBe(1)
         ->and(RawMaterialQuote::first()->assembly_mark)->toBe('A2')
-        ->and($project->fresh()->unimportedItems()['zeroQuantity'])->toBe(['250 PFC']);
+        ->and($project->fresh()->unimportedItems()['zeroQuantity'])->toHaveCount(1)
+        ->and($project->fresh()->unimportedItems()['zeroQuantity'][0])->toStartWith('250 PFC (row ');
 });
 
 it('would be a disaster if a short row raised warnings instead of being skipped', function () {

@@ -237,6 +237,8 @@ class CsvService
             if ($possiblyMissed !== [] || $noDescription !== [] || $extended !== []) {
                 $project->refresh();
                 $project->recordUnimportedItems([], [], [], [], $possiblyMissed, $noDescription, [], $extended);
+
+                $this->shield(['possiblyMissed' => $possiblyMissed, 'noDescription' => $noDescription, 'extended' => $extended]);
             }
 
             $run = ImportRun::create([
@@ -768,6 +770,10 @@ class CsvService
                         'width_units' => $width?->units,
                         'sub_qty' => $subQty,
                         'quantity_is_zero' => $subQtyFigure !== null && $subQtyFigure->value <= 0,
+                        //A cell with two figures in it ("4+2", "3 m 500", "6000-6500"): one was read and the rest dropped, so the line is not imported on a guess
+                        'figures_ambiguous' => ($lengthRequiredColumnAbsoluteIndex !== null && isset($csvRow[$lengthRequiredColumnAbsoluteIndex]) && SheetNumber::isAmbiguous((string) $csvRow[$lengthRequiredColumnAbsoluteIndex]))
+                            || ($widthRequiredColumnAbsoluteIndex !== null && isset($csvRow[$widthRequiredColumnAbsoluteIndex]) && SheetNumber::isAmbiguous((string) $csvRow[$widthRequiredColumnAbsoluteIndex]))
+                            || ($subQtyColumnAbsoluteIndex !== null && isset($csvRow[$subQtyColumnAbsoluteIndex]) && SheetNumber::isAmbiguous((string) $csvRow[$subQtyColumnAbsoluteIndex])),
                         //The template has a quantity column and this row's cell holds no number: read as 1, which is a guess
                         'quantity_blank' => $subQtyColumnAbsoluteIndex !== null && $subQtyFigure === null,
                         'assembly_mark' => $this->getAssemblyMark($tableOption, $csvRow, $csvArray, $firstDataRowIndex, $firstHeadingColumnAbsoluteIndex),
@@ -777,6 +783,55 @@ class CsvService
         }
 
         return $tableData;
+    }
+
+    /**
+     * What was recorded for the project by this import so far, by cause.
+     *
+     * Project::forgetImportedItems() clears a listed line whenever a line of the same description
+     * imports, which is right for a fixed line re-uploaded and wrong for a second table or file of
+     * THIS import: "310UB40" with a blank length is listed, the next table imports a "310UB40" and
+     * the warning was struck off. These are shielded from it.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $recordedThisImport = [];
+
+    private function shield(array $causes): void
+    {
+        foreach ($causes as $cause => $entries) {
+            $this->recordedThisImport[$cause] = array_values(array_unique([...($this->recordedThisImport[$cause] ?? []), ...$entries]));
+        }
+    }
+
+    /** "310UB40 (row 12)": which line, where the same description is on many */
+    private function withRow(mixed $description, mixed $index): string
+    {
+        return is_numeric($index) ? trim((string) $description).' (row '.((int) $index + 1).')' : trim((string) $description);
+    }
+
+    /** A note on the line withdrawing it. Narrow on purpose: a false hit costs a line the customer must add back. */
+    private function saysNotWanted(string $description): bool
+    {
+        return preg_match('/\b(?:do\s*not|don\'?t|dont)\s+(?:order|buy|supply)\b|\bnot\s+(?:required|needed|to\s+be\s+ordered)\b|\bno\s+longer\s+(?:required|needed)\b|\b(?:cancell?ed|superseded|voided|deleted|rejected|omitted)\b/i', $description) === 1;
+    }
+
+    /** Two or more sections in one cell, joined by "and", "&", "/", "+", a comma or a line break */
+    private function namesSeveralSections(string $description, DataClassificationService $classifier): bool
+    {
+        if (preg_match('/\s+and\s+|\s*[&\/+,;]\s*|\R/i', $description) !== 1) {
+            return false;
+        }
+
+        $readable = 0;
+
+        foreach (preg_split('/\s+and\s+|\s*[&\/+,;]\s*|\R/i', $description) ?: [] as $part) {
+            if (strlen(trim($part)) >= 4 && $classifier->findProductConfigFromText(trim($part))) {
+                $readable++;
+            }
+        }
+
+        return $readable >= 2;
     }
 
     public function getSubQty(?string $rawSubQty): float
@@ -888,6 +943,23 @@ class CsvService
                     continue; //don't save this row
                 }
 
+                /*
+                 * A line the sheet itself says is not wanted ("DO NOT ORDER", "CANCELLED") is not
+                 * ordered; and one that names two sections ("310UB40 and 250PFC") is one steel read
+                 * and one dropped without a word. Both are listed instead of guessed at.
+                 */
+                if ($this->saysNotWanted((string) $row['description'])) {
+                    $zeroQuantity[] = $this->withRow($row['description'], $row['index'] ?? null);
+
+                    continue; //don't save this row
+                }
+
+                if ($this->namesSeveralSections((string) $row['description'], $dataClassificationService)) {
+                    $couldNotBeRead[] = $this->withRow($row['description'], $row['index'] ?? null);
+
+                    continue; //don't save this row
+                }
+
                 //Product category
                 $productCategory = $productConfig['productCategory'];
 
@@ -928,7 +1000,7 @@ class CsvService
 
                 //Asked for none of it, so none is bought - and said, so a typo of 0 for 10 is seen
                 if ($row['quantity_is_zero'] ?? false) {
-                    $zeroQuantity[] = $row['description'];
+                    $zeroQuantity[] = $this->withRow($row['description'], $row['index'] ?? null);
 
                     continue; //don't save this row
                 }
@@ -960,7 +1032,24 @@ class CsvService
                  * line it was instead.
                  */
                 if ($lengthRequired === null) {
-                    $couldNotBeRead[] = $row['description'];
+                    $couldNotBeRead[] = $this->withRow($row['description'], $row['index'] ?? null);
+
+                    continue; //don't save this row
+                }
+
+                /*
+                 * A negative length or width is a typo or a deduction, never steel to cut. It used to
+                 * import at minus six thousand millimetres and be listed nowhere.
+                 */
+                if ($lengthRequired < 0 || ($widthRequired ?? 0) < 0) {
+                    $couldNotBeRead[] = $this->withRow($row['description'], $row['index'] ?? null);
+
+                    continue; //don't save this row
+                }
+
+                //"4+2", "3 m 500", "6000-6500": one figure was read and the rest dropped; ordering that is a guess
+                if ($row['figures_ambiguous'] ?? false) {
+                    $couldNotBeRead[] = $this->withRow($row['description'], $row['index'] ?? null);
 
                     continue; //don't save this row
                 }
@@ -1056,7 +1145,7 @@ class CsvService
                 $crashed++;
                 $lastCrash = $e;
 
-                $couldNotBeRead[] = $row['description'];
+                $couldNotBeRead[] = $this->withRow($row['description'] ?? '', $row['index'] ?? null);
             }
         }
 
@@ -1086,7 +1175,7 @@ class CsvService
          * disappeared behind a plain CHS of the same name imported from another sheet. The two are
          * different rows asking for different steel, and one of them did not import.
          */
-        $project->forgetImportedItems();
+        $project->forgetImportedItems($this->recordedThisImport);
 
         //A quantity column that is mostly empty is a column the template has probably misread, and every empty cell was ordered once
         $blankShare = (float) config('templates.import.blank_quantity_share');
@@ -1136,6 +1225,8 @@ class CsvService
 
             //Notify user
             $project->recordUnimportedItems($itemsNotFound, $fromOtherPlan, $couldNotBeRead, $unclassified, [], [], [], [], $assumedUnits, $zeroQuantity, $implausible);
+
+            $this->shield(['notRecognised' => $itemsNotFound, 'otherPlan' => $fromOtherPlan, 'couldNotBeRead' => $couldNotBeRead, 'unclassified' => $unclassified, 'assumedUnits' => $assumedUnits, 'zeroQuantity' => $zeroQuantity, 'implausible' => $implausible]);
         }
 
         return $materialList;
