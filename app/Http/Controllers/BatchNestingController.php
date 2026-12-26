@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Formatters\NestingFormatter;
 use App\Models\Batch;
+use App\Services\CutTrail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -46,6 +47,9 @@ class BatchNestingController extends Controller
             ],
             "newStockOrdersWithCertificates" => $batch->newStockOrdersWithCertificates(),
             "offcutOrdersWithCertificates" => $batch->offcutOrdersWithCertificates($business),
+            //Per part, with how precise each answer is - and how far the batch's trail can be relied on
+            "cutTrailStatus" => (new CutTrail)->status($batch),
+            "partTrail" => (new CutTrail)->partTrail($batch),
         ]);
 
         return $print === 1

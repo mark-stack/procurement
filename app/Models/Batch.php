@@ -518,9 +518,9 @@ class Batch extends Model
          * generation on, and the print spec answered "Offcuts are not traceable!" for steel that is
          * fully traceable.
          *
-         * Like the single-generation case this reports every certificate in the trail rather than the
-         * one bar the offcut came off: the bar a cut was taken from is not recorded against an order,
-         * so the honest answer is the certificates the material could have come from.
+         * Like the single-generation case this reports every certificate in the trail, which is the
+         * set-level answer. The per-part one - this cut, that bar, that order's certificates - is
+         * Services\CutTrail::partTrail, and it is printed beside this on the spec sheet.
          */
         $assignedOffcuts = Offcut::loadAncestry($assignedOffcuts);
 

@@ -58,6 +58,16 @@ class DeleteBatchesWithoutPieces
 
         foreach ($emptyBatches as $batch) {
             /** @var Batch $batch */
+
+            /*
+             * Offcuts this batch cut that a later batch has since nested into are steel that batch's
+             * cuts - and its certificate trail - hang off. Deleting them cascades those cuts away, so
+             * the shell is left standing rather than breaking another job's trail.
+             */
+            if ($batch->producedOffcutsConsumed()) {
+                continue;
+            }
+
             //Delete associated order approvals
             $batch->orderApprovals()->delete();
 
