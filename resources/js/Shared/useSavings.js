@@ -129,7 +129,12 @@ export default function useSavings(inputs, plan){
      * "1:31", capped so the top of the slider range cannot claim "1:185".
      */
     const roiDisplay = computed(() => {
-        if(roi.value === null){
+        /*
+         * Under half a dollar back per dollar spent the ratio rounds to "1:0", which reads as no
+         * return when the saving is in fact positive. The low end of the revenue slider gets here;
+         * hide the line rather than print a figure that says the opposite of the saving above it.
+         */
+        if(roi.value === null || Math.round(roi.value) < 1){
             return null;
         }
 
