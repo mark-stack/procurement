@@ -60,7 +60,7 @@
 
     //Both calculators on the page share these, so the hero figure and the one further down agree
     const calculatorInputs = reactive({
-        annualRevenueMillions:5,
+        annualRevenueMillions:6,
         /*
          * What the shop wastes on the saw today, as a share of what it buys.
          *
@@ -705,7 +705,7 @@
         </div>
 
         <div>
-            <div>
+            <div class="w-full max-w-md p-4 mx-auto bg-white border-2 border-[#0e3b4a] shadow-[8px_8px_0_#5aa6b8]">
                 <!-- Pricing slider -->
                 <SavingsCalculator
                     :inputs="calculatorInputs"
