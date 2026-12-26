@@ -48,7 +48,7 @@ class TemplateLearnedEmail extends Notification implements ShouldQueue
             ->line(sprintf(
                 '%s uploaded a spreadsheet format no template matched, so one was written for it automatically and saved as "%s". It passed every check that stops a template being created by hand, and it is live - uploads of that format now import without anybody here doing anything.',
                 $business->domain,
-                $this->template->name,
+                \App\Support\MailText::plain($this->template->name),
             ))
             ->line('Nobody has read it. That is worth half a minute: it was written from one spreadsheet by a model, and it now decides which column of that customer\'s bills of materials is the length and which is the quantity.')
             ->action('Open the templates screen', route('admin.businesses.templates.index', $business))

@@ -12,6 +12,7 @@ use App\Notifications\TemplateLearnedEmail;
 use App\Notifications\TemplateLearningFailedEmail;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -112,6 +113,21 @@ class TemplateLearningService
         }
 
         if ($this->overAllowance($business)) {
+            return $this->giveUp(TemplateLearningEnums::THROTTLED, $file, $project, [
+                'headline' => sprintf(
+                    'This business has already made %d attempts this hour, so this one was not read.',
+                    (int) config('templates.learning.hourly_limit'),
+                ),
+            ]);
+        }
+
+        /*
+         * A slot, taken before any model is asked anything. The count in overAllowance() is read
+         * before the calls and only written after them, so parallel jobs all saw the same number,
+         * and an upload read as entirely off-plan wrote nothing to count at all. This one is
+         * incremented atomically and counts everything that reaches a model.
+         */
+        if (! $this->reserveSlot($business)) {
             return $this->giveUp(TemplateLearningEnums::THROTTLED, $file, $project, [
                 'headline' => sprintf(
                     'This business has already made %d attempts this hour, so this one was not read.',
@@ -228,6 +244,21 @@ class TemplateLearningService
             ]);
         }
 
+        /*
+         * One heading label finds the table in any sheet that carries that word. For a template an
+         * admin typed that is a warning; for one nobody will read before it is live it is refused,
+         * because it would take over every later upload that happens to contain the word.
+         */
+        $labels = array_filter(array_map(fn ($label) => is_string($label) ? trim($label) : '', (array) ($attributes['expected_heading_labels'] ?? [])), fn ($label) => $label !== '');
+
+        if (count($labels) < 2) {
+            return $this->giveUp(TemplateLearningEnums::REFUSED, $file, $project, [
+                'headline' => 'The proposal found the table by a single heading label, which would match too many other sheets to be saved unread.',
+                'proposal' => $attributes,
+                'findings' => $proposal['findings'] ?? null,
+            ]);
+        }
+
         $test = $this->tests->run($file, $business, $attributes);
 
         if (! ($test['passed'] ?? false)) {
@@ -245,6 +276,21 @@ class TemplateLearningService
 
             return $this->giveUp(TemplateLearningEnums::REFUSED, $file, $project, [
                 'headline' => $this->whyItFailed($test),
+                'proposal' => $attributes,
+                'checks' => $test['checks'] ?? null,
+                'findings' => $test['findings'] ?? null,
+            ]);
+        }
+
+        /*
+         * Unattended, so the review has to have actually happened. The checklist treats a review that
+         * could not be asked as a skip, which is right with an admin watching and for a machine with
+         * no key. Here nobody is watching, so where a key IS set and the review still errored
+         * (rate limit, refusal, no output budget) the proposal is held for a person instead.
+         */
+        if ($this->reviewWasLost($test)) {
+            return $this->giveUp(TemplateLearningEnums::REFUSED, $file, $project, [
+                'headline' => 'The proposed template passed its checks but its rows could not be reviewed: '.(string) ($test['review']['error'] ?? 'no answer'),
                 'proposal' => $attributes,
                 'checks' => $test['checks'] ?? null,
                 'findings' => $test['findings'] ?? null,
@@ -413,6 +459,16 @@ class TemplateLearningService
             return;
         }
 
+        /*
+         * One email per business per hour for the throttle. Each throttled upload is kept - the
+         * customer was promised it would be finished - but the first email says everything the
+         * hundredth would, and the upload limit is the only thing that bounds how many there are.
+         */
+        if ($attempt->outcome === TemplateLearningEnums::THROTTLED
+            && ! Cache::add('template-learning-throttle-mail:'.$attempt->business_id, true, now()->addHour())) {
+            return;
+        }
+
         try {
             $admins = User::query()->where('is_admin', true)->get();
 
@@ -442,6 +498,26 @@ class TemplateLearningService
         } catch (Throwable $exception) {
             report($exception);
         }
+    }
+
+    /**
+     * Take one of the business's attempts for this hour, atomically. False when none is left, in
+     * which case the slot is handed back so a refused attempt does not push the window forward.
+     */
+    private function reserveSlot(Business $business): bool
+    {
+        $limit = (int) config('templates.learning.hourly_limit');
+        $key = sprintf('template-learning:%d:%s', $business->id, now()->format('YmdH'));
+
+        Cache::add($key, 0, now()->addHours(2));
+
+        if (Cache::increment($key) > $limit) {
+            Cache::decrement($key);
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -496,6 +572,21 @@ class TemplateLearningService
             : 'NONE';
 
         return $attributes;
+    }
+
+    /**
+     * Whether a review was possible and did not happen. Nothing configured is not a loss.
+     *
+     * @param  array<string, mixed>  $test
+     */
+    private function reviewWasLost(array $test): bool
+    {
+        if (! app(AnthropicService::class)->isConfigured()) {
+            return false;
+        }
+
+        return ($test['review']['used'] ?? false) !== true
+            && ($test['summary']['checked'] ?? 0) > 0;
     }
 
     /**
