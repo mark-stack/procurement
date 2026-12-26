@@ -35,6 +35,9 @@ class CSK_BOLT_Implementation extends ProductBaseImplementation
                 'countersunk',
                 'countersink',
                 'csk',
+                "counter[\s-]sunk",                     //counter sunk
+                "\bc\/sk\b",                            //C/SK
+                "\bflat\s+head\s+(bolt|screw)\b",       //flat head bolt
             ],
             'nominalLengthRegex' => [
                 "x+(\d+)",      //x100

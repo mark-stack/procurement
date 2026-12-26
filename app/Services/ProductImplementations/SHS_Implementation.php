@@ -52,6 +52,10 @@ class SHS_Implementation extends ProductBaseImplementation
                 "\bHSS\s?(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]",  //HSS6X6X1/4
                 "\bTS\s?(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]",   //TS6X6X1/4
                 "square+\s+hollow+\s+section",
+                "\b(square|sq\.?)\s+(hollow\s+)?(tube|tubing|section)\b",                                      //Square tube 100x100x6
+                "(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]\s*\d+(?:\.\d+)?\s*(mm)?\s*(sq\.?\s*)?(tube|tubing)\b",  //100x100x6 tube, 100x100x6 SQ TUBE
+                "\b(tube|tubing)\s+(\d+(?:\.\d+)?)\s*[x*]\s*\\2\s*[x*]\s*\d",                                  //Tube 100x100x6
+                "\b\d+(\.\d+)?\s*SQ\.?\s*[x*]\s*\d",                                                            //100 SQ x 6
             ],
             'nominalLengthRegex' => [
 

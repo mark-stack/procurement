@@ -72,7 +72,7 @@ class DataClassificationService
 
     private const RHS_TOKENS = ['RHS', 'HSS', 'TS'];
 
-    private const SHS_TOKENS = ['SHS', 'HSS', 'TS'];
+    private const SHS_TOKENS = ['SHS', 'HSS', 'TS', 'SQ'];
 
     /**
      * Manufacturers' Standard Gauge for sheet steel, in millimeters. The number in "16GA" is a
@@ -1062,6 +1062,8 @@ class DataClassificationService
             'CSK', 'countersink', 'countersunk',
             'anchor', 'stud', 'chemset', 'chemical anchor', 'hd bolt', 'anchor rod',
             'allthread', 'threaded rod',
+            'all[\s-]thread', 'thread(?:ed)?\s?bar', 'studding', 'dynabolt', 'cast[\s-]in\s+bolt',
+            'counter[\s-]sunk', 'c\/sk',
             'nut',
             'washer',
             'screw',
@@ -1552,12 +1554,54 @@ class DataClassificationService
                 $resultFloat = $this->findNumberByRegexPatterns($productConfig[$regexLabel], $text);
             }
         }
+        //Special condition for FLAT: a size written before its token is read by magnitude, not position
+        elseif ($productConfig['productCategory'] === ProductEnums::FLAT->value
+            && in_array($regexLabel, ['nominalWidthRegex', 'nominalHeightRegex'], true)
+            && ($flatSize = $this->findFlatBarSize($text)) !== null) {
+            $resultFloat = $regexLabel === 'nominalWidthRegex' ? $flatSize[0] : $flatSize[1];
+        }
         //All other products
         else {
             $resultFloat = $this->findNumberByRegexPatterns($productConfig[$regexLabel], $text);
         }
 
         return $resultFloat;
+    }
+
+    /**
+     * A flat bar's width and thickness where the size comes BEFORE the token: "50x6 FB", "50x6 FLAT",
+     * "50mm x 6mm flat bar", "FB-50x6". Returned as [width, thickness], or null for a form this does
+     * not own, which the category's own patterns then read.
+     *
+     * The merchants write width first and the detailers thickness first, and the two cannot be told
+     * apart by position - but a flat bar is always wider than it is thick, so the larger number is the
+     * width. The patterns that were reading "50x6 FLAT" by position took the 6 as the width and found
+     * no thickness at all, and "100x10 flatbar" came back the wrong way round.
+     *
+     * @return array{0: float, 1: float}|null
+     */
+    private function findFlatBarSize(string $text): ?array
+    {
+        $number = '(\d+(?:\.\d+)?)';
+
+        //Hyphenated, and width first by definition: FB-50x6
+        if (preg_match('/\bFB-\s?'.$number.'\s*[x*]\s*'.$number.'/i', $text, $m) === 1) {
+            return [(float) $m[1], (float) $m[2]];
+        }
+
+        $pattern = '/(?<![\d.x*])(?<![x*]\s)(?<![x*]\s\s)'.$number.'\s*(?:mm)?\s*[x*]\s*'.$number
+            .'\s*(?:mm)?(?:\s*[x*]\s*\d+(?:\.\d+)?\s*(?:mm)?)?\s*(?:MS\s+|mild\s+steel\s+)?(?:FB|FL|flat\s?bar|flat|bar)\b/i';
+
+        if (preg_match($pattern, $text, $m) === 1) {
+            //Equal figures are a square bar, which is not a flat bar
+            if ((float) $m[1] === (float) $m[2]) {
+                return null;
+            }
+
+            return [max((float) $m[1], (float) $m[2]), min((float) $m[1], (float) $m[2])];
+        }
+
+        return null;
     }
 
     private function findNumberByRegexPatterns(array $regexPatterns, string $text): ?float
@@ -1765,6 +1809,22 @@ class DataClassificationService
         $numbers = array_map('floatval', $found[0]);
 
         /*
+         * "100 x 50 RHS x 3" and "125x75UA8" put the profile token INSIDE the dimensions, so the group
+         * stops at two numbers and the thickness sits on the far side of the token. It is taken only
+         * where it is smaller than both - a figure that is not is a length ("150x100 RHS 6000") and
+         * stays out, as it always has.
+         */
+        if (count($numbers) === 2) {
+            $after = substr($text, $group['offset'] + strlen($group['text']));
+            $alternation = implode('|', array_map(fn (string $token) => preg_quote($token, '/'), $tokens));
+
+            if (preg_match('/^\s*(?:'.$alternation.')\s*[x*]?\s*(\d+(?:\.\d+)?)(?![\d.])/i', $after, $trailing) === 1
+                && (float) $trailing[1] < min($numbers)) {
+                $numbers[] = (float) $trailing[1];
+            }
+        }
+
+        /*
          * A group with more numbers than the section has dimensions picked up a neighbour
          * across an "x" - a length, most often. Keep the end of the run the token is on.
          */
@@ -1787,7 +1847,7 @@ class DataClassificationService
          * size leads the token and the wall trails it.
          */
         foreach ($tokens as $token) {
-            $pattern = '/(\d+(?:\.\d+)?)\s*'.preg_quote($token, '/').'\s*(\d+(?:\.\d+)?)/i';
+            $pattern = '/(\d+(?:\.\d+)?)\s*'.preg_quote($token, '/').'\s*[x*]?\s*(\d+(?:\.\d+)?)/i';
 
             if (preg_match($pattern, $text, $matches) === 1) {
                 $numbers = [(float) $matches[1], (float) $matches[2]];

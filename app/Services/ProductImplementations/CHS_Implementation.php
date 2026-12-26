@@ -43,6 +43,19 @@ class CHS_Implementation extends ProductBaseImplementation
                  */
                 "\bHSS\s?\d+(\.\d+)?\s?[x*]\s?\d+(\.\d+)?(?!\s?[x*])",    //HSS6.625X0.280 - two numbers, not three
                 "\bPIPE\s?\d+(\.\d+)?\s?(STD|XS|XXS|SCH)",  //PIPE6STD
+                /*
+                 * The words a buyer uses for the same section. "tube" and "pipe" are only read against
+                 * a diameter-and-wall pair - two numbers, never three, because three is a square or
+                 * rectangular tube and those categories claim it.
+                 */
+                "(\d+(\.\d+)?)\s*nb\b",                                 //100 NB Medium pipe
+                "circular+\s+hollow+\s+section",                        //114.3x3.6 Circular Hollow Section
+                "\bround\s+(tube|tubing|pipe)\b",                       //Round tube 88.9x3.2
+                "\bCHS-\d",                                             //CHS-114.3x3.6
+                "\b(pipe|tube|tubing)\s+\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?(?![\d.]|\s*[x*]\s*\d)",   //Pipe 114.3x3.6
+                "(?<![\d.x*])(?<![x*]\s)(?<![x*]\s\s)\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*(pipe|tube|tubing)\b",   //114.3x3.6 pipe
+                //An American nominal pipe size, written in inches: 4" CHS, 4in schedule 40 pipe
+                '\d+(\.\d+)?(\s*[-\s]\s*\d+\s*\/\s*\d+)?\s*("|in\b|inch\b)\s*(sch(edule)?\s*\d+\s*)?(CHS|pipe)\b',
             ],
             'nominalLengthRegex' => [
 
@@ -61,6 +74,10 @@ class CHS_Implementation extends ProductBaseImplementation
                  * the WALL - an 8.2mm pipe. Last pattern wins, so this settles it.
                  */
                 "(?<num>\d+(\.\d+)?)\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*CHS\b",   //219.1x8.2 CHS
+                "(?<num>\d+(\.\d+)?)\s*nb\b",               //100 NB
+                //The same diameter-and-wall pair under the other names, and leading the token
+                "(?<![\d.x*])(?<![x*]\s)(?<![x*]\s\s)(?<num>\d+(\.\d+)?)\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*(pipe|tube|tubing|circular\s+hollow\s+section)\b",   //114.3x3.6 pipe
+                "\b(CHS|pipe|tube|tubing)[-\s]+(?<num>\d+(\.\d+)?)\s*[x*]\s*\d",                                    //CHS-114.3x3.6, Pipe 114.3x3.6
             ],
             'nominalHeightRegex' => [
 

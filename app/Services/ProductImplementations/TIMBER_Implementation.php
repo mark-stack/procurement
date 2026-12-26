@@ -36,6 +36,10 @@ class TIMBER_Implementation extends ProductBaseImplementation
                 "\bTimber\b",           //Timber 90x45
                 "\bGlulam\b",           //Glulam beam
                 "\bLaminated\s+Veneer\b",
+                "\bMGP\s?(10|12|15)\b",             //90x45 MGP10
+                "\b(pine|hardwood|softwood|oregon|douglas\s+fir)\b",   //90x45 Treated pine, 200x50 Hardwood
+                //A stress grade (F7, F17) or a treatment hazard class (H2, T2) after a size. Alone either is a part mark
+                "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s+(F\s?\d{1,2}|[HT][2-6])\b",   //90x45 F17, 90x35 H2
             ],
             'nominalLengthRegex' => [],
             'nominalWidthRegex' => [],

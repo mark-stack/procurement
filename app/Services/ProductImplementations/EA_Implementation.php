@@ -37,7 +37,7 @@ class EA_Implementation extends ProductBaseImplementation
              * where EA is the unit "each", which is how most American BOMs write a quantity.
              */
             'productRegex' => [
-                "\bEA\s?\d+(\.\d+)?\s*[x*]\s*\d+",                                          //EA100*100*10
+                "\bEA[-\s]?\d+(\.\d+)?\s*[x*]\s*\d+",                                       //EA100*100*10, EA-100x100x10
                 "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*EA\b",     //100x100x10 EA
                 "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*(mm)?\s*EA\b",                          //100 x 100mm EA
                 "equal+\s+angle",
@@ -51,6 +51,10 @@ class EA_Implementation extends ProductBaseImplementation
                  */
                 "\bL\s?(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]",    //L100X100X10, L4X4X1/2
                 "\bA\s?(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]",    //A100x100x10
+                //The word or the letter written AFTER the legs, equal ones only: "75x75x6 angle", "75x75x6 L"
+                "(\d+(?:\.\d+)?)\s*[x*]\s*\\1\s*[x*]\s*\d+(?:\.\d+)?\s*(mm)?\s*(angle|L\b(?!\s*=))",
+                //Leg and thickness run together around the token, with no space: 75EA6. Spaced, "75 EA 6" is a quantity of each
+                "(?<![\d.x*])\d+(\.\d+)?EA\d+(\.\d+)?\b",
             ],
             'nominalLengthRegex' => [
 

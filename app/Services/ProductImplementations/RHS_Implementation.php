@@ -41,6 +41,10 @@ class RHS_Implementation extends ProductBaseImplementation
                 "\bHSS\s?(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]",  //HSS6X4X1/4
                 "\bTS\s?(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]",   //TS8X4X1/4
                 "rectangular+\s+hollow+\s+section",
+                //Tube, by the same rule as HSS above: the faces must differ, or it is square
+                "\brect(angular)?\.?\s+(hollow\s+)?(tube|tubing)\b",                                                    //Rect tube 100x50x3
+                "(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]\s*\d+(?:\.\d+)?\s*(mm)?\s*(tube|tubing)\b",   //100x50x3 tube
+                "\b(tube|tubing)\s+(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\2\s*[x*])\d+(?:\.\d+)?\s*[x*]\s*\d",                   //Tube 100x50x3
             ],
             'nominalLengthRegex' => [
 
