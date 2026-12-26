@@ -70,7 +70,7 @@ class SheetReader
             }
         };
 
-        $rows = Excel::toArray($import, $source)[0] ?? [];
+        $rows = Excel::toArray($import, $source, null, self::sniffedType($source))[0] ?? [];
 
         while ($rows !== [] && self::isBlank(end($rows))) {
             array_pop($rows);
@@ -94,6 +94,31 @@ class SheetReader
         }
 
         return $rows;
+    }
+
+    /**
+     * What the file is, from its contents - not from the name somebody gave it.
+     *
+     * A real .xlsx saved as "list.xls", an old .xls renamed ".xlsx" and a file with no extension
+     * all pass validation (which sniffs) and used to fail in the reader (which went by the name).
+     * Null leaves the choice to the library, which is what happens for anything that is not one
+     * of the two formats we accept.
+     */
+    private static function sniffedType(UploadedFile|string $source): ?string
+    {
+        $path = $source instanceof UploadedFile ? $source->getRealPath() : $source;
+
+        if (! is_string($path) || ! is_file($path)) {
+            return null;
+        }
+
+        try {
+            $type = IOFactory::identify($path);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return in_array($type, ['Xlsx', 'Xls'], true) ? $type : null;
     }
 
     /**
