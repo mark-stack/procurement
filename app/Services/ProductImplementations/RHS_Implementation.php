@@ -91,7 +91,12 @@ class RHS_Implementation extends ProductBaseImplementation
         ?float $kg_per_m,
         ?string $material,
     ): string {
-        return $nominal_height.'x'.$nominal_width.'x'.$wall.' RHS';
+        //Name the coating, painted included: left unmarked, the default read as 'no information' beside a
+        //galvanised (DuraGal) item of the same size in the clarification list.
+        $coating = trim((string) $actualSurface);
+        $coating = $coating === '' ? '' : ' '.$coating;
+
+        return $nominal_height.'x'.$nominal_width.'x'.$wall.' RHS'.$coating;
     }
 
     public function generalProductDefinition(): array
