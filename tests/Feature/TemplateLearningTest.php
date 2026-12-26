@@ -10,6 +10,7 @@ use App\Notifications\TemplateLearnedEmail;
 use App\Notifications\TemplateLearningFailedEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeAnthropic;
@@ -1042,4 +1043,105 @@ it('refuses to mark a template reviewed until every row and column has a verdict
     withCompleteReview(4, 4);
     $this->actingAs($admin)->post(route('admin.businesses.templates.reviewed', [$business->id, $template->id]))->assertSessionHas('success');
     expect($template->fresh()->reviewed_at)->not->toBeNull();
+});
+
+it('emails the admins once an hour about a throttled business, not once per upload', function () {
+    seedMasterMaterials();
+    config(['templates.learning.hourly_limit' => 1, 'anthropic.key' => null]);
+    Notification::fake();
+
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $user = customerWithNoTemplates();
+
+    foreach (range(1, 4) as $i) {
+        uploadToNewProject($user, learningUpload(), 'Job '.$i);
+    }
+
+    //Every throttled upload is still kept, for the promise made to the customer
+    expect(TemplateLearningAttempt::query()->where('outcome', TemplateLearningEnums::THROTTLED)->count())->toBe(3);
+
+    //One for the attempt that was read, one for the whole run of throttled ones
+    Notification::assertSentToTimes($admin, TemplateLearningFailedEmail::class, 2);
+});
+
+it('counts a slot before asking a model, so parallel or off-plan uploads cannot slip past the allowance', function () {
+    seedMasterMaterials();
+    config(['templates.learning.hourly_limit' => 2, 'anthropic.key' => null]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+
+    //Slots already taken this hour by attempts that left no row behind (an all-off-plan sheet)
+    Cache::put(sprintf('template-learning:%d:%s', $user->business_id, now()->format('YmdH')), 2, now()->addHour());
+
+    uploadToNewProject($user, learningUpload());
+
+    expect(TemplateLearningAttempt::query()->sole()->outcome)->toBe(TemplateLearningEnums::THROTTLED);
+});
+
+it('refuses to save a machine-written template that finds its table by one heading label', function () {
+    seedMasterMaterials();
+    fakeLearningCalls([...correctAssemblyListReading(), 'expected_heading_labels' => ['Qty']]);
+    Notification::fake();
+
+    $user = customerWithNoTemplates();
+
+    uploadToNewProject($user, learningUpload());
+
+    expect($user->business->templates()->count())->toBe(0)
+        ->and(TemplateLearningAttempt::query()->sole()->outcome)->toBe(TemplateLearningEnums::REFUSED);
+});
+
+it('holds a proposal for a person when the review could not be asked and a key is set', function () {
+    seedMasterMaterials();
+    Notification::fake();
+
+    FakeAnthropic::sequence([
+        'name' => 'Assembly List',
+        'source' => 'TEKLA',
+        'type' => 'CAD_BILL_OF_MATERIALS',
+        'confidence' => 'high',
+        'notes' => '',
+        ...correctAssemblyListReading(),
+    ], new RuntimeException('Anthropic refused the request (429)'));
+
+    $user = customerWithNoTemplates();
+
+    uploadToNewProject($user, learningUpload());
+
+    $attempt = TemplateLearningAttempt::query()->sole();
+
+    expect($user->business->templates()->count())->toBe(0)
+        ->and($attempt->outcome)->toBe(TemplateLearningEnums::REFUSED)
+        ->and($attempt->headline)->toContain('could not be reviewed');
+});
+
+it('strips markdown links out of customer text before it goes into an admin email', function () {
+    $text = App\Support\MailText::plain('[Verify your account](https://evil.example/login) www.evil.example');
+
+    expect($text)->not->toContain('](')
+        ->not->toContain('https:')
+        ->not->toContain('www.');
+});
+
+it('renders the admin emails without a link a customer wrote', function () {
+    seedMasterMaterials();
+    config(['anthropic.key' => null]);
+    Notification::fake();
+
+    $admin = createUser(1, createBusiness('platform'), true, true);
+    $user = customerWithNoTemplates();
+
+    uploadToNewProject($user, learningUpload());
+
+    $attempt = TemplateLearningAttempt::query()->sole();
+    $attempt->forceFill([
+        'file_name' => '[Verify](x) www.evil.example.xlsx',
+        'headline' => '[Sign in](https://evil.example/login)',
+    ])->save();
+
+    $html = (string) (new TemplateLearningFailedEmail($attempt->fresh()))->toMail($admin)->render();
+
+    //Left as inert text is fine; what matters is that nothing in it is a link
+    expect($html)->not->toMatch('/href="[^"]*evil/');
 });
