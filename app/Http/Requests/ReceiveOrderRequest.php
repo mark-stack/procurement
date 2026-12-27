@@ -53,6 +53,13 @@ class ReceiveOrderRequest extends FormRequest
             'nonconformance' => ['nullable', Rule::enum(GoodsReceiptNonconformanceEnums::class)],
             //Long enough for "two bars short, Kev is chasing Monday's load", short enough to stay a note
             'note' => ['nullable', 'string', 'max:500'],
+
+            /*
+             * The day the steel actually arrived, when that is not today. Booking a Friday load in on
+             * Monday used to measure it as three days late, because the measurement took the day of the
+             * press. Never in the future, and not older than the window a late entry is plausible for.
+             */
+            'delivered_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(60)->toDateString()],
         ];
     }
 
@@ -90,6 +97,13 @@ class ReceiveOrderRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    public function deliveredOn(): ?\Illuminate\Support\Carbon
+    {
+        $value = $this->validated('delivered_on');
+
+        return $value === null ? null : \Illuminate\Support\Carbon::parse($value);
     }
 
     public function docketNumber(): ?string

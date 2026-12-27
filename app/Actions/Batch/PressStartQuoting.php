@@ -6,6 +6,7 @@ use App\Formatters\NestingFormatter;
 use App\Models\Batch;
 use App\Models\ImportRun;
 use App\Models\Template;
+use App\Exceptions\StaleNestingPlanException;
 use App\Exceptions\UnorderableNestException;
 use App\Models\User;
 use App\PrerequisiteConditions\PrerequisiteConditions;
@@ -47,7 +48,7 @@ class PressStartQuoting
     /**
      * @return array{allowed: bool, batch: ?Batch, refusal: ?string}
      */
-    public function handle(User $user): array
+    public function handle(User $user, ?string $plan = null): array
     {
         $business = $user->business;
 
@@ -149,8 +150,8 @@ class PressStartQuoting
              * request and - now - a bell pressed on one screen while the card is pressed on another
              * all arrive here holding the same list of unbatched pieces.
              */
-            $batch = StartQuoting::run($user, $business, $piecesReadyForBatching);
-        } catch (UnorderableNestException $e) {
+            $batch = StartQuoting::run($user, $business, $piecesReadyForBatching, $plan);
+        } catch (StaleNestingPlanException|UnorderableNestException $e) {
             //Rolled back like any other throw, but the reason is the user's to act on
             return ['allowed' => true, 'batch' => null, 'refusal' => $e->getMessage()];
         } catch (Throwable $e) {
