@@ -1792,6 +1792,7 @@ class NestingFormatter
             return $this->fillOffcuts($offcutInventory, $cutLengthsRequired, $lettersProjectArray, $kerf, $fill);
         }
 
+        /** @var array<int, array<string, mixed>> $utilisedOffcuts */
         $utilisedOffcuts = [];
 
         $depletableOffcutInventory = $offcutInventory;
@@ -1932,7 +1933,7 @@ class NestingFormatter
         array $fill,
     ): array {
         $shelf = array_values($offcutInventory);
-        if (($fill['order'] ?? 'asc') === 'desc') {
+        if ($fill['order'] === 'desc') {
             $shelf = array_reverse($shelf);
         }
 
@@ -2076,7 +2077,7 @@ class NestingFormatter
      * Take one cut out of the offcut inventory at random, or decline the shelf for it.
      *
      * @param  array<string, mixed>  $cutData
-     * @param  array<int, array<string, mixed>>  $utilisedOffcuts
+     * @param  array<int, array>  $utilisedOffcuts
      * @param  array<int, array<string, mixed>>  $depletableOffcutInventory
      */
     private function placeCutIntoOffcutsAtRandom(
