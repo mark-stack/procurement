@@ -39,6 +39,28 @@ class Batch extends Model
     /** @use HasFactory<\Database\Factories\BatchFactory> */
     use BelongsToSandbox, HasFactory;
 
+    /**
+     * The merchants' certificates against this batch, or against any order on it, cascade away with
+     * it in the database; the PDFs go with them here. See FilesFollowingRows.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Batch $batch): void {
+            \App\Support\FilesFollowingRows::hold(
+                $batch,
+                MaterialCertificate::DISK,
+                MaterialCertificate::query()
+                    ->where(fn ($q) => $q->where('batch_id', $batch->id)->orWhereIn('order_id', Order::query()->where('batch_id', $batch->id)->select('id')))
+                    ->whereNotNull('path')
+                    ->whereNull('file_disposed_at')
+                    ->pluck('path')
+                    ->all(),
+            );
+        });
+
+        static::deleted(fn (Batch $batch) => \App\Support\FilesFollowingRows::release($batch));
+    }
+
     protected $guarded = [];
 
     /*

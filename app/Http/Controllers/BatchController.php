@@ -88,6 +88,22 @@ class BatchController extends Controller
              * constraint on a row this could not see and the whole unwind threw - permanently, since
              * nothing in the app can reach such a row to tidy it up.
              */
+            //The orders go by query, which fires no model events, so their certificates' PDFs are held
+            //against the batch here and removed with it once the unwind has committed
+            \App\Support\FilesFollowingRows::hold(
+                $batch,
+                \App\Models\MaterialCertificate::DISK,
+                \App\Models\MaterialCertificate::query()
+                    ->whereIn('order_id', Order::query()
+                        ->where('batch_id', $batch->id)
+                        ->orWhereIn('quote_id', $batch->quotes()->pluck('id'))
+                        ->select('id'))
+                    ->whereNotNull('path')
+                    ->whereNull('file_disposed_at')
+                    ->pluck('path')
+                    ->all(),
+            );
+
             Order::query()
                 ->where('batch_id', $batch->id)
                 ->orWhereIn('quote_id', $batch->quotes()->pluck('id'))

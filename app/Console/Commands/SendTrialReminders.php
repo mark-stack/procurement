@@ -79,20 +79,37 @@ class SendTrialReminders extends Command
         $candidates = Business::query()
             ->whereNotNull('trial_ends_at')
             ->whereBetween('trial_ends_at', [now(), now()->addDays($marks->max())])
+            ->orderBy('id')
             ->get();
 
         foreach ($candidates as $business) {
+            try {
+                $sent += $this->remindOne($billing, $business, $marks);
+            } catch (\Throwable $e) {
+                //One business's bad data or mail failure must not stop the ones after it, run after run
+                report($e);
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * @param  Collection<int, int>  $marks
+     */
+    private function remindOne(Billing $billing, Business $business, Collection $marks): int
+    {
             $state = $billing->state($business);
 
             //Subscribed, or on a paid-by-invoice grant, since the query above was written
             if (! $state->onTrial()) {
-                continue;
+                return 0;
             }
 
             $owner = $this->owner($business);
 
             if ($owner === null) {
-                continue;
+                return 0;
             }
 
             $daysRemaining = $state->daysRemaining() ?? 0;
@@ -111,7 +128,7 @@ class SendTrialReminders extends Command
             $reached = $marks->filter(fn (int $mark): bool => $daysRemaining <= $mark);
 
             if ($reached->isEmpty() || $reached->every(fn (int $mark): bool => $this->markSent($owner, $business, $mark))) {
-                continue;
+                return 0;
             }
 
             $owner->notify(new TrialEndingEmail($business, $daysRemaining));
@@ -122,10 +139,7 @@ class SendTrialReminders extends Command
                 }
             }
 
-            $sent++;
-        }
-
-        return $sent;
+            return 1;
     }
 
     private function notifyEnded(Billing $billing): int
@@ -136,24 +150,29 @@ class SendTrialReminders extends Command
         $candidates = Business::query()
             ->whereNotNull('trial_ends_at')
             ->whereBetween('trial_ends_at', [now()->subDays(self::ENDED_WINDOW_DAYS), now()])
+            ->orderBy('id')
             ->get();
 
         foreach ($candidates as $business) {
-            //Read-only is the whole point of the email, so anyone who is not read-only bought
-            //something in time and must not be told their account has stopped
-            if ($billing->state($business)->allowsWrites()) {
-                continue;
+            try {
+                //Read-only is the whole point of the email, so anyone who is not read-only bought
+                //something in time and must not be told their account has stopped
+                if ($billing->state($business)->allowsWrites()) {
+                    continue;
+                }
+
+                $owner = $this->owner($business);
+
+                if ($owner === null || ($this->alreadySent($owner, $business, $this->endedType($business)) || $this->alreadySent($owner, $business, self::ENDED))) {
+                    continue;
+                }
+
+                $owner->notify(new TrialEndingEmail($business, null));
+                $this->log($owner, $business, $this->endedType($business));
+                $sent++;
+            } catch (\Throwable $e) {
+                report($e);
             }
-
-            $owner = $this->owner($business);
-
-            if ($owner === null || ($this->alreadySent($owner, $business, $this->endedType($business)) || $this->alreadySent($owner, $business, self::ENDED))) {
-                continue;
-            }
-
-            $owner->notify(new TrialEndingEmail($business, null));
-            $this->log($owner, $business, $this->endedType($business));
-            $sent++;
         }
 
         return $sent;

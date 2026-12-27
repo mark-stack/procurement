@@ -211,8 +211,8 @@ class DisposeOfExpiredRecords extends Command
             'automatic' => 'Telescope entries are debug output rather than a record, so theirs is the one '
                 .'automatic disposal here: telescope:prune runs nightly from routes/console.php against the '
                 .$rule['retain_days'].'-day period in config/retention.php. There is nothing to authorise.',
-            default => 'A project is deleted by its owner, from the projects screen, one at a time - and the '
-                .'change log records it. Deleting them in bulk would take batches, pieces, orders, bars, '
+            default => 'A project is meant to be deleted by its owner, one at a time - but no such screen exists yet, '
+                .'so for now they are only reported. Deleting them in bulk would take batches, pieces, orders, bars, '
                 .'offcuts and certificates with them across every customer at once, which is not a button '
                 .'worth having. `records:dispose` with no arguments lists which ones are eligible.',
         });
@@ -354,6 +354,6 @@ class DisposeOfExpiredRecords extends Command
         'application' => 'this command',
         'dba' => 'the database administrator, authorised here',
         'automatic' => 'telescope:prune, nightly',
-        'owner' => 'the project owner, one at a time',
+        'owner' => 'the project owner, one at a time (no screen does this yet)',
     ];
 }

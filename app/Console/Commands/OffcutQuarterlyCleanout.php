@@ -55,26 +55,35 @@ class OffcutQuarterlyCleanout extends Command
                     continue;
                 }
 
-                $candidates = $cleanout->candidates($business);
+                try {
+                    $candidates = $cleanout->candidates($business);
 
-                /*
-                 * Nothing to clear, and no mark written. A quarter in which the rack was clean
-                 * should not stop the next run noticing that it no longer is, which is what logging
-                 * an empty result would do.
-                 */
-                if ($candidates->isEmpty()) {
-                    continue;
+                    if ($candidates->isEmpty()) {
+                        continue;
+                    }
+
+                    //Marked before it is sent and taken back if the send throws: a crash between the two
+                    //then retries the notice instead of sending it twice
+                    $mark = $this->mark($recipient, $business, $quarter);
+
+                    try {
+                        $recipient->notify(new OffcutCleanoutDue(
+                            $business,
+                            $candidates->count(),
+                            (float) $candidates->sum('net_drain'),
+                            $quarter,
+                        ));
+                    } catch (\Throwable $e) {
+                        $mark->delete();
+
+                        throw $e;
+                    }
+
+                    $raised++;
+                } catch (\Throwable $e) {
+                    //One yard's bad data does not cost the rest their quarterly notice
+                    report($e);
                 }
-
-                $recipient->notify(new OffcutCleanoutDue(
-                    $business,
-                    $candidates->count(),
-                    (float) $candidates->sum('net_drain'),
-                    $quarter,
-                ));
-
-                $this->mark($recipient, $business, $quarter);
-                $raised++;
             }
         });
 
@@ -117,9 +126,9 @@ class OffcutQuarterlyCleanout extends Command
             ->exists();
     }
 
-    private function mark(User $recipient, Business $business, string $quarter): void
+    private function mark(User $recipient, Business $business, string $quarter): NotificationLog
     {
-        NotificationLog::create([
+        return NotificationLog::create([
             'recipient_user_id' => $recipient->id,
             'unique_model_id' => $business->id,
             'type' => self::PREFIX.$quarter,

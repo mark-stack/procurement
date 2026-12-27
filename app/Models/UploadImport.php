@@ -136,9 +136,29 @@ class UploadImport extends Model
         return $this->status === self::FINISHED;
     }
 
-    public function markRunning(): void
+    /**
+     * Take the upload for this worker, unless somebody has already closed it.
+     *
+     * A compare-and-set rather than an update of whatever this instance last read: the stuck-upload
+     * sweeper can finish an upload - and delete its project - between the worker loading the row and
+     * calling this, and a plain update turned that FINISHED row back into RUNNING.
+     *
+     * @return bool Whether this caller now holds it
+     */
+    public function markRunning(): bool
     {
-        $this->update(['status' => self::RUNNING, 'started_at' => now()]);
+        $claimed = self::query()
+            ->whereKey($this->id)
+            ->where('status', '!=', self::FINISHED)
+            ->update(['status' => self::RUNNING, 'started_at' => now()]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        $this->refresh();
+
+        return true;
     }
 
     /**
@@ -154,11 +174,27 @@ class UploadImport extends Model
         }
     }
 
-    public function finish(bool $succeeded, ?string $message): void
+    /**
+     * Close it, once. The first caller to get here - the job, its failed() hook or the sweeper - writes
+     * the outcome; a later one finds it closed and leaves the first answer standing.
+     *
+     * @return bool Whether this call was the one that closed it
+     */
+    public function finish(bool $succeeded, ?string $message): bool
     {
-        $this->update(['status' => self::FINISHED, 'succeeded' => $succeeded, 'message' => $message, 'finished_at' => now()]);
+        $closed = self::query()
+            ->whereKey($this->id)
+            ->where('status', '!=', self::FINISHED)
+            ->update(['status' => self::FINISHED, 'succeeded' => $succeeded, 'message' => $message, 'finished_at' => now()]);
 
+        if ($closed === 0) {
+            return false;
+        }
+
+        $this->refresh();
         $this->discardFiles();
+
+        return true;
     }
 
     /**
