@@ -91,9 +91,11 @@ class MaterialCertificate extends Model
              * batch is not yet closed, but its certificate is by then the evidence behind steel in the
              * yard, and the removal leaves no trace of who did it. See Batch::isCommittedByMarks.
              */
-            return $this->batch !== null
-                && ! $this->batch->done
-                && ! $this->batch->isCommittedByMarks();
+            $batch = $this->batch;
+
+            return $batch instanceof Batch
+                && ! $batch->done
+                && ! $batch->isCommittedByMarks();
         }
 
         //order_id was non-nullable here, but a cert whose order has gone is not something to refuse over

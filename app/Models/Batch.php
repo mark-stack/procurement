@@ -381,7 +381,9 @@ class Batch extends Model
 
         $formatter = new SupplierFormatter;
         //As they stood when the batch was nested, where that was written down
-        $retainedGroups = is_array($this->nesting_settings) ? ($this->nesting_settings[NestingSettings::SUPPLIER_GROUPS_KEY] ?? null) : null;
+        //getAttribute: the migration-derived column type is wrong for this JSON column and static analysis believes it
+        $settings = $this->getAttribute('nesting_settings');
+        $retainedGroups = is_array($settings) ? ($settings[NestingSettings::SUPPLIER_GROUPS_KEY] ?? null) : null;
         $supplierGroups = is_array($retainedGroups) ? $retainedGroups : $formatter->supplierGroups($business);
 
         /*
