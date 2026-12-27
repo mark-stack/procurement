@@ -263,7 +263,7 @@ it('would be a disaster if the page did not flag settings that buy steel to rack
         ->get(route('admin.nesting.algorithm', $business->id))
         ->assertInertia(fn ($page) => $page
             ->where('invariant.holds', false)
-            ->where('invariant.marginalRetainedValue', 1.47)
+            ->where('invariant.marginalRetainedValue', 1.515)
         );
 });
 
@@ -414,7 +414,7 @@ it('would be a disaster if the dials could be set to buy steel in order to rack 
 
     expect(session('errors')->first('offcut_retention_cap'))
         ->toContain('0.98')
-        ->toContain('1.47');
+        ->toContain('1.515');
 
     //And nothing was written
     expect((float) $business->fresh()->offcut_retention_cap)->toBe(0.6);
@@ -514,4 +514,52 @@ it('refuses a scrap threshold as long as the reference stock length', function (
     $this->actingAs($admin)
         ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['scrap_threshold_mm' => 12000]))
         ->assertSessionHasErrors('scrap_threshold_mm');
+});
+
+it('would be a disaster if a high scrap threshold let a retention cap through that buys steel to rack it', function () {
+    //1.5 x 0.6 = 0.9 passed the old guard, but at a 6,000mm threshold the true slope is 1.2
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+            'scrap_threshold_mm' => 6000,
+            'offcut_retention_cap' => 0.6,
+            'purchase_cost_weight' => 1.0,
+        ]))
+        ->assertSessionHasErrors('offcut_retention_cap');
+
+    expect(NestingCostModelBound())->toBeGreaterThan(1.0);
+});
+
+function NestingCostModelBound(): float
+{
+    return App\Services\NestingCostModel::maxMarginalRetention(0.6, 6000, 12000);
+}
+
+it('would be a disaster if steel could be priced at nothing per tonne', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+            'material_cost_per_tonne' => 0,
+        ]))
+        ->assertSessionHasErrors('material_cost_per_tonne');
+});
+
+it('would be a disaster if an old batch picked up a platform default added after it was nested', function () {
+    $business = new App\Models\Business(['material_cost_per_tonne' => 2000]);
+    $live = App\Services\SupplierGroupCosts::effectiveFor($business, 'ALUMINIUM_MERCHANT');
+    expect($live['material_cost_per_tonne'])->toBe(7500.0);
+
+    $retained = new App\Models\Business(['material_cost_per_tonne' => 2000]);
+    $retained->setAttribute(App\Services\NestingSettings::PLATFORM_RETAINED_KEY, true);
+    //And asOf() really sets it, which mass assignment would not
+    $batch = App\Models\Batch::factory()->make(['nesting_settings' => ['material_cost_per_tonne' => 2000]]);
+    $carrier = App\Services\NestingSettings::asOf($batch, $business);
+    expect(App\Services\SupplierGroupCosts::effectiveFor($carrier, 'ALUMINIUM_MERCHANT'))->toBe([]);
+
+    expect(App\Services\SupplierGroupCosts::effectiveFor($retained, 'ALUMINIUM_MERCHANT'))->toBe([])
+        ->and(App\Services\SupplierGroupCosts::effective($retained))->toBe([]);
 });

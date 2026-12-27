@@ -10,6 +10,7 @@ use App\Models\Concerns\BelongsToSandbox;
 use App\Services\BatchStages;
 use App\Services\NestingCostModel;
 use App\Services\NestingSettings;
+use App\Services\SupplierGroupCosts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -288,6 +289,10 @@ class Batch extends Model
      * point: the coefficients behind it are editable, so a figure re-derived today would answer
      * "what would this batch cost if we nested it now" to a question that asked what it cost.
      *
+     * THIS IS THE SCORE THE SEARCH RANKED ON, NOT A CASH FIGURE. Every bought bar is charged in full and
+     * scrap and kerf are charged again on top, rack value is credited and handling time is priced. Use it
+     * to compare nests, never against an invoice or as a saving.
+     *
      * NULL FOR A NEST THAT DID NOT PLACE EVERY CUT, and that is the important one. The cost the
      * search minimised carries UNMADE_CUT_PENALTY - a billion dollars a cut - so that nothing can
      * buy its way past a part the workshop does not get. That makes it a perfectly good number to
@@ -327,7 +332,11 @@ class Batch extends Model
 
             //Only a product that actually bought new stock was charged the overhead
             if ((float) ($product->nested['totals']['newStock']['total'] ?? 0) > 0) {
-                $buyingCategories[] = $product->product_category ?? null;
+                $buyingCategories[] = [
+                    'category' => $product->product_category ?? null,
+                    //The merchant whose rates the nest was charged at - aluminium round bar is a ROUND
+                    'cost_group' => SupplierGroupCosts::forProduct($product->product_category ?? null, $product->material ?? null),
+                ];
             }
         }
 
@@ -356,7 +365,7 @@ class Batch extends Model
      * leaving the over-count in place is the safe direction: it overstates what a nest cost, which
      * is the direction that favours using what is already on the rack.
      *
-     * @param  array<int, string|null>  $buyingCategories  the product category of each product that bought
+     * @param  array<int, array{category: ?string, cost_group: ?string}>  $buyingCategories  each product that bought, with the merchant its nest was charged as
      */
     private function duplicatedOrderOverhead(array $buyingCategories): float
     {
@@ -384,51 +393,52 @@ class Batch extends Model
          * HOW MANY are deducted is unchanged, deliberately. Only the rate each one is priced at
          * moves, and only for a business that has said a merchant charges something different.
          */
-        $countsByGroup = [];
-        $unmatched = 0;
+        $settings = NestingSettings::asOf($this, $business);
 
-        foreach ($buyingCategories as $category) {
+        //Overhead each buying nest was charged, bucketed by the order it really lands on
+        $chargesByOrder = [];
+        $unmatched = [];
+
+        foreach ($buyingCategories as $buying) {
             $group = null;
 
             foreach ($supplierGroups as $name => $includedProducts) {
-                if (in_array($category, $includedProducts, true)) {
+                if (in_array($buying['category'], $includedProducts, true)) {
                     $group = (string) $name;
 
                     break;
                 }
             }
 
-            $group === null ? $unmatched++ : $countsByGroup[$group] = ($countsByGroup[$group] ?? 0) + 1;
-        }
+            //Priced as the nest was charged: by the merchant it was costed as, not the order it rides on
+            $charge = (new NestingCostModel($settings, null, null, $buying['cost_group']))->orderOverheadCost();
 
-        $settings = NestingSettings::asOf($this, $business);
+            if ($group === null) {
+                $unmatched[] = $charge;
+            } else {
+                $chargesByOrder[$group][] = $charge;
+            }
+        }
 
         $deduct = 0.0;
 
-        foreach ($countsByGroup as $group => $count) {
-            if ($count < 2) {
-                continue;
+        //One order per merchant keeps its charge - the largest, so the deduction errs towards under-taking
+        foreach ($chargesByOrder as $charges) {
+            if (count($charges) >= 2) {
+                $deduct += array_sum($charges) - max($charges);
             }
-
-            /*
-             * The overhead is the one cost in the model that does not scale with the section - the
-             * paperwork for a tonne of beam is the paperwork for a length of angle - so a model
-             * built without a mass per metre answers for the whole merchant.
-             */
-            $deduct += ($count - 1) * (new NestingCostModel($settings, null, null, $group))->orderOverheadCost();
         }
 
         /*
          * A product category that matches no supplier group still gets bought from somebody, and
          * counting zero orders for it would deduct the whole overhead rather than the duplication
          * of it. So it rides with an order that is already being raised, and only stands as an
-         * order of its own when there is nothing for it to ride with. Priced at the yard's rate,
-         * which is the only honest figure for a merchant nothing can name.
+         * order of its own when there is nothing for it to ride with.
          */
-        $unmatchedDuplicates = $countsByGroup === [] ? max($unmatched - 1, 0) : $unmatched;
-
-        if ($unmatchedDuplicates > 0) {
-            $deduct += $unmatchedDuplicates * (new NestingCostModel($settings))->orderOverheadCost();
+        if ($chargesByOrder !== []) {
+            $deduct += array_sum($unmatched);
+        } elseif (count($unmatched) > 1) {
+            $deduct += array_sum($unmatched) - max($unmatched);
         }
 
         return $deduct;

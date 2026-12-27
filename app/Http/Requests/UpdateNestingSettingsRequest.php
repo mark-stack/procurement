@@ -151,7 +151,7 @@ class UpdateNestingSettingsRequest extends FormRequest
      * What a setting may not go below.
      *
      * Zero for almost everything, because a yard that genuinely pays nothing for freight or recovers
-     * nothing from the bin should be able to say so. The exceptions are the three where zero is not
+     * nothing from the bin should be able to say so. The exceptions are the four where zero is not
      * a cheaper yard but a model that has stopped working:
      *
      *  - scrap_threshold_mm at 0 says every offcut is worth banking, a 50mm one included, which is
@@ -160,6 +160,8 @@ class UpdateNestingSettingsRequest extends FormRequest
      *  - default_kg_per_m at 0 makes every section weigh nothing, so steel is free and every
      *    section takes the same time to handle - the cost model guards against this already, and
      *    being refused at the form is better than being silently overridden.
+     *  - material_cost_per_tonne at 0 prices every millimetre of steel at nothing, so no remnant is ever
+     *    worth racking and nesting ranks on labour alone. Refused for a merchant's override too.
      *  - purchase_cost_weight at 0 makes bought steel free, and a nest that can buy for nothing
      *    will never cut into inventory again.
      */
@@ -168,6 +170,7 @@ class UpdateNestingSettingsRequest extends FormRequest
         return match ($key) {
             'scrap_threshold_mm' => '1',
             'default_kg_per_m' => '0.01',
+            'material_cost_per_tonne' => '1',
             'purchase_cost_weight' => '0.01',
             default => '0',
         };
@@ -251,18 +254,25 @@ class UpdateNestingSettingsRequest extends FormRequest
     {
         $cap = (float) $this->input('offcut_retention_cap');
         $purchase = (float) $this->input('purchase_cost_weight');
+        $threshold = (float) $this->input('scrap_threshold_mm');
 
-        if (1.5 * $cap < $purchase) {
+        /*
+         * Worst case is a full 12,000mm stock length, the reference the page draws against. The slope is
+         * 1.5 x cap only for a threshold near zero - see NestingCostModel::maxMarginalRetention.
+         */
+        $marginal = NestingCostModel::maxMarginalRetention($cap, $threshold, 12000);
+
+        if ($marginal < $purchase) {
             return;
         }
 
         $validator->errors()->add('offcut_retention_cap', sprintf(
             'A retention cap of %s puts a racked millimetre\'s marginal value at %s, which is not under the purchase weight of %s - so the nest would buy steel in order to bank the remainder. Lower the cap below %s, or raise the purchase weight above %s.',
             rtrim(rtrim(number_format($cap, 3), '0'), '.'),
-            rtrim(rtrim(number_format(1.5 * $cap, 3), '0'), '.'),
+            rtrim(rtrim(number_format($marginal, 3), '0'), '.'),
             rtrim(rtrim(number_format($purchase, 3), '0'), '.'),
-            rtrim(rtrim(number_format($purchase / 1.5, 3), '0'), '.'),
-            rtrim(rtrim(number_format(1.5 * $cap, 3), '0'), '.'),
+            rtrim(rtrim(number_format($cap * $purchase / $marginal, 3), '0'), '.'),
+            rtrim(rtrim(number_format($marginal, 3), '0'), '.'),
         ));
     }
 

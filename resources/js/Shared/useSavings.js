@@ -231,7 +231,8 @@ export default function useSavings(inputs, plan){
      * amount cannot fall through to the wrong branch.
      */
     function formatMoney(amount){
-        if(Math.abs(amount) < 1000000){
+        //Rounds to the nearest thousand first, so $999,600 is "$1.0M" and not "1000K"
+        if(Math.round(Math.abs(amount)/1000) < 1000){
             return Math.round(amount/1000) + "K";
         }
 

@@ -765,7 +765,7 @@ class AdminNestingAlgorithmController extends Controller
     /**
      * The one constraint between two of the dials that has to hold.
      *
-     * Retained value is V(L) = cap x L x sqrt((L-t)/(ref-t)), so dV/dL rises to 1.5 x cap at L = ref. If
+     * Retained value is V(L) = cap x L x sqrt((L-t)/(ref-t)), so dV/dL rises to cap x (1 + ref / (2 x (ref-t))) at L = ref (1.5 x cap only for a threshold near zero). If
      * that marginal value reaches the purchase weight then buying one more millimetre of bar and racking
      * it pays for itself, and the nest starts buying steel in order to bank it. Surfaced here because the
      * two settings are individually reasonable and only wrong together.
@@ -778,7 +778,11 @@ class AdminNestingAlgorithmController extends Controller
      */
     private function invariant(Business $business): array
     {
-        $marginal = 1.5 * (float) $business->offcut_retention_cap;
+        $marginal = NestingCostModel::maxMarginalRetention(
+            (float) $business->offcut_retention_cap,
+            (float) $business->scrap_threshold_mm,
+            self::REFERENCE_LENGTH_MM,
+        );
         $purchase = (float) $business->purchase_cost_weight;
 
         return [
