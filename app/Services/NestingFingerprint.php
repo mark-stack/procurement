@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Business;
 use App\Models\Piece;
+use App\Models\Product;
 use Illuminate\Support\Collection;
 
 /**
@@ -40,6 +41,16 @@ class NestingFingerprint
         $settings = NestingSettings::inForce($business);
         $settings['cap_12m_stock'] = (bool) $business->cap_12m_stock;
 
-        return sha1(json_encode([$pieceKeys, $rack, $settings], JSON_THROW_ON_ERROR));
+        /*
+         * The catalogue the nest buys from. Stock lengths and mass per metre come off products, so a
+         * catalogue edit between the suggestion and the press changes the plan as surely as a delivery
+         * does. Aggregates rather than rows: this runs on every press and the catalogue is large.
+         */
+        $catalogue = Product::query()
+            ->availableForBusiness($business)
+            ->selectRaw('count(*) as n, max(updated_at) as touched, sum(nominal_length) as lengths, sum(kg_per_m) as mass')
+            ->first();
+
+        return sha1(json_encode([$pieceKeys, $rack, $settings, $catalogue?->only(['n', 'touched', 'lengths', 'mass'])], JSON_THROW_ON_ERROR));
     }
 }
