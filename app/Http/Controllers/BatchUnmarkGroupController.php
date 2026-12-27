@@ -7,6 +7,7 @@ use App\Models\Batch;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -55,11 +56,16 @@ class BatchUnmarkGroupController extends Controller
             403,
         );
 
-        $marked = $batch->{$column} ?? [];
+        //Under a lock: a JSON list read and written back loses a colleague's concurrent mark
+        DB::transaction(function () use ($batch, $column, $group): void {
+            $locked = Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
 
-        abort_unless(in_array($group, $marked, true), 422);
+            $marked = $locked->{$column} ?? [];
 
-        $batch->update([$column => array_values(array_diff($marked, [$group]))]);
+            abort_unless(in_array($group, $marked, true), 422);
+
+            $locked->update([$column => array_values(array_diff($marked, [$group]))]);
+        });
 
         return back();
     }

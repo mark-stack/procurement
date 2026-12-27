@@ -217,6 +217,8 @@ class CatalogueProposer
             'CHS' => [...$spec, 'precise_width' => $read['width']],
             'ROUND' => [...$spec, 'nominal_width' => $read['width']],
             'EA' => [...$spec, 'nominal_width' => $read['width'], 'nominal_height' => $read['height'] ?? $read['width']],
+            //Both sides handed over as read; the check puts the short one first, as the catalogue does
+            'RHS', 'SHS' => [...$spec, 'nominal_width' => $read['width'], 'nominal_height' => $read['height'] ?? $read['width']],
             default => null,
         };
     }

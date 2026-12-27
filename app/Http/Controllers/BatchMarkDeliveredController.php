@@ -7,6 +7,7 @@ use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\BatchMeasurements;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class BatchMarkDeliveredController extends Controller
@@ -52,10 +53,20 @@ class BatchMarkDeliveredController extends Controller
             403,
         );
 
-        $batch->update([
-            'delivered_at' => now(),
-            'delivered_by_user_id' => $user->id,
-        ]);
+        //Once only, under a lock: a concurrent second press must not move delivered_at, which is what the
+        //auto-done clock counts from
+        DB::transaction(function () use ($batch, $user): void {
+            $locked = Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->delivered_at === null) {
+                $locked->update([
+                    'delivered_at' => now(),
+                    'delivered_by_user_id' => $user->id,
+                ]);
+            }
+
+            $batch->setRawAttributes($locked->getAttributes(), true);
+        });
 
         /*
          * And the measurement that goes with it: the day the steel was wanted, the day it arrived,

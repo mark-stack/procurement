@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Batch\MarkAsDone;
 use App\Models\Batch;
+use App\Services\DeliveredBatchAutoDone;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,10 @@ class MarkAsPastBatchController extends Controller
          * are in, but that is the button's own state - a stale tab or a replayed post reaches this with
          * nothing else to stop it.
          */
+        //The holds the sweep keeps, which the card used to be the only thing enforcing
+        $held = (new DeliveredBatchAutoDone)->heldOpenReason($batch);
+        abort_if($held !== null, 403, $held ?? '');
+
         abort_if(! MarkAsDone::run($batch), 403, 'This batch still has materials out for delivery.');
 
         //The card just disappears off the board otherwise, with nothing to say where it went

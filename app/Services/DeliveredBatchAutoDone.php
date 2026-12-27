@@ -6,6 +6,7 @@ use App\Actions\Batch\MarkAsDone;
 use App\Enums\SupplierGroupEnums;
 use App\Models\Batch;
 use App\Models\Business;
+use App\Models\Order;
 use App\Sandbox\Sandbox;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -205,6 +206,11 @@ class DeliveredBatchAutoDone
                 return null;
             }
 
+            //The same unreleased-receipt hold as the order path: see heldOpenReason()
+            if ($this->heldOpenReason($batch) !== null) {
+                return null;
+            }
+
             $finished = $batch->cut_at !== null && $batch->cut_at->greaterThan($batch->delivered_at)
                 ? $batch->cut_at
                 : $batch->delivered_at;
@@ -235,7 +241,7 @@ class DeliveredBatchAutoDone
             }
         }
 
-        if ($this->missingMaterialCerts($batch)) {
+        if ($this->heldOpenReason($batch) !== null) {
             return null;
         }
 
@@ -243,6 +249,39 @@ class DeliveredBatchAutoDone
         $lastDelivery = $sentOrders->max('received_at');
 
         return $lastDelivery->copy()->addDays(self::DAYS_AFTER_DELIVERY);
+    }
+
+    /**
+     * Why this batch must not close yet, or null if nothing holds it.
+     *
+     * One answer for the sweep and for the "Move to done" press (MarkAsPastBatchController), because
+     * the sweep's docblock promised they agree and only the card's markup was keeping the button to
+     * it. Two things hold a delivered batch open, both of them paperwork somebody is still chasing:
+     *
+     *  - A receipt booked in as wrong grade, wrong size, damaged or short whose hold has not been
+     *    released. The offcuts from that load stay out of inventory until somebody accepts the steel,
+     *    and nothing on a closed batch offers the way to do it.
+     *  - Delivered steel on a sent order with no certificates. Not applied to a batch bought over the
+     *    phone, which has no order and whose certificates were never a condition of closing.
+     */
+    public function heldOpenReason(Batch $batch): ?string
+    {
+        $heldReceipt = $batch->orders()
+            ->where('order_sent', true)
+            ->where('is_delivered', true)
+            ->whereIn('receipt_nonconformance', Order::HOLDING_NONCONFORMANCES)
+            ->whereNull('receipt_hold_released_at')
+            ->exists();
+
+        if ($heldReceipt) {
+            return 'A delivery on this batch was booked in with a fault and its hold has not been released.';
+        }
+
+        if ($this->missingMaterialCerts($batch)) {
+            return 'Delivered steel on this batch has no material certificates yet.';
+        }
+
+        return null;
     }
 
     /**
@@ -254,6 +293,16 @@ class DeliveredBatchAutoDone
      */
     private function missingMaterialCerts(Batch $batch): bool
     {
+        /*
+         * Only a batch with sent orders. One bought over the phone has no order to hang a certificate
+         * on, and the Nesting card has always said its certificates are not a condition of "Delivered"
+         * or of closing: the card offers "Move to done" on that mark alone, so holding here would
+         * leave a button the server refuses.
+         */
+        if (! $batch->hasSentOrder()) {
+            return false;
+        }
+
         return $batch->orders()
             ->where('order_sent', true)
             ->where('is_delivered', true)
