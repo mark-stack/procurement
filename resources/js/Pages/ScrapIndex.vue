@@ -1,4 +1,5 @@
 <script setup>
+    import shared from "@/Shared/shared.js";
     //General Imports
     import {Link, Head, router} from '@inertiajs/vue3';
     import {computed} from 'vue';
@@ -64,10 +65,6 @@
      */
     function kilograms(weight){
         return Math.round(Number(weight) || 0).toLocaleString();
-    }
-
-    function metres(millimetres){
-        return (Number(millimetres || 0) / 1000).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 1});
     }
 
     //"2026-03" reads as a date nobody says out loud
@@ -184,7 +181,7 @@
 
                         <div class="rounded-xl border border-gray-200 bg-white px-4 py-4 dark:border-gray-700 dark:bg-gray-900">
                             <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">End to end</p>
-                            <p class="mt-1 text-2xl font-semibold text-gray-900 dark:text-gray-100">{{ metres(totals.length_mm) }} m</p>
+                            <p class="mt-1 text-2xl font-semibold text-gray-900 dark:text-gray-100">{{ shared.metres(totals.length_mm, 1) }}</p>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">of steel cut off and binned</p>
                         </div>
 
@@ -207,7 +204,7 @@
                             <p class="mt-2 text-lg font-semibold text-gray-900 dark:text-gray-100">
                                 {{ kilograms(source.weight_kg) }} kg
                                 <span class="text-sm font-normal text-gray-500 dark:text-gray-400">
-                                    · {{ metres(source.length_mm) }} m · {{ source.pieces }} pieces
+                                    · {{ shared.metres(source.length_mm, 1) }} · {{ source.pieces }} pieces
                                 </span>
                             </p>
                         </div>
@@ -247,7 +244,7 @@
                                             </div>
                                         </td>
 
-                                        <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ metres(month.length_mm) }} m</td>
+                                        <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ shared.metres(month.length_mm, 1) }}</td>
                                         <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ month.pieces }}</td>
                                     </tr>
                                 </tbody>
@@ -280,7 +277,7 @@
                                     <tr v-for="category in byCategory" :key="category.product_category">
                                         <td class="px-4 py-3 text-sm font-medium text-gray-900 whitespace-nowrap dark:text-gray-100">{{ category.product_category }}</td>
                                         <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ category.pieces }}</td>
-                                        <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ metres(category.length_mm) }} m</td>
+                                        <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ shared.metres(category.length_mm, 1) }}</td>
                                         <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ kilograms(category.weight_kg) }} kg</td>
                                     </tr>
                                 </tbody>
@@ -327,7 +324,7 @@
                                             </span>
                                         </td>
                                         <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ row.pieces }}</td>
-                                        <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ metres(row.length_mm) }} m</td>
+                                        <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ shared.metres(row.length_mm, 1) }}</td>
                                         <td class="px-4 py-3 text-sm text-right text-gray-700 dark:text-gray-200">{{ kilograms(row.weight_kg) }} kg</td>
                                     </tr>
                                 </tbody>

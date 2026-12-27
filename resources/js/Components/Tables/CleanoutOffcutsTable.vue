@@ -1,4 +1,5 @@
 <script setup>
+    import shared from "@/Shared/shared.js";
     //General Imports
     import {useForm} from '@inertiajs/vue3';
     import {computed, ref, watch} from 'vue';
@@ -56,10 +57,6 @@
     }), {recovers: 0, drain: 0}));
 
     //Methods
-    function millimetres(length){
-        return Math.round(Number(length) || 0).toLocaleString();
-    }
-
     function money(amount){
         return Number(amount || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     }
@@ -231,10 +228,10 @@
                         </td>
 
                         <td class="px-4 py-3 text-sm text-gray-700 whitespace-nowrap dark:text-gray-200">
-                            {{ millimetres(row.length_mm) }} mm
+                            {{ shared.mm(row.length_mm) }}
 
                             <span v-if="row.floor_mm" class="block text-xs text-gray-500 dark:text-gray-400">
-                                pays its way from {{ millimetres(row.floor_mm) }} mm
+                                pays its way from {{ shared.mm(row.floor_mm) }}
                             </span>
                             <span v-else class="block text-xs text-gray-500 dark:text-gray-400">
                                 no length of this section pays its way

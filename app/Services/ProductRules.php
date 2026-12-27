@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\GradeEnums;
 use App\Enums\MaterialEnums;
+use App\Enums\MeasurementUnitEnums;
 use App\Enums\ProductEnums;
 use App\Enums\SurfaceEnums;
 use Illuminate\Validation\Rule;
@@ -148,6 +149,30 @@ class ProductRules
      * @param  array<string, mixed>  $validated
      * @return array<string, mixed>
      */
+    /**
+     * Single purpose: hold the one unit every length in the app is written in.
+     *
+     * nominal_units is derived from the product type, not typed by an admin, but it is read by the
+     * piece specs that find a product and by anything labelling its dimensions - while every length
+     * the importer, the nest and the screens handle is millimetres (see CsvService::normalisedLength
+     * and shared.mm). A product declared in metres would be matched and drawn as though its 6 were
+     * 6mm, or as 6,000 metres. Refused here, where the admin form and the JSON importer both pass,
+     * and again on the model for every other way a row gets written.
+     *
+     * @throws \LogicException
+     */
+    public static function millimetresOnly(?string $unit): string
+    {
+        if ($unit !== MeasurementUnitEnums::MILLIMETERS->value) {
+            throw new \LogicException(sprintf(
+                'Product measurement unit must be MILLIMETERS, got %s. Every length in the app is held in millimetres; convert the figures instead.',
+                $unit ?? 'nothing',
+            ));
+        }
+
+        return $unit;
+    }
+
     public static function attributes(array $validated): array
     {
         $attributes = array_intersect_key($validated, array_flip(self::EDITABLE));
@@ -157,7 +182,7 @@ class ProductRules
 
         if ($implementation) {
             $attributes['nesting_algo'] = $implementation->config()['algorithm']->value;
-            $attributes['nominal_units'] = $implementation->config()['measurementUnit']->value;
+            $attributes['nominal_units'] = self::millimetresOnly($implementation->config()['measurementUnit']->value);
         }
 
         foreach (self::NOT_NULL as $column) {

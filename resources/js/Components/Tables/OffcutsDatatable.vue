@@ -98,14 +98,6 @@
      * Millimetres, grouped. A bare "11700" beside a "2400" is two numbers to count digits on; the
      * yard works in mm, so the metres go underneath rather than replacing it.
      */
-    function millimetres(length){
-        return Math.round(Number(length) || 0).toLocaleString();
-    }
-
-    function metres(length){
-        return ((Number(length) || 0) / 1000).toFixed(2);
-    }
-
     //Everything a row can be found by, including the two columns that were shown but not searchable
     function haystack(row){
         return [
@@ -247,7 +239,7 @@
             <p class="text-sm text-gray-600 dark:text-gray-300" aria-live="polite">
                 <span class="font-semibold text-gray-900 dark:text-gray-100">{{ filteredData.length }}</span>
                 {{ filteredData.length === 1 ? 'offcut' : 'offcuts' }},
-                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ metres(totalLength) }} m</span>
+                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ shared.metres(totalLength) }}</span>
                 of steel
                 <span v-if="isFiltered" class="text-gray-500 dark:text-gray-400">
                     (of {{ data.length }})
@@ -310,8 +302,8 @@
                         </td>
 
                         <td class="px-4 py-3 text-sm whitespace-nowrap">
-                            <span class="text-gray-900 dark:text-gray-100">{{ millimetres(row.length) }} mm</span>
-                            <span class="block text-xs text-gray-500 dark:text-gray-400">{{ metres(row.length) }} m</span>
+                            <span class="text-gray-900 dark:text-gray-100">{{ shared.mm(row.length) }}</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400">{{ shared.metres(row.length) }}</span>
                         </td>
 
                         <!--

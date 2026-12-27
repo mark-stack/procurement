@@ -1,4 +1,5 @@
 <script setup>
+    import shared from "@/Shared/shared.js";
     //General Imports
     import {Link, Head, router} from '@inertiajs/vue3';
     import {computed} from 'vue';
@@ -69,10 +70,6 @@
 
     function kilograms(weight){
         return Math.round(Number(weight) || 0).toLocaleString();
-    }
-
-    function metres(millimetres){
-        return (Number(millimetres || 0) / 1000).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 1});
     }
 
     //"2026-03" reads as a date nobody says out loud
@@ -194,7 +191,7 @@
                             <p class="text-xs uppercase tracking-wide text-emerald-800 dark:text-emerald-300">Yield</p>
                             <p class="mt-1 text-2xl font-semibold text-emerald-900 dark:text-emerald-200">{{ percent(yieldTotals.efficiency) }}</p>
                             <p class="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                                {{ metres(yieldTotals.used_mm) }} m of parts out of {{ metres(yieldTotals.consumed_mm) }} m consumed,
+                                {{ shared.metres(yieldTotals.used_mm, 1) }} of parts out of {{ shared.metres(yieldTotals.consumed_mm, 1) }} consumed,
                                 over {{ yieldTotals.batches }} batches
                             </p>
                         </div>
@@ -249,14 +246,14 @@
 
                         <div class="rounded-xl border border-gray-200 bg-white px-4 py-4 dark:border-gray-700 dark:bg-gray-900">
                             <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Back on the rack</p>
-                            <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">{{ metres(yieldTotals.reusable_mm) }} m</p>
+                            <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">{{ shared.metres(yieldTotals.reusable_mm, 1) }}</p>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">remnants long enough to keep</p>
                         </div>
 
                         <div class="rounded-xl border border-gray-200 bg-white px-4 py-4 dark:border-gray-700 dark:bg-gray-900">
                             <p class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Bought new</p>
-                            <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">{{ metres(yieldTotals.purchased_mm) }} m</p>
-                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">against {{ metres(yieldTotals.offcut_mm) }} m taken off the rack</p>
+                            <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">{{ shared.metres(yieldTotals.purchased_mm, 1) }}</p>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">against {{ shared.metres(yieldTotals.offcut_mm, 1) }} taken off the rack</p>
                         </div>
                     </section>
 

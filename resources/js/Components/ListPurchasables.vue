@@ -8,7 +8,6 @@
     //Props
     const props = defineProps({
         nestingAlgo: String,
-        measurementUnit: String,
         list: Object,
     });
 
@@ -22,7 +21,7 @@
     //...
 
     //Shared Methods
-    //...
+    import shared from "@/Shared/shared.js";
 
     //Methods
     function getHeading(){
@@ -46,10 +45,6 @@
     function suffix(){
         let suffix = "";
 
-        if(props.nestingAlgo === "METERAGE"){
-            suffix = " mm";
-        }
-
         if(props.nestingAlgo === "AREA"){
             suffix = " LxW";
         }
@@ -65,6 +60,6 @@
 <template>
     <h2 class="font-semibold">{{ getHeading() }}</h2>
     <ul class="text-sm">
-        <li v-for="item in list">{{parseInt(item).toLocaleString()}}{{ suffix() }}</li>
+        <li v-for="item in list">{{ props.nestingAlgo === "METERAGE" ? shared.mm(item) : parseInt(item).toLocaleString() + suffix() }}</li>
     </ul>
 </template>
