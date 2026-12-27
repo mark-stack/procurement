@@ -1,4 +1,5 @@
 <script setup>
+    import shared from "@/Shared/shared.js";
     //General Imports
     import {useForm, usePage} from "@inertiajs/vue3";
     import {ref} from "vue";
@@ -64,21 +65,13 @@
         return result;
     }
 
-    function displayUnits(row,baseValue){
-        let displayUnits = "";
-        if(baseValue){
-            displayUnits = row.nominal_units;
-        }
-
-        if(baseValue && row.nominal_units === "METERS"){
-            displayUnits = " m";
-        }
-
-        if(baseValue && row.nominal_units === "MILLIMETERS"){
-            displayUnits = " mm";
-        }
-
-        return displayUnits;
+    /*
+     * A product's own dimension, in millimetres like every length in the app (nominal_units is
+     * derived from the product type and is millimetres for all of them). Kept to two decimals
+     * because a plate thickness can be 9.5.
+     */
+    function dimension(value){
+        return value ? shared.mm(value, 2) : "";
     }
 </script>
 
@@ -234,7 +227,7 @@
                                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="m0 0h512v512h-512z"/><path d="m39.557 19 283.883 254h149.003l-283.883-254h-149.002zm-14.557 11.13v25.847l286 255.893v-25.846zm64 107.263v34.584l286 255.893v-84.843l-64-13.002zm-11.445 48.497-42.9 10.723 287.79 257.498 42.9-10.723-287.789-257.498zm-52.555 26.24v23.847l286 255.893v-23.847zm304 78.87v21.973l64 16v126.054l-64 16v21.973h158v-21.973l-64-16v-126.054l64-16v-21.973zm112 135.865v14.108l21.88 5.47z" fill="#fff"/></svg>
                                                             <div>
                                                                 <h2 class="font-medium text-gray-800 dark:text-white ">
-                                                                    {{ row.nominal_length }}{{displayUnits(row,row.nominal_length)}}
+                                                                    {{ dimension(row.nominal_length) }}
                                                                 </h2>
                                                             </div>
                                                         </div>
@@ -247,7 +240,7 @@
                                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="m0 0h512v512h-512z"/><path d="m39.557 19 283.883 254h149.003l-283.883-254h-149.002zm-14.557 11.13v25.847l286 255.893v-25.846zm64 107.263v34.584l286 255.893v-84.843l-64-13.002zm-11.445 48.497-42.9 10.723 287.79 257.498 42.9-10.723-287.789-257.498zm-52.555 26.24v23.847l286 255.893v-23.847zm304 78.87v21.973l64 16v126.054l-64 16v21.973h158v-21.973l-64-16v-126.054l64-16v-21.973zm112 135.865v14.108l21.88 5.47z" fill="#fff"/></svg>
                                                             <div>
                                                                 <h2 class="font-medium text-gray-800 dark:text-white ">
-                                                                    {{ row.nominal_width }}{{displayUnits(row,row.nominal_width)}}
+                                                                    {{ dimension(row.nominal_width) }}
                                                                 </h2>
                                                             </div>
                                                         </div>
@@ -260,7 +253,7 @@
                                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="m0 0h512v512h-512z"/><path d="m39.557 19 283.883 254h149.003l-283.883-254h-149.002zm-14.557 11.13v25.847l286 255.893v-25.846zm64 107.263v34.584l286 255.893v-84.843l-64-13.002zm-11.445 48.497-42.9 10.723 287.79 257.498 42.9-10.723-287.789-257.498zm-52.555 26.24v23.847l286 255.893v-23.847zm304 78.87v21.973l64 16v126.054l-64 16v21.973h158v-21.973l-64-16v-126.054l64-16v-21.973zm112 135.865v14.108l21.88 5.47z" fill="#fff"/></svg>
                                                             <div>
                                                                 <h2 class="font-medium text-gray-800 dark:text-white ">
-                                                                    {{ row.nominal_height }}{{displayUnits(row,row.nominal_height)}}
+                                                                    {{ dimension(row.nominal_height) }}
                                                                 </h2>
                                                             </div>
                                                         </div>

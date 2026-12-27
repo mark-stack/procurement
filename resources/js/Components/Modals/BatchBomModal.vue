@@ -2,9 +2,8 @@
     /**
      * The bill of materials for a whole batch - every project on it, in one table.
      *
-     * The table is read-only on purpose, and so this is not a second BomEditModal: that modal is
-     * where a material list is uploaded, clarified, customised and deleted a row at a time, and every
-     * one of those is a per-project job that only the project's owner may do. This answers a
+     * The table is read-only on purpose: uploading, clarifying, customising and deleting a material
+     * list a row at a time are per-project jobs that only the project's owner may do. This answers a
      * different question - what steel is on this batch - which is why it has a Project column.
      *
      * The one thing it does change is the uploads behind that steel, and for the reason the row-level
@@ -155,8 +154,8 @@
 
     //Methods
     /*
-     * The three below are BomEditModal's, to the letter: the same row drawn two different ways on two
-     * screens would read as two different material lists.
+     * A row reads "2x 3,368mm": quantity first, then length in millimetres (lengths are always held
+     * in mm - see shared.mm).
      */
     function displayLength(row){
         //Bundled items are counted, not measured, so they have no length to print

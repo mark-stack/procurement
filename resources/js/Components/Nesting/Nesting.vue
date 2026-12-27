@@ -10,6 +10,7 @@
     import VisualOrderList from "@/Components/VisualOrderList.vue";
     import VisualBundleNest from "@/Components/VisualBundleNest.vue";
     import {Link} from "@inertiajs/vue3";
+    import shared from "@/Shared/shared.js";
 
     //Props
     const props = defineProps({
@@ -121,12 +122,12 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td>{{ (meterageUsage.totalPurchasedMaterial/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalOffcutMaterial/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalUsedMaterial/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalReusable/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalScrap/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalKerf/1000).toLocaleString() }}m</td>
+                                    <td>{{ shared.metres(meterageUsage.totalPurchasedMaterial) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalOffcutMaterial) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalUsedMaterial) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalReusable) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalScrap) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalKerf) }}</td>
                                     <td>{{ meterageUsage.efficiency }}%</td>
                                 </tr>
                             </tbody>
@@ -197,7 +198,6 @@
                                         <h2 class="font-bold">Pieces</h2>
                                         <DisplayPiecesList
                                             :nestingAlgo="item.algo"
-                                            :measurementUnit="item.nominal_units"
                                             :pieces="item.pieces"
                                             :lettersProjectArray="lettersProjectArray"
                                         />
@@ -207,7 +207,6 @@
                                         <h2 class="font-bold">Purchasable options</h2>
                                         <ListPurchasables
                                             :nestingAlgo="item.algo"
-                                            :measurementUnit="item.nominal_units"
                                             :list="purchasableOptions(item)"
                                         />
                                     </div>
@@ -217,7 +216,6 @@
                                         <template v-for="bar in item.nested.orderList">
                                             <VisualOrderList
                                                 :stockLength="bar.result"
-                                                :measurementUnit="item.nominal_units"
                                                 :qty="bar.count"
                                             />
                                         </template>
@@ -234,7 +232,6 @@
                                                 <VisualNestingOffcuts
                                                     v-for="offcut in item.nested.bestResultOffcuts.utilisedOffcutBars"
                                                     :offcut="offcut"
-                                                    :measurementUnit="item.nominal_units"
                                                     :batched="false"
                                                 />
                                             </div>
@@ -244,14 +241,13 @@
                                                 <!-- new stock nesting -->
                                                 <VisualNestingWithBars
                                                     :utilisedBars="item.nested.utilisedBars"
-                                                    :measurementUnit="item.nominal_units"
                                                     :batched="false"
                                                 />
                                                 <p
                                                     v-if="item.nested.tooLong.length > 0"
                                                     class="text-red-500 font-bold mt-2"
                                                 >
-                                                    Pieces too long: <span v-for="unfit in item.nested.tooLong">{{ parseFloat(unfit.length).toLocaleString()}} mm ({{unfit.letter}}), </span>
+                                                    Pieces too long: <span v-for="unfit in item.nested.tooLong">{{ shared.mm(unfit.length) }} ({{unfit.letter}}), </span>
                                                 </p>
                                             </template>
                                         </div>

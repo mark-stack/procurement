@@ -8,7 +8,6 @@
     //Props
     const props = defineProps({
         utilisedBars: Object,
-        measurementUnit: String,
         batched: Boolean,
     });
 
@@ -52,19 +51,6 @@
     import shared from "@/Shared/shared.js";
 
     //Methods
-    function displayUnits(){
-        let displayUnits = props.measurementUnit;
-
-        if(props.measurementUnit === "METERS"){
-            displayUnits = "m";
-        }
-        if(props.measurementUnit === "MILLIMETERS"){
-            displayUnits = "mm";
-        }
-
-        return displayUnits;
-    }
-
     function getPieces(bar){
         let stockLength = bar.result['bar_length'];
         let pieces = bar.result.pieces
@@ -154,11 +140,11 @@
     <div v-for="row in displayBars" class="pt-4 pb-4">
         <div class="grid grid-cols-2">
             <div>
-                <span class="font-bold">{{row.count}} off {{ parseFloat(row.bar.result['bar_length']).toLocaleString() }}{{ displayUnits() }}:</span> <span>Unused: {{row.bar.result.unused.toLocaleString()}}{{ displayUnits() }} <small class="ml-2">used {{getEfficiencyPct(row.bar.result['bar_length'],row.bar.result.unused)}}%</small></span>
+                <span class="font-bold">{{row.count}} off {{ shared.mm(row.bar.result['bar_length']) }}:</span> <span>Unused: {{ shared.mm(row.bar.result.unused) }} <small class="ml-2">used {{getEfficiencyPct(row.bar.result['bar_length'],row.bar.result.unused)}}%</small></span>
             </div>
             <div v-if="smallCuts(row.bar).length > 0" class="text-right">
                 <span class="font-semibold">* Small cuts ({{smallCuts(row.bar).length}}): </span>
-                <span v-for="(group,index) in groupedSmallCuts(row.bar)">{{index > 0 ? ', ' : ''}}<b>{{group.count}} x {{group.length}}</b> {{'('+group.letter+')'}}</span>
+                <span v-for="(group,index) in groupedSmallCuts(row.bar)">{{index > 0 ? ', ' : ''}}<b>{{group.count}} x {{ shared.mm(group.length) }}</b> {{'('+group.letter+')'}}</span>
             </div>
         </div>
         <div class="shadow w-full bg-red-200 flex flex-row border-2 border-black" style="height:30px">

@@ -1,6 +1,27 @@
 import moment from "moment";
 
+/**
+ * The one place a length gets its unit.
+ *
+ * Every length in the app is held in millimetres: the importer converts whatever the sheet said
+ * (see CsvService::normalisedLength) and every stock length, cut and offcut is stored as such.
+ * A product's nominal_units is a catalogue label, not the unit of these numbers, so screens used
+ * to label some figures from it and hard-code "mm" on the rest - one item could read "6,000 mm"
+ * in one column and "6,000 m" in the next. Nothing should write a length's unit by hand; use
+ * these, so a figure is "mm" when it is a part or a bar and "m" only when it is a running total.
+ */
+function formatMm(value, decimals = 0) {
+    return (Number(value) || 0).toLocaleString(undefined, {maximumFractionDigits: decimals}) + " mm";
+}
+
+/** A running total, given in millimetres and shown in metres to two places at most unless asked otherwise. */
+function formatMetres(valueMm, decimals = 2) {
+    return ((Number(valueMm) || 0) / 1000).toLocaleString(undefined, {maximumFractionDigits: decimals}) + " m";
+}
+
 export default {
+    mm: formatMm,
+    metres: formatMetres,
     /**
      * What to buy from one supplier group: a line per stock length, and a line per pack for bundled
      * material such as fasteners.
@@ -17,7 +38,7 @@ export default {
 
             if(item.algo === 'METERAGE'){
                 (item.nested?.orderList ?? []).forEach(bar => {
-                    lines.push(" - " + description + ": " + bar.count + "x " + parseFloat(bar.result).toLocaleString() + "mm");
+                    lines.push(" - " + description + ": " + bar.count + "x " + formatMm(bar.result));
                 });
             }
 
@@ -46,7 +67,7 @@ export default {
 
             if(item.algo === 'METERAGE'){
                 (item.nested?.tooLong ?? []).forEach(unfit => {
-                    warnings.push(description + ": a " + parseFloat(unfit.length).toLocaleString() + "mm cut is longer than any stock length, so it is NOT on this list");
+                    warnings.push(description + ": a " + formatMm(unfit.length) + " cut is longer than any stock length, so it is NOT on this list");
                 });
             }
 

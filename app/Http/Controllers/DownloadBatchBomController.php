@@ -276,7 +276,7 @@ class DownloadBatchBomController extends Controller
      * into the drawing the material was taken off, which is a thing read while working on that one
      * job - and this table is read to find out whose steel is on a shared batch, where the column was
      * spending its width on a mark nobody could place without first knowing the project anyway. The
-     * per-project BOM still prints it (BomEditModal).
+     * per-project BOM download still carries it.
      *
      * @return array<string, mixed>
      */

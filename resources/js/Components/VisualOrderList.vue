@@ -8,7 +8,6 @@
     //Props
     const props = defineProps({
         stockLength: Number,
-        measurementUnit: String,
         qty: Number,
     });
 
@@ -22,26 +21,15 @@
     //...
 
     //Shared Methods
-    //...
+    import shared from "@/Shared/shared.js";
 
     //Methods
-    function displayUnits(){
-        let displayUnits = props.measurementUnit;
-
-        if(props.measurementUnit === "METERS"){
-            displayUnits = " m";
-        }
-        if(props.measurementUnit === "MILLIMETERS"){
-            displayUnits = " mm";
-        }
-
-        return displayUnits;
-    }
+    //(none: the unit of a length is shared.mm's to write)
 
 </script>
 
 <template>
     <div class="text-sm">
-        {{qty}} off {{ parseInt(stockLength).toLocaleString() }}{{ displayUnits() }}
+        {{qty}} off {{ shared.mm(stockLength) }}
     </div>
 </template>
