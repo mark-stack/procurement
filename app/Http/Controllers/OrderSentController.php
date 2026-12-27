@@ -42,6 +42,7 @@ class OrderSentController extends Controller
          * pointed your pieces at it.
          */
         Gate::authorize('owned', $orderedOrder);
+        abort_if($batch->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
         abort_if($orderedOrder->batch_id !== $batch->id, 404);
 
         /*

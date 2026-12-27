@@ -130,7 +130,8 @@ class StoreProjectRequest extends FormRequest
                 'integer',
                 Rule::exists('users', 'id')
                     ->where('business_id', $business->id)
-                    ->whereNull('membership_pending_since'),
+                    ->whereNull('membership_pending_since')
+                    ->whereNull('deactivated_at'),
             ],
             'date_materials_required' => 'nullable|date|after:today',
             /*

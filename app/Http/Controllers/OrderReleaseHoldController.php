@@ -16,6 +16,7 @@ class OrderReleaseHoldController extends Controller
     public function __invoke(Request $request, Order $order): RedirectResponse
     {
         Gate::authorize('owned', $order);
+        abort_if($order->batch?->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
 
         abort_if(! $order->is_delivered || $order->receipt_nonconformance === null, 403);
 

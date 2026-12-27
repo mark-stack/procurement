@@ -9,6 +9,7 @@ use App\Http\Controllers\AdminDomainReviewQueueController;
 use App\Http\Controllers\AdminCatalogueReviewController;
 use App\Http\Controllers\AdminCatalogueReviewQueueController;
 use App\Http\Controllers\AdminImpersonationController;
+use App\Http\Controllers\AdminUserActivationController;
 use App\Http\Controllers\AdminMaterialDestroyController;
 use App\Http\Controllers\AdminMaterialExportController;
 use App\Http\Controllers\AdminMaterialImportController;
@@ -216,6 +217,11 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
      * three hours) means a hijacked session cookie alone is not enough to use it. Throttled so the
      * confirm prompt is not the thing that gets brute-forced instead.
      */
+    Route::post('users/{user}/deactivate', [AdminUserActivationController::class, 'deactivate'])
+        ->middleware('throttle:30,1')->name('users.deactivate');
+    Route::post('users/{user}/reactivate', [AdminUserActivationController::class, 'reactivate'])
+        ->middleware('throttle:30,1')->name('users.reactivate');
+
     Route::post('impersonate/{user}', AdminImpersonationController::class)
         ->middleware(['password.confirm', 'throttle:30,1'])
         ->name('impersonate');

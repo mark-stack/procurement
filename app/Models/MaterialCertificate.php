@@ -86,7 +86,14 @@ class MaterialCertificate extends Model
          * have just attached to their own open job, and once it is a past batch it is the record.
          */
         if ($this->batch_id !== null) {
-            return $this->batch !== null && ! $this->batch->done;
+            /*
+             * Not once anybody has said the steel was bought, delivered or cut either: a delivered
+             * batch is not yet closed, but its certificate is by then the evidence behind steel in the
+             * yard, and the removal leaves no trace of who did it. See Batch::isCommittedByMarks.
+             */
+            return $this->batch !== null
+                && ! $this->batch->done
+                && ! $this->batch->isCommittedByMarks();
         }
 
         //order_id was non-nullable here, but a cert whose order has gone is not something to refuse over
@@ -108,7 +115,7 @@ class MaterialCertificate extends Model
         if (! $this->isDeletable()) {
             throw new RuntimeException(
                 'Material certificate #'.$this->id.' belongs to '
-                .($this->batch_id !== null ? 'a batch that has been closed' : 'an order that has been placed')
+                .($this->batch_id !== null ? 'a batch that has been bought, delivered, cut or closed' : 'an order that has been placed')
                 .', so it is part of that record. Attach a replacement instead of removing it.',
             );
         }

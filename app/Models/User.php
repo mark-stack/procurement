@@ -58,6 +58,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
             'membership_pending_since' => 'datetime',
+            'deactivated_at' => 'datetime',
         ];
     }
 
@@ -135,6 +136,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->business->users()
             //Someone still waiting for their domain to be approved is not yet a colleague
             ->whereNull('membership_pending_since')
+            ->whereNull('deactivated_at')
             ->select(['id', 'name'])
             ->where('id', '!=', $this->id)
             ->orderBy('name')
@@ -166,6 +168,12 @@ class User extends Authenticatable implements MustVerifyEmail
      * business's data until the domain is approved - see App\Http\Middleware\EnsureMembershipApproved
      * and App\Services\DomainApproval. An admin is never held: they belong to the platform.
      */
+    public function isDeactivated(): bool
+    {
+        //An admin belongs to the platform, not a business, and is never locked out by this
+        return $this->deactivated_at !== null && ! $this->isAdmin();
+    }
+
     public function isMembershipPending(): bool
     {
         return $this->membership_pending_since !== null && ! $this->isAdmin();

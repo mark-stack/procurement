@@ -22,6 +22,7 @@ class OrderUndoSentController extends Controller
          * Undo order sent
          */
         Gate::authorize('owned', $order);
+        abort_if($order->batch?->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
 
         /*
          * The page hides this control unless the order is sent and not yet delivered, but the route is

@@ -15,6 +15,7 @@ class OrderMarkDeliveredController extends Controller
     public function __invoke(ReceiveOrderRequest $request, Order $order): RedirectResponse
     {
         Gate::authorize('owned', $order);
+        abort_if($order->batch?->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
 
         //Delivery only means anything for an order that was actually sent. The page hides the checkbox
         //until then, but the route is reachable directly

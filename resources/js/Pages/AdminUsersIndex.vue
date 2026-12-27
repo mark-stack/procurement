@@ -125,6 +125,17 @@
                                     >
                                         {{user.name}}
                                     </Link>
+                                    <Link
+                                        v-if="!user.isAdmin"
+                                        :href="route(user.isDeactivated ? 'admin.users.reactivate' : 'admin.users.deactivate', user.id)"
+                                        method="post"
+                                        as="button"
+                                        type="button"
+                                        class="ml-2 text-xs text-gray-500 hover:underline"
+                                        :title="user.isDeactivated ? 'Let this person sign in again' : 'Sign this person out and refuse their login. Their projects stay.'"
+                                    >
+                                        {{ user.isDeactivated ? 'Reactivate' : 'Deactivate' }}
+                                    </Link>
                                     <span v-else class="font-medium text-gray-900 dark:text-gray-100">
                                         {{user.name}}
                                         <span class="ml-1 px-1.5 py-0.5 text-xs rounded bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">Admin</span>

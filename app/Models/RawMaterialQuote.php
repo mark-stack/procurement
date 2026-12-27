@@ -97,6 +97,22 @@ class RawMaterialQuote extends Model
     }
 
     /**
+     * Whether this row may no longer be changed or taken off the job: its project is finished, its
+     * steel is on a batch, or somebody has quoted, ordered, bought, delivered or cut it.
+     *
+     * The one answer the row-changing endpoints share. The bulk delete had its own copy of the
+     * quoted/committed half and the clarification and custom-product forms had none, so a row the
+     * delete refused could still be rewritten or deleted through them.
+     */
+    public function isLocked(): bool
+    {
+        return (bool) $this->project?->done
+            || $this->piece?->batch_id !== null
+            || $this->status() !== null
+            || $this->onCommittedBatch();
+    }
+
+    /**
      * Strings
      */
     public function status(): ?string

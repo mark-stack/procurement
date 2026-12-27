@@ -44,6 +44,13 @@ class MaterialListFileController extends Controller
          * "which ones" is the next question, and the answer decides whether this was a wrong revision
          * worth chasing or a file that can simply be left alone.
          */
+        if ($materialListFile->project->done) {
+            return back()->withErrors([
+                'materialListFile' => 'This project is finished, so its material list is part of its record'
+                    .' and cannot be changed. Restore the project first.',
+            ]);
+        }
+
         if (! $materialListFile->isDeletable()) {
             return back()->withErrors([
                 'materialListFile' => $this->committedMessage($materialListFile),
