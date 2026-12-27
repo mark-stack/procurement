@@ -105,3 +105,89 @@ it('would be a disaster if a catalogue edit did not stale the plan a user was sh
 
     expect(App\Services\NestingFingerprint::of($business, $pieces))->not->toBe($before);
 });
+
+it('would be a disaster if offcuts that exactly cover the cuts still bought a bar', function () {
+    //Six offcuts, each cut to the millimetre by 2-3 of these cuts (3mm kerf between them): a subset-sum fit
+    $cuts = [2417, 1691, 1842, 1142, 2015, 2264, 2443, 1292, 1326, 2435, 2081, 2101, 2258, 802, 1687, 1005];
+    $offcuts = [];
+    foreach ([4665, 4704, 3020, 6038, 4404, 6000] as $i => $length) {
+        $offcuts[] = nestingOffcut($i + 1, $length);
+    }
+
+    $rows = [];
+    foreach ($cuts as $i => $length) {
+        $rows[] = ['project' => 1, 'piece_id' => $i + 1, 'length' => $length];
+    }
+
+    $result = auditNest($rows, [6000], $offcuts, 3);
+
+    expect(auditBars($result))->toBe(0)
+        ->and($result['tooLong'])->toBe([])
+        ->and($result['bestResultOffcuts']['utilisedOffcutBars'])->toHaveCount(6);
+});
+
+it('would be a disaster if every cut was placed on the shelf once and only once', function () {
+    $cuts = nestingCuts([[2500, 4], [1800, 3], [900, 5]]);
+    $result = auditNest($cuts, [6000], [nestingOffcut(1, 4400), nestingOffcut(2, 5200), nestingOffcut(3, 2700)], 3);
+
+    $placed = [];
+    foreach ($result['bestResultOffcuts']['utilisedOffcutBars'] as $bar) {
+        foreach ($bar['sourceOffcut']['cuts'] as $cut) {
+            $placed[] = $cut['piece_id'];
+        }
+    }
+    foreach ($result['utilisedBars'] as $group) {
+        foreach ($group['pieceIdSets'] as $set) {
+            array_push($placed, ...$set);
+        }
+    }
+    sort($placed);
+
+    expect($placed)->toBe(range(1, 12));
+});
+
+it('would be a disaster if a rack of 500 remnants cost no more to add to than an empty one', function () {
+    $business = nestingBusiness(1000);
+    $empty = new App\Services\NestingCostModel($business, 20.0, 12000, null, 0);
+    $full = new App\Services\NestingCostModel($business, 20.0, 12000, null, 500);
+
+    expect($empty->crowding())->toBe(1.0)
+        ->and($full->crowding())->toBe(13.5)
+        ->and($full->offcutRackMinutes(2000))->toBeGreaterThan($empty->offcutRackMinutes(2000) * 13)
+        ->and($full->offcutDrawMinutes(2000))->toBeGreaterThan($empty->offcutDrawMinutes(2000) * 13)
+        //So the shortest piece worth racking climbs as the rack fills
+        ->and($full->worthRackingFromMm())->toBeGreaterThan($empty->worthRackingFromMm());
+});
+
+it('would be a disaster if the comfortable rack size of zero did not switch crowding off', function () {
+    $business = nestingBusiness(1000, 0, ['offcut_rack_comfortable_count' => 0]);
+
+    expect((new App\Services\NestingCostModel($business, 20.0, 12000, null, 500))->crowding())->toBe(1.0);
+});
+
+it('would be a disaster if a remnant kept its full value however long it sat', function () {
+    $model = new App\Services\NestingCostModel(nestingBusiness(1000), 20.0, 12000);
+
+    expect($model->ageFactor(0))->toBe(1.0)
+        //Inside the first 30-day block nothing changes, so a plan does not shift overnight
+        ->and($model->ageFactor(29))->toBe(1.0)
+        ->and($model->ageFactor(360))->toBeLessThan(0.52)
+        ->and($model->ageFactor(730))->toBeLessThan($model->ageFactor(360));
+
+    $off = nestingBusiness(1000, 0, ['offcut_age_half_life_days' => 0]);
+    expect((new App\Services\NestingCostModel($off, 20.0, 12000))->ageFactor(3000))->toBe(1.0);
+});
+
+it('would be a disaster if a stale offcut was drawn at the same price as a fresh one', function () {
+    $model = new App\Services\NestingCostModel(nestingBusiness(1000), 20.0, 12000);
+
+    expect($model->openOffcutCost(5000, 2000, 0, 720))->toBeLessThan($model->openOffcutCost(5000, 2000, 0, 0));
+});
+
+it('would be a disaster if the landing page drew a keep-versus-buy curve the cost model would not', function () {
+    $this->get('/')->assertInertia(fn ($page) => $page
+        ->has('keepVsBuy.points')
+        ->where('keepVsBuy.breakEven', fn ($length) => $length > 0)
+        ->where('keepVsBuy.breakEvenCrowded', fn ($crowded) => $crowded > 1320)
+    );
+});

@@ -322,6 +322,13 @@ class AdminNestingAlgorithmController extends Controller
                 'blurb' => 'The labour one more piece on the rack will cost over its life: writing the mark, recording it, and moving it about before it is finally used or scrapped. The only entry here that is not a single physical operation, and the one that stops the yard filling with stubs.',
             ],
             [
+                'key' => 'offcut_rack_comfortable_count',
+                'label' => 'Comfortable rack size',
+                'value' => (float) $business->offcut_rack_comfortable_count,
+                'unit' => 'pieces',
+                'blurb' => 'How many remnants of one section the yard can hold without having to search for one. Keeping a piece and fetching a piece both cost more the fuller the rack: multiplied by 1 + pieces on the rack / this number, so at 40 a rack of 500 makes banking one more piece over thirteen times as dear as on an empty one. Zero ignores rack size.',
+            ],
+            [
                 'key' => 'move_minutes_per_tonne',
                 'label' => 'Moving, per tonne',
                 'value' => (float) $business->move_minutes_per_tonne,
@@ -334,6 +341,13 @@ class AdminNestingAlgorithmController extends Controller
                 'value' => (float) $business->offcut_retention_cap,
                 'unit' => null,
                 'blurb' => 'The most of its value an offcut can keep by going on the rack, reached when the offcut is as long as a full stock length. Well under 1.0 on purpose: an offcut is deferred value that has to be found, verified and trusted again.',
+            ],
+            [
+                'key' => 'offcut_age_half_life_days',
+                'label' => 'Remnant half-life',
+                'value' => (float) $business->offcut_age_half_life_days,
+                'unit' => 'days',
+                'blurb' => 'A remnant that has sat on the rack this long is carried at half its value, and half again for each period after, counted in whole 30-day blocks. Stops old stock counting as an asset the nest is reluctant to spend. Zero means remnants never age.',
             ],
             [
                 'key' => 'purchase_cost_weight',

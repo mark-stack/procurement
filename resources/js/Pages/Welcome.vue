@@ -15,6 +15,50 @@
     const props = defineProps({
         //config('billing.trial_days') - what a signup will actually be granted
         trialDays: Number,
+        //The keep-versus-buy curve, off the cost model - see LandingController::keepVsBuy()
+        keepVsBuy: Object,
+    });
+
+    /*
+     * Chart geometry, in viewBox units; the svg scales to its container. Left and bottom margins hold
+     * the axis labels, the right margin holds the direct line labels so there is no legend to decode.
+     */
+    const chart = { width: 640, height: 320, left: 52, right: 150, top: 16, bottom: 44 };
+
+    const keepChart = computed(() => {
+        const data = props.keepVsBuy;
+
+        if (!data?.points?.length) {
+            return null;
+        }
+
+        const plotWidth = chart.width - chart.left - chart.right;
+        const plotHeight = chart.height - chart.top - chart.bottom;
+        const minX = data.points[0].length;
+        const maxX = data.points[data.points.length - 1].length;
+        const rawMax = Math.max(...data.points.map(point => point.worth));
+        //A round top to the axis, so the ticks fall on tidy dollar figures
+        const step = rawMax > 200 ? 100 : 50;
+        const maxY = Math.ceil(rawMax / step) * step;
+
+        const x = length => chart.left + ((length - minX) / (maxX - minX)) * plotWidth;
+        const y = dollars => chart.top + plotHeight - (dollars / maxY) * plotHeight;
+        const line = key => data.points
+            .map((point, index) => `${index === 0 ? 'M' : 'L'}${x(point.length).toFixed(1)},${y(point[key]).toFixed(1)}`)
+            .join(' ');
+        const last = data.points[data.points.length - 1];
+
+        return {
+            x, y,
+            worthPath: line('worth'),
+            keepPath: line('keep'),
+            crowdedPath: line('keepCrowded'),
+            xTicks: [2000, 4000, 6000, 8000, 10000, 12000],
+            yTicks: Array.from({length: maxY / step + 1}, (_, index) => index * step),
+            plotBottom: chart.top + plotHeight,
+            plotRight: chart.width - chart.right,
+            ends: {worth: y(last.worth), keep: y(last.keep), crowded: y(last.keepCrowded)},
+        };
     });
 
     //Form
@@ -684,6 +728,117 @@
         </div>
     </div>
 
+    </div>
+
+    <!--
+        The nesting economics. Every claim here has to stay true of Services\NestingCostModel: it is
+        priced in dollars, a remnant is only kept while it is worth more than the labour of keeping it,
+        and a fuller rack makes keeping one more dearer. Change the model and this goes with it.
+    -->
+    <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
+        <div class="mb-12 md:mx-auto sm:text-center">
+            <h2 class="text-center max-w-4xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
+                Nesting that counts dollars, not just offcuts
+            </h2>
+            <p class="max-w-3xl mx-auto text-base text-[#0e3b4a] md:text-lg">
+                The tightest cut isn't always the cheapest job. Chasing a perfect fit fills the yard with stubs
+                nobody can find. So every plan is priced the way your workshop pays for it, and the cheapest plan wins.
+            </p>
+        </div>
+        <div class="grid max-w-screen-lg gap-6 mx-auto md:grid-cols-2">
+            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
+                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">Steel is priced by what it weighs</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    A metre of 500UB isn't a metre of light angle. Your price per tonne, freight and the section's mass turn every
+                    millimetre bought, binned or banked into dollars, so a few hundred millimetres of scrap on a heavy beam is
+                    treated as the real money it is.
+                </p>
+            </div>
+            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
+                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">Your time is a cost too</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    Fetching a bar, finding an offcut, receiving a delivery, raising an order and every saw cut all take minutes,
+                    and bigger sections take longer to move and cut. A plan that saves a little steel by tripling the handling
+                    doesn't win.
+                </p>
+            </div>
+            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
+                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">A remnant is kept only while it pays its way</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    An offcut on the rack is worth something, but less than new steel, because it has to be found, checked and trusted again.
+                    Anything that wouldn't repay the labour of storing it is binned, and long, useful lengths are protected
+                    rather than nibbled away.
+                </p>
+            </div>
+            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
+                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">A full rack costs more to keep</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    Searching 500 remnants for one piece is not the same job as searching 20. The fuller your rack gets, the more
+                    each extra piece costs, so the nest uses up what you have and stops stocking stubs. Old stock loses value
+                    with age too, so remnants that have sat for a year get used instead of hoarded.
+                </p>
+            </div>
+        </div>
+        <figure v-if="keepChart" class="max-w-3xl mx-auto mt-12">
+            <figcaption class="mb-3 text-center">
+                <span class="block text-lg font-bold text-[#0e3b4a]">Keep it or buy new?</span>
+                <span class="block text-sm text-[#0e3b4a]">
+                    What a leftover is worth against what it costs to keep, by its length. Ordinary 20&nbsp;kg/m structural section, default settings.
+                </span>
+            </figcaption>
+            <svg
+                :viewBox="`0 0 ${chart.width} ${chart.height}`"
+                class="w-full h-auto"
+                role="img"
+                :aria-label="`A leftover is worth keeping once it is longer than ${(keepVsBuy.breakEven / 1000).toFixed(1)} metres on an empty rack, but only once it is longer than ${(keepVsBuy.breakEvenCrowded / 1000).toFixed(1)} metres when the rack already holds ${keepVsBuy.crowded} pieces.`"
+            >
+                <!-- Gridlines and the dollar axis -->
+                <g font-size="11" fill="#0e3b4a">
+                    <g v-for="tick in keepChart.yTicks" :key="`y${tick}`">
+                        <line :x1="chart.left" :x2="keepChart.plotRight" :y1="keepChart.y(tick)" :y2="keepChart.y(tick)" stroke="#0e3b4a" stroke-opacity="0.12" />
+                        <text :x="chart.left - 8" :y="keepChart.y(tick) + 4" text-anchor="end">${{ tick }}</text>
+                    </g>
+                    <g v-for="tick in keepChart.xTicks" :key="`x${tick}`">
+                        <text :x="keepChart.x(tick)" :y="keepChart.plotBottom + 18" text-anchor="middle">{{ tick / 1000 }}m</text>
+                    </g>
+                    <text :x="(chart.left + keepChart.plotRight) / 2" :y="chart.height - 6" text-anchor="middle" font-size="12">Length of the leftover</text>
+                </g>
+
+                <!-- Where each rack tips from "bin it" to "keep it" -->
+                <g stroke-width="1.5" stroke-dasharray="2 3">
+                    <line :x1="keepChart.x(keepVsBuy.breakEven)" :x2="keepChart.x(keepVsBuy.breakEven)" :y1="chart.top" :y2="keepChart.plotBottom" stroke="#b45309" />
+                    <line :x1="keepChart.x(keepVsBuy.breakEvenCrowded)" :x2="keepChart.x(keepVsBuy.breakEvenCrowded)" :y1="chart.top" :y2="keepChart.plotBottom" stroke="#7c2d12" />
+                </g>
+                <g font-size="11" font-weight="600">
+                    <text :x="keepChart.x(keepVsBuy.breakEven) + 5" :y="chart.top + 12" fill="#b45309">Worth keeping from {{ (keepVsBuy.breakEven / 1000).toFixed(1) }}m</text>
+                    <text :x="keepChart.x(keepVsBuy.breakEvenCrowded) + 5" :y="chart.top + 28" fill="#7c2d12">Crowded rack: from {{ (keepVsBuy.breakEvenCrowded / 1000).toFixed(1) }}m</text>
+                </g>
+
+                <!-- The three lines: value solid teal; keeping cost amber, solid empty and dashed crowded -->
+                <path :d="keepChart.worthPath" fill="none" stroke="#0e3b4a" stroke-width="3" />
+                <path :d="keepChart.keepPath" fill="none" stroke="#b45309" stroke-width="3" />
+                <path :d="keepChart.crowdedPath" fill="none" stroke="#7c2d12" stroke-width="3" stroke-dasharray="7 5" />
+
+                <!-- Direct labels, not a legend -->
+                <g font-size="12" font-weight="600">
+                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.worth + 4" fill="#0e3b4a">What it's worth</text>
+                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.crowded - 2" fill="#7c2d12">Cost to keep,</text>
+                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.crowded + 12" fill="#7c2d12">{{ keepVsBuy.crowded }}-piece rack</text>
+                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.keep + 4" fill="#b45309">Cost to keep, empty rack</text>
+                </g>
+            </svg>
+            <p class="mt-3 text-sm text-center text-[#0e3b4a]">
+                Where the worth line is above a cost line, keep the leftover and use it on the next job. Below it, the leftover costs
+                more to store and find than the steel is worth, so it is binned. On an empty rack that happens under
+                {{ (keepVsBuy.breakEven / 1000).toFixed(1) }}m. Once the rack holds {{ keepVsBuy.crowded }} pieces, only leftovers
+                over {{ (keepVsBuy.breakEvenCrowded / 1000).toFixed(1) }}m earn their place, and the rest get used up.
+            </p>
+        </figure>
+
+        <p class="max-w-3xl mx-auto mt-8 text-sm text-center text-[#0e3b4a]">
+            Every figure, from your labour rate to how big a rack you can comfortably hold, is yours to set, and each nest
+            keeps the settings it was costed on, so last month's numbers don't shift when you change a price.
+        </p>
     </div>
 
     <div class="mb-5 mt-12 mx-auto text-center">
