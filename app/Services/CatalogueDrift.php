@@ -33,7 +33,7 @@ class CatalogueDrift
                 'deprecated' => false,
                 ...$row,
             ], MasterMaterials::rows()),
-        ], deleteUnused: true);
+        ], deleteUnused: true, preserveDecisions: true);
     }
 
     /**

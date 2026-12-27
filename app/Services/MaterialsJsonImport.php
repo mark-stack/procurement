@@ -106,9 +106,15 @@ class MaterialsJsonImport
      *                              refers to should be deleted rather than deprecated. Off by
      *                              default, because the admin import's preview has nowhere to show
      *                              a deletion and a silent one is the worst kind.
+     * @param  bool  $preserveDecisions  True when the payload is a committed file that cannot carry
+     *                                   what an admin decided in the database (catalogue:sync and
+     *                                   CatalogueDrift). A blank accepted_reason, a "not deprecated"
+     *                                   and a blank provenance on a proposed row then mean "the file
+     *                                   says nothing", not "clear it" - otherwise every deploy would
+     *                                   un-accept, un-retire and un-explain what a person had decided.
      * @return array<string, mixed>
      */
-    public function plan(array $payload, bool $deleteUnused = false): array
+    public function plan(array $payload, bool $deleteUnused = false, bool $preserveDecisions = false): array
     {
         $existing = Product::query()->platformCreated()->get();
 
@@ -222,6 +228,8 @@ class MaterialsJsonImport
             }
 
             $matchedIds[$match->id] = true;
+
+            $attributes = $this->keepDecisions($match, $attributes, $row, $preserveDecisions);
 
             $changes = $this->changes($match, $attributes);
 
@@ -486,6 +494,40 @@ class MaterialsJsonImport
 
         return $existing->first(fn (Product $product) => $product->product_category === $category
             && $this->spec->fingerprint($product, $columns) === $fingerprint);
+    }
+
+    /**
+     * Single purpose: take out of an update the columns that record a person's decision, where the
+     * row did not make one.
+     *
+     * A row is a whole product, so a column it omits is imported as blank - right for a measurement,
+     * wrong for these three, which describe a DECISION about the product (accepted, retired, why a
+     * proposed row exists) rather than the product. An explicit value in the row still wins, except
+     * from a committed file, which cannot hold them and so never has the right to clear them.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>  $row  What the file actually said
+     * @return array<string, mixed>
+     */
+    private function keepDecisions(Product $product, array $attributes, array $row, bool $fromFile): array
+    {
+        $blank = fn ($value) => $value === null || $value === '';
+
+        if (($fromFile || ! array_key_exists('accepted_reason', $row)) && $blank($attributes['accepted_reason'] ?? null)) {
+            unset($attributes['accepted_reason']);
+        }
+
+        //Un-retiring is a decision; a file that says nothing about it, or says false, has not made it
+        if (($fromFile || ! array_key_exists('deprecated', $row)) && $product->deprecated && ! ($attributes['deprecated'] ?? false)) {
+            unset($attributes['deprecated']);
+        }
+
+        //The only record of why a customer's upload put the row there
+        if ($product->proposed_at !== null && $blank($attributes['baseline_supplier'] ?? null)) {
+            unset($attributes['baseline_supplier']);
+        }
+
+        return $attributes;
     }
 
     /**

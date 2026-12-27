@@ -95,6 +95,7 @@ class CatalogueProposer
                 'project_id' => $project->id,
                 'reasons' => $check['reasons'],
             ]);
+            self::noteRefusal($description, $project->id, implode('; ', (array) $check['reasons']));
 
             return 0;
         }
@@ -121,6 +122,23 @@ class CatalogueProposer
         return count($added);
     }
 
+    public const REFUSALS_KEY = 'catalogue-proposals-refused';
+
+    /**
+     * Sizes refused, newest first, for the review queue. A refusal used to reach the log and nobody:
+     * a customer's size reported as not found with no admin-visible sign it was ever asked for.
+     */
+    public static function noteRefusal(string $description, int $projectId, string $reason): void
+    {
+        try {
+            $list = Cache::get(self::REFUSALS_KEY, []);
+            array_unshift($list, ['description' => mb_substr($description, 0, 200), 'project_id' => $projectId, 'reason' => mb_substr($reason, 0, 300), 'at' => now()->toIso8601String()]);
+            Cache::put(self::REFUSALS_KEY, array_slice($list, 0, 50), now()->addDays(30));
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
     /**
      * The catalogue is shared and these rows are live at once, so one customer cannot add without
      * limit: a ceiling per project and one across the platform per day. Past either, the size is
@@ -134,13 +152,24 @@ class CatalogueProposer
         $project_rows = Product::query()->where('proposed_from_project_id', $project->id)->count();
         $today = Product::query()->where('proposed_at', '>=', now()->subDay())->count();
 
-        if (($perProject > 0 && $project_rows >= $perProject) || ($perDay > 0 && $today >= $perDay)) {
+        $perBusiness = (int) config('catalogue.proposals.max_rows_per_business_per_day');
+        $businessId = $project->user?->business_id;
+        $business_rows = $businessId === null ? 0 : Product::query()
+            ->where('proposed_at', '>=', now()->subDay())
+            ->whereIn('proposed_from_project_id', Project::query()
+                ->whereIn('user_id', User::query()->where('business_id', $businessId)->select('id'))
+                ->select('id'))
+            ->count();
+
+        if (($perProject > 0 && $project_rows >= $perProject) || ($perDay > 0 && $today >= $perDay) || ($perBusiness > 0 && $business_rows >= $perBusiness)) {
             Log::warning('A catalogue proposal was refused: a cap was reached', [
                 'description' => $description,
                 'project_id' => $project->id,
                 'project_rows' => $project_rows,
                 'rows_last_24h' => $today,
+                'business_rows_last_24h' => $business_rows,
             ]);
+            self::noteRefusal($description, $project->id, 'a proposal cap was reached');
 
             return true;
         }

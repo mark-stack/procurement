@@ -72,7 +72,7 @@ class SyncCatalogue extends Command
         ];
 
         $import = new MaterialsJsonImport;
-        $plan = $import->plan($payload, deleteUnused: true);
+        $plan = $import->plan($payload, deleteUnused: true, preserveDecisions: true);
 
         $this->table(
             ['create', 'update', 'unchanged', 'deprecate', 'delete', 'errors'],

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\RecordChange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -76,8 +77,25 @@ class AdminCatalogueProposalController extends Controller
                 ->lockForUpdate()
                 ->get()
                 ->each(function (Product $product) use ($deprecate, $seen, &$count) {
-                    //No mass sent for a row means the page never showed it: skip it rather than sign it off unseen
-                    if (! isset($seen[$product->id]) || abs((float) $seen[$product->id] - (float) $product->kg_per_m) > 0.0001) {
+                    //No mass sent for a row means the page never showed it: skip it rather than sign it off unseen.
+                    //A key sent as null is a row the page showed with no mass, and matches a null mass only
+                    if (! array_key_exists($product->id, $seen) || abs((float) $seen[$product->id] - (float) $product->kg_per_m) > 0.0001
+                        || (($seen[$product->id] === null) !== ($product->kg_per_m === null))) {
+                        return;
+                    }
+
+                    //A retired row has nothing left to approve; signing it would only read as endorsed
+                    if (! $deprecate && $product->deprecated) {
+                        return;
+                    }
+
+                    //Optional second pair of eyes: whoever changed the row cannot also be the one who signs it
+                    if (config('catalogue.review.separate_editor') && RecordChange::query()
+                        ->where('record_type', $product->getMorphClass())
+                        ->where('record_id', $product->id)
+                        ->where('event', RecordChange::UPDATED)
+                        ->where('user_id', auth()->id())
+                        ->exists()) {
                         return;
                     }
 

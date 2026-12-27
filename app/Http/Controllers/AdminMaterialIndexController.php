@@ -8,6 +8,7 @@ use App\Enums\ProductEnums;
 use App\Enums\SurfaceEnums;
 use App\Http\Resources\ProductResource;
 use App\Models\CatalogueReview;
+use App\Services\CatalogueReviewDue;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\CatalogueTrust;
@@ -117,6 +118,7 @@ class AdminMaterialIndexController extends Controller
              */
             'trust' => $trust->report(),
             'reviews' => $this->reviews(),
+            'reviewOverdue' => (new CatalogueReviewDue)->overdue(),
         ]);
     }
 

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Services\CatalogueProposer;
+use Illuminate\Support\Facades\Cache;
 use App\Services\ProductUsage;
 use App\Services\StandardSectionCheck;
 use Inertia\Inertia;
@@ -96,6 +98,8 @@ class AdminCatalogueReviewQueueController extends Controller
             'sizes' => $sizes,
             //Rows past the limit, not shown until the ones above are decided
             'notShown' => max(0, $waiting - $products->count()),
+            //Sizes the proposer was asked for and declined, so a refusal is not visible only in a log
+            'refused' => Cache::get(CatalogueProposer::REFUSALS_KEY, []),
         ]);
     }
 }

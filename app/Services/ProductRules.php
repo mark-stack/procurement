@@ -106,7 +106,7 @@ class ProductRules
              * import that does not mention it is not making that decision. Requiring it present
              * would also mean every JSON file exported before this column existed was refused.
              */
-            'accepted_reason' => ['nullable', 'string', 'max:1000'],
+            'accepted_reason' => ['nullable', 'string', 'min:10', 'max:1000'],
 
             'deprecated' => ['required', 'boolean'],
         ];
