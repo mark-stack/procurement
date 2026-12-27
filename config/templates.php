@@ -58,6 +58,9 @@ return [
         'max_plausible_quantity' => (int) env('IMPORT_MAX_PLAUSIBLE_QUANTITY', 10000),
         'max_plausible_length_mm' => (int) env('IMPORT_MAX_PLAUSIBLE_LENGTH_MM', 30000),
 
+        //Past this no length is steel anybody could cut (mm): refused and listed rather than warned about. 0 turns it off
+        'max_possible_length_mm' => (int) env('IMPORT_MAX_POSSIBLE_LENGTH_MM', 100000),
+
         //A length that came from a bare figure and works out shorter than this (mm) is flagged. 0 turns it off
         'min_plausible_length_mm' => (int) env('IMPORT_MIN_PLAUSIBLE_LENGTH_MM', 100),
 
