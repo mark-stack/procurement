@@ -13,6 +13,7 @@ use MagicLink\Actions\LoginAction;
 class ProjectTentativeDateCheckEmail extends Notification implements ShouldQueue
 {
     use BellFirst, Queueable, SignsInByLink;
+    use \App\Notifications\Concerns\ClaimedReminder;
 
     /**
      * Create a new notification instance.

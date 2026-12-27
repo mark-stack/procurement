@@ -74,7 +74,7 @@ in the message.
 | `change-log` | `record_changes` rows | 7 years | the date of the event | the database administrator, authorised here |
 | `certificates` | the merchant's PDF. The row naming it is kept for ever | 7 years | the date the file was attached | `records:dispose certificates` |
 | `telescope` | `telescope_entries` | 7 days | the date of the entry | `telescope:prune`, nightly and automatic |
-| `done-projects` | a project marked done, and everything under it | 7 years | the last time anything moved on it | its owner, from the projects screen, one at a time |
+| `done-projects` | a project marked done, and everything under it | 7 years | the last time anything moved on it | its owner, one at a time - **no screen does this yet**, so these are reported and kept |
 
 ### Why seven years
 
@@ -109,8 +109,15 @@ never created.
   does
 - **`notification_deliveries` and `notification_logs`** - an operational log of what was sent and
   what was suppressed, not a quality record. No period yet
-- **Laravel's own `failed_jobs`, `sessions`, `cache`** - infrastructure tables, no retention
-  argument either way
+- **`failed_jobs`** - 30 days (`retention.housekeeping.failed_jobs_days`), by `queue:prune-failed`,
+  daily. It holds exception text, which can carry a customer's data, so "kept for ever" was not neutral
+- **`upload_imports`** - finished rows are deleted after 90 days by `uploads:prune-finished`, daily.
+  The files went when the upload finished; the row is a status line for a page that stopped polling
+- **`sessions`, `cache`** - infrastructure tables, no retention argument either way. Expired database
+  cache rows are only removed when read
+- **Files behind cascaded rows** - a certificate's PDF is removed with the order or batch that held it
+  (`App\Support\FilesFollowingRows`), after the delete has happened and committed. Without that the
+  row cascaded away and the PDF stayed, out of reach of `records:dispose certificates`, which counts rows
 
 ## Disposition
 
@@ -168,5 +175,6 @@ Per class:
 - **`telescope`** - refused, with the reason. Automatic, nightly, nothing to authorise
 - **`done-projects`** - refused. Deleting a project takes batches, pieces, orders, bars, offcuts and
   certificates with it, and a command doing that in bulk across every customer is one bad argument
-  away from being the worst thing in this application. The owner deletes their own, one at a time,
-  from the projects screen, and the change log records it. The review lists which are eligible
+  away from being the worst thing in this application. The owner is meant to delete their own, one
+  at a time. No such screen exists yet (the projects screen only marks done / reopens), so nothing
+  disposes of these today. The review lists which are eligible

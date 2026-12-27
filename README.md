@@ -46,10 +46,20 @@
 - Retention and disposition: periods live in `config/retention.php`, nothing on a schedule deletes a
   record, and `php artisan records:dispose` with no arguments reviews what is past its period
   without touching anything. Same document
-- Cron: `* * * * * php artisan schedule:run` - deadline reminders, trial reminders, the quarterly
-  offcut cleanout, and the daily prune of the spreadsheets kept against failed template-learning
-  attempts. All idempotent, so a missed hour self-corrects
-- A supervised `php artisan queue:work` (database driver). `NOTIFICATIONS_MAIL_REMINDERS=true` turns
+- Cron: `* * * * * php artisan schedule:run` - deadline reminders, trial reminders, the offcut
+  cleanout, and the daily prunes (learning-attempt spreadsheets, failed jobs, finished upload rows).
+  Everything is idempotent, but the scheduler does not catch up on a minute it missed: hourly and
+  daily jobs repeat soon enough that this does not matter, the weekly catalogue reminder simply
+  waits a week, and the offcut cleanout runs on each Monday of a quarter's first fortnight so one
+  missed run is recovered the next
+- **Every deploy: `php artisan queue:restart`** after `migrate` and `catalogue:sync`. A running worker
+  keeps the old code in memory, and an import can be mid-flight on a catalogue that just changed.
+  Never `cache:clear` / `optimize:clear` as a deploy step: the cache holds the reminders' once-only
+  claims, the overlap locks and the daily model-call budgets, so clearing it re-sends and resets them
+- A supervised `php artisan queue:work --tries=1 --timeout=900` (database driver; a job's own
+  `$timeout` wins, but the supervisor should not be shorter). Uploads, reminders and mail share one
+  queue, so run at least two workers - a long import then never holds the mail up, and
+  `uploads:fail-stuck` treats any reserved job as proof a worker is alive. `NOTIFICATIONS_MAIL_REMINDERS=true` turns
   the reminder emails on; off, the nav bell still fills
 - The admin: register the `ADMIN_EMAIL` account, then set its `users.is_admin` by hand. The migration
   only backfills rows that already existed, and nothing in the UI grants it - that is the point

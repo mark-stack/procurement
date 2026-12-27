@@ -55,7 +55,7 @@ Schedule::command('quoting:fabrication-deadline')->$frequency()->withoutOverlapp
  * Idempotent: a closed batch is no longer in the Delivering column, so the next run finds nothing. See
  * App\Services\DeliveredBatchAutoDone for the four cases where it leaves a card alone instead.
  */
-Schedule::command('batches:mark-delivered-done')->daily();
+Schedule::command('batches:mark-delivered-done')->daily()->withoutOverlapping(120);
 
 //Weekly nag while the periodic catalogue review is lapsed (silent when in date)
 Schedule::command('catalogue:review-reminder')->weeklyOn(1, '08:00');
@@ -77,7 +77,16 @@ Schedule::command('billing:trial-reminders')->$frequency()->withoutOverlapping(3
  * night sends nothing twice. It only ever raises a notice - nothing is scrapped until somebody
  * opens the rack and says so. See App\Services\OffcutCleanout.
  */
-Schedule::command('offcuts:cleanout')->{$testMode ? 'everyMinute' : 'quarterly'}();
+/*
+ * Weekly, but only through the first fortnight of a quarter. It used to fire once, at midnight on the
+ * first day of the quarter, and the scheduler does not catch up - one cron outage or deploy in that
+ * minute lost the notice for three months. The command raises one per business per quarter whatever
+ * the schedule does, so the extra Mondays only make a missed one recoverable.
+ */
+Schedule::command('offcuts:cleanout')
+    ->{$testMode ? 'everyMinute' : 'weekly'}()
+    ->when(fn () => $testMode || (in_array(now()->month, [1, 4, 7, 10], true) && now()->day <= 14))
+    ->withoutOverlapping(120);
 
 /*
  * Telescope's entries, after a week.
@@ -102,11 +111,18 @@ if (config('telescope.enabled')) {
  * Not run faster in test mode either - a command whose whole job is deleting a customer's file is
  * the wrong one to have firing every minute on a developer's machine.
  */
-Schedule::command('templates:prune-samples')->daily();
+Schedule::command('templates:prune-samples')->daily()->withoutOverlapping(120);
+
+/*
+ * Housekeeping on tables nothing else clears. The periods are in config/retention.php under
+ * 'housekeeping' - none of these is a record in the retention policy's sense.
+ */
+Schedule::command('queue:prune-failed', ['--hours' => 24 * (int) config('retention.housekeeping.failed_jobs_days')])->daily();
+Schedule::command('uploads:prune-finished')->daily()->withoutOverlapping(120);
 
 /*
  * An upload nobody is working on (no queue worker, or a killed one) is closed after 20 minutes
  * rather than left as a spinner. See FailStuckUploadImports.
  */
-Schedule::command('uploads:fail-stuck')->everyFiveMinutes();
-Schedule::command('imports:check')->everyFiveMinutes();
+Schedule::command('uploads:fail-stuck')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('imports:check')->everyFiveMinutes()->withoutOverlapping(10);

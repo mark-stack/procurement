@@ -184,6 +184,11 @@ class NotificationService
             return false;
         }
 
+        //So the queue's failure listener can give the claim back if the send itself dies later
+        if (property_exists($notification, 'claimKey')) {
+            $notification->claimKey = $key;
+        }
+
         try {
             $recipient->notify($notification);
         } catch (Throwable $e) {

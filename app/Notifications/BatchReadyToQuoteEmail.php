@@ -33,6 +33,7 @@ use MagicLink\Actions\LoginAction;
 class BatchReadyToQuoteEmail extends Notification implements ShouldQueue
 {
     use Queueable, SignsInByLink;
+    use \App\Notifications\Concerns\ClaimedReminder;
 
     public function __construct(
         public Project $project,

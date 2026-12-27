@@ -30,20 +30,20 @@ class Project extends Model
      * The copies of the uploaded spreadsheets go with the project.
      *
      * The rows cascade in the database and the files do not: without this a deleted project leaves
-     * customers' bills of materials on the disk with nothing pointing at them. Taken off after the
-     * commit, so a delete that rolls back does not leave rows pointing at files that are gone.
+     * customers' bills of materials on the disk with nothing pointing at them. Held while the rows
+     * still exist and removed once the delete has happened and committed - see FilesFollowingRows.
      */
     protected static function booted(): void
     {
         static::deleting(function (Project $project): void {
-            $paths = $project->materialListFiles()->whereNotNull('path')->pluck('path')->all();
-
-            if ($paths !== []) {
-                \Illuminate\Support\Facades\DB::afterCommit(
-                    fn () => \Illuminate\Support\Facades\Storage::disk(MaterialListFile::DISK)->delete($paths),
-                );
-            }
+            \App\Support\FilesFollowingRows::hold(
+                $project,
+                MaterialListFile::DISK,
+                $project->materialListFiles()->whereNotNull('path')->pluck('path')->all(),
+            );
         });
+
+        static::deleted(fn (Project $project) => \App\Support\FilesFollowingRows::release($project));
     }
 
     /**

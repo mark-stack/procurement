@@ -3,14 +3,26 @@
 namespace App\Jobs;
 
 use App\Services\NotificationService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-class HourlyNotificationsJob implements ShouldQueue
+/*
+ * Unique, so a worker that was down for a day wakes to one of these and not twenty-four: each copy
+ * rescans every business, and the reminders are idempotent, so the extras only cost time.
+ */
+class HourlyNotificationsJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 1;
+
+    public int $timeout = 600;
+
+    //Past this a lock left by a killed worker lets the next hour's copy through
+    public int $uniqueFor = 3300;
 
     public function __construct()
     {

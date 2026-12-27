@@ -52,6 +52,17 @@ return [
      */
     'seven_years_in_days' => 2557,
 
+    /*
+     * Tables that are working state rather than records, cleared on a schedule. Kept apart from
+     * 'classes' so `records:dispose` does not list them as something a person authorises: nothing here
+     * is evidence of anything. failed_jobs holds exception text, which can carry a customer's data.
+     */
+    'housekeeping' => [
+        'failed_jobs_days' => 30,
+        //A finished upload row is a sentence for a page that has long since stopped polling
+        'finished_uploads_days' => 90,
+    ],
+
     'classes' => [
 
         'change-log' => [
@@ -112,8 +123,14 @@ return [
              * Reported, never performed. Deleting a project takes batches, pieces, orders, bars,
              * offcuts and certificates with it, and a command that does that in bulk across every
              * customer is one bad --class argument away from being the worst thing in this
-             * application. The owner deletes their own project from the projects screen, one at a
-             * time, and the change log records it.
+             * application.
+             *
+             * NOTHING DELETES A PROJECT TODAY. This used to say the owner does it from the projects
+             * screen; that screen only marks a project done or reopens it, and the only deletes are
+             * the unwinds of an import that failed. So a done project is kept until somebody builds a
+             * deletion path (a per-project, owner-confirmed one, per the above) - this class reports
+             * what is eligible and that is all it can do. 'owner' names who the disposer is meant to
+             * be, not a button that exists.
              */
             'disposed_by' => 'owner',
         ],

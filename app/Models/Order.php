@@ -31,6 +31,23 @@ class Order extends Model
     /** @use HasFactory<\Database\Factories\OrderFactory> */
     use HasFactory, RecordsChanges;
 
+    /**
+     * A certificate attached to an order that is deleted cascades away with it; the PDF goes too.
+     * See FilesFollowingRows.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Order $order): void {
+            \App\Support\FilesFollowingRows::hold(
+                $order,
+                MaterialCertificate::DISK,
+                MaterialCertificate::query()->where('order_id', $order->id)->whereNotNull('path')->whereNull('file_disposed_at')->pluck('path')->all(),
+            );
+        });
+
+        static::deleted(fn (Order $order) => \App\Support\FilesFollowingRows::release($order));
+    }
+
     protected $guarded = [];
 
     protected function casts(): array

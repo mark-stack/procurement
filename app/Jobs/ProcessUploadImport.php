@@ -63,7 +63,10 @@ class ProcessUploadImport implements ShouldQueue
             return;
         }
 
-        $upload->markRunning();
+        //Closed between the load and now - by the sweeper, say - so there is nothing left to do
+        if (! $upload->markRunning()) {
+            return;
+        }
 
         $user = $upload->user;
         $project = $upload->project;

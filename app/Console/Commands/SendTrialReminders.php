@@ -79,20 +79,38 @@ class SendTrialReminders extends Command
         $candidates = Business::query()
             ->whereNotNull('trial_ends_at')
             ->whereBetween('trial_ends_at', [now(), now()->addDays($marks->max())])
+            ->orderBy('id')
             ->get();
 
         foreach ($candidates as $business) {
+            try {
+                $sent += $this->remindOne($billing, $business, $marks);
+            } catch (\Throwable $e) {
+                //One business's bad data or mail failure must not stop the ones after it, run after run
+                report($e);
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * @param  Collection<int, int>  $marks
+     */
+    private function remindOne(Billing $billing, Business $business, Collection $marks): int
+    {
+        {
             $state = $billing->state($business);
 
             //Subscribed, or on a paid-by-invoice grant, since the query above was written
             if (! $state->onTrial()) {
-                continue;
+                return 0;
             }
 
             $owner = $this->owner($business);
 
             if ($owner === null) {
-                continue;
+                return 0;
             }
 
             $daysRemaining = $state->daysRemaining() ?? 0;
@@ -111,15 +129,11 @@ class SendTrialReminders extends Command
                     continue;
                 }
 
-                $owner->notify(new TrialEndingEmail($business, $daysRemaining));
-                $this->log($owner, $business, self::ENDING_PREFIX.$mark);
-                $sent++;
-
-                break;
+                return $this->sendOnce($owner, $business, self::ENDING_PREFIX.$mark, new TrialEndingEmail($business, $daysRemaining)) ? 1 : 0;
             }
-        }
 
-        return $sent;
+            return 0;
+        }
     }
 
     private function notifyEnded(Billing $billing): int
@@ -130,24 +144,29 @@ class SendTrialReminders extends Command
         $candidates = Business::query()
             ->whereNotNull('trial_ends_at')
             ->whereBetween('trial_ends_at', [now()->subDays(self::ENDED_WINDOW_DAYS), now()])
+            ->orderBy('id')
             ->get();
 
         foreach ($candidates as $business) {
-            //Read-only is the whole point of the email, so anyone who is not read-only bought
-            //something in time and must not be told their account has stopped
-            if ($billing->state($business)->allowsWrites()) {
-                continue;
+            try {
+                //Read-only is the whole point of the email, so anyone who is not read-only bought
+                //something in time and must not be told their account has stopped
+                if ($billing->state($business)->allowsWrites()) {
+                    continue;
+                }
+
+                $owner = $this->owner($business);
+
+                if ($owner === null || $this->alreadySent($owner, $business, self::ENDED)) {
+                    continue;
+                }
+
+                if ($this->sendOnce($owner, $business, self::ENDED, new TrialEndingEmail($business, null))) {
+                    $sent++;
+                }
+            } catch (\Throwable $e) {
+                report($e);
             }
-
-            $owner = $this->owner($business);
-
-            if ($owner === null || $this->alreadySent($owner, $business, self::ENDED)) {
-                continue;
-            }
-
-            $owner->notify(new TrialEndingEmail($business, null));
-            $this->log($owner, $business, self::ENDED);
-            $sent++;
         }
 
         return $sent;
@@ -164,6 +183,27 @@ class SendTrialReminders extends Command
         return $business->users()->oldest('id')->first();
     }
 
+    /**
+     * Written down before it is sent, and taken back if the send throws.
+     *
+     * The other order - send, then log - meant a crash in between mailed the same warning again on the
+     * next run. This way the worst case is a warning that is retried, not one that is doubled.
+     */
+    private function sendOnce(User $owner, Business $business, string $type, TrialEndingEmail $email): bool
+    {
+        $mark = $this->log($owner, $business, $type);
+
+        try {
+            $owner->notify($email);
+        } catch (\Throwable $e) {
+            $mark->delete();
+
+            throw $e;
+        }
+
+        return true;
+    }
+
     private function alreadySent(User $owner, Business $business, string $type): bool
     {
         return NotificationLog::query()
@@ -173,9 +213,9 @@ class SendTrialReminders extends Command
             ->exists();
     }
 
-    private function log(User $owner, Business $business, string $type): void
+    private function log(User $owner, Business $business, string $type): NotificationLog
     {
-        NotificationLog::create([
+        return NotificationLog::create([
             'recipient_user_id' => $owner->id,
             'unique_model_id' => $business->id,
             'type' => $type,

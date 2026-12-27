@@ -18,6 +18,17 @@ class FailStuckUploadImports extends Command
 
     protected $description = 'Finish uploads that have been queued or running for too long, so their page stops waiting';
 
+    private function workerHoldingAJob(\Illuminate\Support\Carbon $cutoff): bool
+    {
+        $table = config('queue.connections.database.table', 'jobs');
+
+        if (config('queue.default') !== 'database' || ! \Illuminate\Support\Facades\Schema::hasTable($table)) {
+            return false;
+        }
+
+        return \Illuminate\Support\Facades\DB::table($table)->where('reserved_at', '>=', $cutoff->getTimestamp())->exists();
+    }
+
     public function handle(): int
     {
         $cutoff = now()->subMinutes((int) $this->option('minutes'));
@@ -34,9 +45,13 @@ class FailStuckUploadImports extends Command
          * undid it, minutes before the worker reached it.
          */
         $workerAlive = UploadImport::query()
-            ->where('status', UploadImport::RUNNING)
-            ->where('started_at', '>=', $cutoff)
-            ->exists();
+                ->where('status', UploadImport::RUNNING)
+                ->where('started_at', '>=', $cutoff)
+                ->exists()
+            //An import finished inside the window was worked by somebody, just now
+            || UploadImport::query()->where('finished_at', '>=', $cutoff)->exists()
+            //Or a worker is holding any job at all - the queue is shared with mail, reminders and rescue calls
+            || $this->workerHoldingAJob($cutoff);
 
         UploadImport::query()
             ->with(['project', 'user'])
@@ -45,6 +60,13 @@ class FailStuckUploadImports extends Command
                 ->where(fn ($q) => $q->where('status', UploadImport::RUNNING)->where('started_at', '<', $cutoff))
                 ->when(! $workerAlive, fn ($q) => $q->orWhere(fn ($q) => $q->where('status', '!=', UploadImport::RUNNING)->where('created_at', '<', $cutoff))))
             ->each(function (UploadImport $upload) use (&$count) {
+                //Re-read: it may have finished between the query and here, and undoing a finished import deletes its project
+                $upload->refresh();
+
+                if ($upload->isFinished()) {
+                    return;
+                }
+
                 logger()->error('An upload import was stuck and has been closed', [
                     'upload_import_id' => $upload->id,
                     'status' => $upload->status,

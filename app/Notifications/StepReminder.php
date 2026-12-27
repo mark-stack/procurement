@@ -21,6 +21,7 @@ use MagicLink\Actions\LoginAction;
 abstract class StepReminder extends Notification implements ShouldQueue
 {
     use BellFirst, Queueable, SignsInByLink;
+    use \App\Notifications\Concerns\ClaimedReminder;
 
     /**
      * @param  array<string, mixed>  $data  what toArray() stores - ids and names, never the sentence
