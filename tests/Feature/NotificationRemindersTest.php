@@ -20,7 +20,7 @@ function projectDueForQuoting(App\Models\User $user): Project
     $project = createProject($user);
 
     $project->update([
-        'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays())->addHours(2),
+        'date_fabrication_begins' => null, 'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays())->addHours(2),
     ]);
 
     return $project;
@@ -82,7 +82,7 @@ it('still reminds every project manager with a project overdue', function () {
 
     //Both overdue: less than the critical path left before the materials are needed
     foreach ([$mine, $theirs] as $project) {
-        $project->update(['date_materials_required' => now()->addDay()]);
+        $project->update(['date_fabrication_begins' => null, 'date_materials_required' => now()->addDay()]);
     }
 
     Notification::fake();
@@ -108,7 +108,7 @@ it('would be a disaster if one project got both "due to quote" and "deadline has
     $project = createProject($user);
     $project->update([
         //The boundary both windows used to claim
-        'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays())->startOfDay(),
+        'date_fabrication_begins' => null, 'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays())->startOfDay(),
     ]);
 
     Notification::fake();
@@ -132,7 +132,7 @@ it('would be a disaster if the day before the critical path went unchased by eit
 
     $project = createProject($user);
     $project->update([
-        'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays() - 1)->endOfDay(),
+        'date_fabrication_begins' => null, 'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays() - 1)->endOfDay(),
     ]);
 
     Notification::fake();
@@ -246,7 +246,7 @@ it('would be a disaster if a business were chased on the platform’s lead times
 
     $project = createProject($user);
     $project->update([
-        'date_materials_required' => now()->addWeekdays(20)->addHours(2),
+        'date_fabrication_begins' => null, 'date_materials_required' => now()->addWeekdays(20)->addHours(2),
     ]);
 
     expect($project->fresh()->criticalPathDays())->toBe(20);

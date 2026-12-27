@@ -168,6 +168,14 @@ class User extends Authenticatable implements MustVerifyEmail
      * business's data until the domain is approved - see App\Http\Middleware\EnsureMembershipApproved
      * and App\Services\DomainApproval. An admin is never held: they belong to the platform.
      */
+    /**
+     * Somebody who can actually act on a warning: signed in as a colleague, not held out or switched off.
+     */
+    public function canActOnWarnings(): bool
+    {
+        return ! $this->isDeactivated() && ! $this->isMembershipPending();
+    }
+
     public function isDeactivated(): bool
     {
         //An admin belongs to the platform, not a business, and is never locked out by this
