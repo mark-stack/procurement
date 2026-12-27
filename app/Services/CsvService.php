@@ -1228,7 +1228,7 @@ class CsvService
                  * customer working through a bad file, produces - was a stream of emails. The rest are
                  * still on the project's own unimported list.
                  */
-                $businessKey = 'admin-unfound-items-business:'.($project->user?->business_id ?? 'none');
+                $businessKey = 'admin-unfound-items-business:'.($project->user->business_id ?? 'none');
                 DB::afterCommit(function () use ($once, $businessKey, $adminUser, $message) {
                     if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($businessKey, 3) || ! $once()) {
                         return;
