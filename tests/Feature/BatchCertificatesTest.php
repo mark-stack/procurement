@@ -856,3 +856,46 @@ it('closes a batch 30 days after its last merchant is marked delivered', functio
 
     expect((bool) $batch->fresh()->done)->toBeTrue();
 });
+
+it('keeps the certificates of a batch that has been delivered, even before it is closed', function () {
+    [$business, $user, $batch] = batchWithFakedDisk();
+
+    $this->actingAs($user);
+    $this->withoutExceptionHandling();
+
+    $this->post(route('batch.certificates.store', $batch), [
+        'supplier_group' => 'STEEL_MERCHANT',
+        'certificates' => [UploadedFile::fake()->create('heat-74412.pdf', 40, 'application/pdf')],
+    ])->assertRedirect();
+
+    $certificate = MaterialCertificate::query()->sole();
+
+    //Delivered is not done: the steel is in the yard and the batch is still open
+    $batch->update(['delivered_at' => now()]);
+
+    $this->withExceptionHandling();
+
+    expect($certificate->fresh()->isDeletable())->toBeFalse();
+
+    $this->delete(route('material.certificates.destroy', $certificate))
+        ->assertSessionHasErrors('certificate');
+
+    expect(MaterialCertificate::query()->count())->toBe(1);
+    Storage::disk(MaterialCertificate::DISK)->assertExists($certificate->path);
+});
+
+it('refuses to change what a closed batch waived, or to waive a merchant the business does not have', function () {
+    [$business, $user, $batch] = batchWithFakedDisk();
+
+    $this->actingAs($user);
+
+    $this->putJson(route('batch.certificates.waived', $batch), ['supplier_group' => 'NOT_A_MERCHANT', 'waived' => true])
+        ->assertStatus(422);
+
+    expect($batch->fresh()->certificates_waived_groups ?? [])->toBe([]);
+
+    $batch->update(['done' => true]);
+
+    $this->putJson(route('batch.certificates.waived', $batch), ['supplier_group' => 'STEEL_MERCHANT', 'waived' => true])
+        ->assertForbidden();
+});

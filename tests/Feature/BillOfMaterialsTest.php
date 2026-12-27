@@ -261,6 +261,7 @@ it("would be a disaster if another business's rows could be deleted through clar
 
 it("would be a disaster if another business's rows could be deleted through customisations", function () {
     $business1 = createBusiness('biz1');
+    $business1->update(['allow_custom_products' => true]);
     $user1 = createUser(1, $business1, false, true);
 
     $business2 = createBusiness('biz2');
@@ -275,6 +276,35 @@ it("would be a disaster if another business's rows could be deleted through cust
         ->assertRedirect();
 
     expect(RawMaterialQuote::find($theirRow->id))->not->toBeNull();
+});
+
+it('refuses the custom product form to a business that has not enabled custom products', function () {
+    $business = createBusiness('biz1');
+    $business->update(['allow_custom_products' => false]);
+    $user = createUser(1, $business, false, true);
+    $row = bomRowWithPiece(createProject($user));
+
+    $this->actingAs($user)
+        ->post(route('raw.material.quote.customisations'), ['deletedIds' => [$row->id]])
+        ->assertForbidden();
+
+    expect(RawMaterialQuote::find($row->id))->not->toBeNull();
+});
+
+it('does not delete the rows of a finished project through the bulk delete, clarifications or customisations', function () {
+    $business = createBusiness('biz1');
+    $business->update(['allow_custom_products' => true]);
+    $user = createUser(1, $business, false, true);
+    $project = createProject($user);
+    $row = bomRowWithPiece($project);
+    $project->update(['done' => true]);
+
+    $this->actingAs($user)->post(route('raw.material.quote.bulk.destroy'), ['selectedRawMaterialQuoteIds' => [$row->id]]);
+    $this->actingAs($user)->post(route('raw.material.quote.clarifications'), ['deletedIds' => [$row->id]]);
+    $this->actingAs($user)->post(route('raw.material.quote.customisations'), ['deletedIds' => [$row->id]]);
+
+    expect(RawMaterialQuote::find($row->id))->not->toBeNull();
+    expect(Piece::where('raw_material_quote_id', $row->id)->exists())->toBeTrue();
 });
 
 it("would be a disaster if another business's bill of materials could be downloaded", function () {

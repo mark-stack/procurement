@@ -23,6 +23,17 @@ class EnsureMembershipApproved
     {
         $user = $request->user();
 
+        //Deactivated while signed in: the session ends here rather than at its next login
+        if ($user !== null && $user->isDeactivated()) {
+            auth()->guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return $request->expectsJson() && ! $request->header('X-Inertia')
+                ? abort(403, 'This account has been deactivated.')
+                : redirect()->route('login')->with('warning', 'This account has been deactivated.');
+        }
+
         if ($user !== null && $user->isMembershipPending()) {
             //JSON callers (the Nesting page's fetches) get a status they can read, not a redirect to HTML
             if ($request->expectsJson() && ! $request->header('X-Inertia')) {

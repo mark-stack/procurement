@@ -30,10 +30,10 @@ class RawMaterialListBulkDeleteController extends Controller
         $rawMaterialQuotes = RawMaterialQuote::query()
             ->ownedByUser($request->user())
             ->whereIn('id', $validated['selectedRawMaterialQuoteIds'])
-            ->with('piece.quotes', 'piece.order')
+            ->with('project', 'piece.quotes', 'piece.order')
             ->get()
-            ->reject(fn (RawMaterialQuote $rawMaterialQuote) => $rawMaterialQuote->status() !== null
-                || $rawMaterialQuote->onCommittedBatch());
+            //Also a finished project's rows: uploadMaterials refuses those, and so must this
+            ->reject(fn (RawMaterialQuote $rawMaterialQuote) => $rawMaterialQuote->isLocked());
 
         if ($rawMaterialQuotes->isEmpty()) {
             return back();

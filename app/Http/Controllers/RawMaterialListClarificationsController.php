@@ -76,7 +76,11 @@ class RawMaterialListClarificationsController extends Controller
             RawMaterialQuote::query()
                 ->ownedByUser($user)
                 ->whereIn('id', $deletedIds)
-                ->delete();
+                ->with('project', 'piece.quotes', 'piece.order')
+                ->get()
+                //Same refusals as the bulk delete: a locked row, or one that already has a piece, stays
+                ->reject(fn (RawMaterialQuote $row) => $row->isLocked() || $row->piece !== null)
+                ->each(fn (RawMaterialQuote $row) => $row->delete());
 
             foreach ($answers as $formData) {
                 /**
@@ -87,6 +91,11 @@ class RawMaterialListClarificationsController extends Controller
                 $rawMaterialQuote = RawMaterialQuote::query()
                     ->ownedByUser($user)
                     ->findOrFail($formData['data']['id']);
+
+                //Finished, batched or bought: the choice is settled and the row is no longer ours to change
+                if ($rawMaterialQuote->isLocked()) {
+                    continue;
+                }
 
                 /*
                  * The options are re-derived from the row, never read back from the request: the

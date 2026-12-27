@@ -286,3 +286,17 @@ it('records a change made with nobody logged in without falling over', function 
         ->and($change->impersonator_user_id)->toBeNull()
         ->and($change->changes['purchase_order_number'])->toBe([null, 'PO-FROM-A-JOB']);
 });
+
+it('refuses to change, send or add paperwork to an order on a closed batch', function () {
+    $user = createUser(1, createBusiness('biz'), false, true);
+    $batch = Batch::factory()->forUser($user->id)->create(['done' => true]);
+    [$quote, $order] = quoteAndOrder($user, $batch);
+
+    $this->actingAs($user);
+
+    $this->put(route('orders.update', $order), ['purchase_order_number' => 'PO-9'])->assertForbidden();
+    $this->delete(route('orders.destroy', $order))->assertForbidden();
+    $this->put(route('quotes.update', $quote), ['quote_sent' => false, 'quoted_price' => 1])->assertForbidden();
+
+    expect($order->fresh()->purchase_order_number)->toBeNull();
+});
