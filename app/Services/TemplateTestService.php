@@ -280,7 +280,7 @@ class TemplateTestService
             }
 
             //The check column has run out for good, which is the end of the table
-            if ($this->csv->isLastDataRowNoDataBelow($rows, $index, $checkColumn)) {
+            if ($this->csv->isLastDataRowNoDataBelow($rows, $index, $checkColumn, isset($spec['DescriptionRelativeOffset']) ? $headingColumn + (int) $spec['DescriptionRelativeOffset'] : null)) {
                 break;
             }
 

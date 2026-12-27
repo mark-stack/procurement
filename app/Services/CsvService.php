@@ -681,7 +681,7 @@ class CsvService
             //If at or below the 1st data row
             if ($index >= $firstDataRowIndex) {
                 //End of table rule
-                $shouldFinish = $this->shouldFinish($tableOption, $csvArray, $csvRow, $index, $skipOrFinishCheckColumnAbsoluteIndex);
+                $shouldFinish = $this->shouldFinish($tableOption, $csvArray, $csvRow, $index, $skipOrFinishCheckColumnAbsoluteIndex, $descriptionColumnAbsoluteIndex);
                 if ($shouldFinish) {
                     break;
                 }
@@ -1324,7 +1324,7 @@ class CsvService
      * @param  array<string, mixed>  $tableOption  The whole spec, because the table also ends where
      *                                             this template's own heading row appears again
      */
-    public function shouldFinish(array $tableOption, array $csvArray, array $csvRow, int $index, int $skipOrFinishCheckColumnIndex): bool
+    public function shouldFinish(array $tableOption, array $csvArray, array $csvRow, int $index, int $skipOrFinishCheckColumnIndex, ?int $descriptionColumnIndex = null): bool
     {
         /*
          * The heading row again, which is a report that repeats its headings every page.
@@ -1347,10 +1347,10 @@ class CsvService
             return $this->isLastDataRowTextContains($text, $csvRow, $skipOrFinishCheckColumnIndex);
         }
 
-        return $this->isLastDataRowNoDataBelow($csvArray, $index, $skipOrFinishCheckColumnIndex);
+        return $this->isLastDataRowNoDataBelow($csvArray, $index, $skipOrFinishCheckColumnIndex, $descriptionColumnIndex);
     }
 
-    public function isLastDataRowNoDataBelow(array $csvArray, int $index, int $skipOrFinishCheckColumnIndex): bool
+    public function isLastDataRowNoDataBelow(array $csvArray, int $index, int $skipOrFinishCheckColumnIndex, ?int $descriptionColumnIndex = null): bool
     {
         /**
          * The check column has run out: it is blank here, and stays blank for long enough below
@@ -1425,6 +1425,19 @@ class CsvService
             }
 
             if ($this->readsAsMaterial($csvArray[$index + $ahead][$skipOrFinishCheckColumnIndex] ?? null)) {
+                return false;
+            }
+
+            /*
+             * And the description column, when the check column is some other one. A template whose
+             * check cell sits on the Grade column (so that a "Subtotal" in it can be skipped) asks
+             * "does this look like a material?" of "300PLUS", which never does - so the band of one
+             * PFC and the three RHS under it were never read, on a sheet whose Profile column named
+             * every one of them. The material is wherever the description is.
+             */
+            if ($descriptionColumnIndex !== null
+                && $descriptionColumnIndex !== $skipOrFinishCheckColumnIndex
+                && $this->readsAsMaterial($csvArray[$index + $ahead][$descriptionColumnIndex] ?? null)) {
                 return false;
             }
         }
