@@ -35,11 +35,22 @@ class NotificationMaterialsDateImplementation implements NotificationInterface
         $tentativeProjects = Project::query()
             ->active()                             //1) Project is active (not done)
             ->where('tentative', true)              //2) Project tentative = true
-            ->whereBetween('created_at', [Carbon::now()->$subInterval(2), Carbon::now()]) //3)
+            /*
+             * 3) Old enough to have been looked at. This was whereBetween(created_at, [2 days ago, now]),
+             * which selected projects *younger* than two days: the question was asked within the hour
+             * of the date being typed in, and cleared by clearStaleProjectReminders the day it would
+             * have started to matter. Still tentative after two days is when to ask.
+             */
+            ->where('created_at', '<=', Carbon::now()->$subInterval(2))
             ->get();
 
         foreach ($tentativeProjects as $project) {
             $projectManager = $project->user;
+
+            //No manager, or one who cannot sign in, has nobody to ask. Not a reason to stop the rest.
+            if (! $projectManager || ! $projectManager->canActOnWarnings()) {
+                continue;
+            }
 
             if (! $this->hasBeenNotified($projectManager, $project->id)) {
                 //Mark all previous as read
@@ -166,6 +177,11 @@ class NotificationMaterialsDateImplementation implements NotificationInterface
          * tentative=true
          */
         $project = Project::findOrFail($notification->data['project_id']);
+
+        //A read-only account (expired trial) cannot change a project, and this route is outside the write gate
+        if (auth()->user()?->business?->allowsWrites() === false) {
+            return back()->with('warning', 'Your account is read-only, so the date could not be locked in.');
+        }
 
         /*
          * The notification is the caller's own, but the project it names is read off its data, so

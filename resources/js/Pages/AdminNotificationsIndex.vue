@@ -235,6 +235,11 @@
                                         </span>
                                     </td>
                                     <td>
+                                        <span
+                                            v-if="delivery.status === 'failed'"
+                                            class="inline-block px-2 py-0.5 mr-2 text-xs font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200"
+                                            :title="delivery.failure"
+                                        >Failed</span>
                                         <span v-if="delivery.subject">{{ delivery.subject }}</span>
                                         <!-- The bell has no subject, and did not fail to have one -->
                                         <span v-else class="text-gray-400">&mdash;</span>

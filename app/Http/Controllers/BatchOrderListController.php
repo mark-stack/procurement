@@ -397,6 +397,9 @@ class BatchOrderListController extends Controller
              * nobody recorded a check", it is true, and it cannot be filled in after the fact.
              */
             'deliveredWithoutReceipt' => $order->is_delivered && ! $received,
+            //The order the release press names, and whether its offcuts are being held out of inventory
+            'orderId' => $order->id,
+            'held' => $order->holdsOffcuts(),
         ];
 
         if (! $received) {
@@ -411,6 +414,7 @@ class BatchOrderListController extends Controller
             'quantity_verified' => $order->quantity_verified,
             'grade_verified' => $order->grade_verified,
             'nonconformance' => $order->receiptNonconformance()?->label(),
+            'holdReleasedAt' => $order->receipt_hold_released_at?->toDateTimeString(),
             'note' => $order->receipt_note,
         ];
     }

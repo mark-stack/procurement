@@ -43,11 +43,17 @@ class PLATE_Implementation extends ProductBaseImplementation
             'productRegex' => [
                 'Plate',                //plate
                 'Plates',               //plates
-                "\b(\d+)+PL",             //20PL
-                "\b(\d+)+\s+PL",          //20 PL
-                "\b(\d+)+mm+\s+PL",       //20mm PL
+                /*
+                 * The trailing form. It opens on a word boundary or on the "x" of a dimension group
+                 * ("200x300x10 PL"), and PL must not run on into a word: "310UB40 Grade 300 Plus" is a
+                 * beam in a grade, not 300mm plate.
+                 */
+                "(?:\b|(?<=[x*]))(\d+)+PL(?![A-Za-z]{2})",             //20PL
+                "(?:\b|(?<=[x*]))(\d+)+\s+PL(?![A-Za-z]{2})",          //20 PL, 200x300x10 PL
+                "(?:\b|(?<=[x*]))(\d+)+mm+\s+PL(?![A-Za-z]{2})",       //20mm PL
                 "\b(\d+)+mm+\s+plate",    //20mm plate
-                "\bPLT(\d+)\b",           //PLT8
+                "\bPLT[-\s]?(\d+)",       //PLT8, PLT 10, PLT10x200x300
+                "\b\d+(\.\d+)?\s*mm\s+(steel\s+)?sheet\b",   //10mm steel sheet
                 "\b\d+(\.\d+)?\s*(mm\s*)?THK\.?\s*(PL|plate)\b",   //10 THK PL, 10mm THK PLATE
                 "Steel+\s+Plate",       //Steel plate
                 "Steel+\s+Plates",      //steel plates
@@ -90,9 +96,10 @@ class PLATE_Implementation extends ProductBaseImplementation
              * settles those three first and falls back to these patterns for everything else.
              */
             'nominalHeightRegex' => [
-                "\b(0|[1-9][0-9]?|1[0-4][0-9]|150) ?PL", //16PL or 16 PL
+                "(?:\b|(?<=[x*]))(0|[1-9][0-9]?|1[0-4][0-9]|150) ?PL(?![A-Za-z]{2})", //16PL or 16 PL, 200x300x10 PL
                 "\b(0|[1-9][0-9]?|1[0-4][0-9]|150) ?mm", //16mm or 16 mm
                 "PLT(\d+)\*",                            //PLT10*234
+                "\bPLT[-\s]?(?<num>\d+(\.\d+)?)",         //PLT 10, PLT10x200x300, PLT-10
                 "\b(0|[1-9][0-9]?|1[0-4][0-9]|150) ?(mm ?)?THK",  //10 THK PL, 10mm THK PLATE
                 "\bT\s?=\s?(\d+(\.\d+)?)",               //T=10; L=1000; W=500
                 "\bThickness\s?=\s?(\d+(\.\d+)?)",       //Thickness=10; Bounding Box=500x1000

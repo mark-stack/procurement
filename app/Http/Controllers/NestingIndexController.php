@@ -19,6 +19,7 @@ use App\Services\BatchStages;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use App\Services\NestingFingerprint;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -263,6 +264,9 @@ class NestingIndexController extends Controller
             ->map(fn ($batchId) => (int) $batchId)
             ->all();
 
+        //And the batches another batch's cuts were moved onto, which unpicking would delete (condition 12)
+        $steelCutByOthers = Batch::idsWithSteelCutByOtherBatches($staged[BatchStages::QUOTING]->pluck('id')->map(fn ($id) => (int) $id)->all());
+
         /*
          * Which jobs are on which batch, and the jobs themselves - asked here, before the cards are
          * built, because the prerequisites inside the loop want them too.
@@ -327,6 +331,8 @@ class NestingIndexController extends Controller
                 $batch->seedProducedOffcutsConsumed(
                     in_array($batch->id, $producedOffcutsConsumed, true)
                 );
+
+                $batch->seedSteelCutByOtherBatches(in_array($batch->id, $steelCutByOthers, true));
 
                 $milestone = $this->milestoneOf(
                     $batch,
@@ -561,6 +567,15 @@ class NestingIndexController extends Controller
             'colleagues' => $user->colleagueOptions(),
             //Whether the open batch card's menu can offer to nest what is waiting - see above
             'prerequisiteStartQuoting' => $prerequisiteStartQuoting,
+            /*
+             * Which plan this page was drawn from, posted back by the press so a nest that has moved
+             * since is refused rather than locked unseen - see Services\NestingFingerprint. Deferred:
+             * it reads the rack, and the page is held to a flat query count on its first draw. A press
+             * made before it arrives sends none and is not checked, which is the old behaviour.
+             */
+            'planToken' => Inertia::defer(fn () => $pending['pieces']->isEmpty()
+                ? null
+                : NestingFingerprint::of($business, $pending['pieces'])),
             /*
              * Optional, so the page's query count is untouched: only the add-materials modal asks
              * for it, by a partial reload when it is opened.

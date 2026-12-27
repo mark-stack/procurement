@@ -83,6 +83,36 @@ class RawMaterialQuote extends Model
     }
 
     /**
+     * Whether this row's piece sits on a batch somebody has marked bought, delivered or cut.
+     *
+     * status() only sees a sent quote or a sent order, and a batch bought off the application has
+     * neither - so without this a row on a delivered, cut batch read as deletable, and deleting it
+     * cascaded away the cuts recorded against its piece.
+     */
+    public function onCommittedBatch(): bool
+    {
+        $batch = $this->piece?->batch;
+
+        return $batch !== null && $batch->isCommittedByMarks();
+    }
+
+    /**
+     * Whether this row may no longer be changed or taken off the job: its project is finished, its
+     * steel is on a batch, or somebody has quoted, ordered, bought, delivered or cut it.
+     *
+     * The one answer the row-changing endpoints share. The bulk delete had its own copy of the
+     * quoted/committed half and the clarification and custom-product forms had none, so a row the
+     * delete refused could still be rewritten or deleted through them.
+     */
+    public function isLocked(): bool
+    {
+        return (bool) $this->project?->done
+            || $this->piece?->batch_id !== null
+            || $this->status() !== null
+            || $this->onCommittedBatch();
+    }
+
+    /**
      * Strings
      */
     public function status(): ?string

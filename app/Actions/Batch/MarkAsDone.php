@@ -53,6 +53,11 @@ class MarkAsDone
             return false;
         }
 
+        //The paperwork holds, re-read under the lock so the sweep and the button cannot disagree with it
+        if ((new \App\Services\DeliveredBatchAutoDone)->heldOpenReason($batch) !== null) {
+            return false;
+        }
+
         //Idempotent: a replayed post or a second sweep on the same batch changes nothing
         if ($batch->done) {
             return true;

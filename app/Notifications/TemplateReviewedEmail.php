@@ -50,10 +50,10 @@ class TemplateReviewedEmail extends Notification implements ShouldQueue
             ->line('No action is needed from you. If anything below is not what you expect, you can edit it in the open batch Bill of Materials.');
 
         foreach ($this->projects as $project) {
-            $mail->line('**'.$project['project'].'**');
+            $mail->line('**'.\App\Support\MailText::inline($project['project']).'**');
 
             if ($project['skipped'] !== null) {
-                $mail->line('Not re-read, because '.$project['skipped'].'.');
+                $mail->line('Not re-read, because '.\App\Support\MailText::inline($project['skipped']).'.');
 
                 continue;
             }
@@ -66,10 +66,13 @@ class TemplateReviewedEmail extends Notification implements ShouldQueue
                 continue;
             }
 
+            //Every cell below began in a customer's spreadsheet
+            $t = fn ($v) => \App\Support\MailText::inline((string) $v);
+
             foreach ([
-                'added' => ['Added', fn ($c) => $c['description'].' - now read as '.$c['reading']],
-                'removed' => ['Removed', fn ($c) => $c['description'].' (was read as '.$c['reading'].')'],
-                'changed' => ['Changed', fn ($c) => $c['description'].': '.$c['was'].' -> '.$c['now']],
+                'added' => ['Added', fn ($c) => $t($c['description']).' - now read as '.$t($c['reading'])],
+                'removed' => ['Removed', fn ($c) => $t($c['description']).' (was read as '.$t($c['reading']).')'],
+                'changed' => ['Changed', fn ($c) => $t($c['description']).': '.$t($c['was']).' -> '.$t($c['now'])],
             ] as $kind => [$label, $line]) {
                 $rows = $changes[$kind] ?? [];
 

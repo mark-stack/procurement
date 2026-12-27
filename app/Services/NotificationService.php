@@ -184,7 +184,7 @@ class NotificationService
             return false;
         }
 
-        //So the queue's failure listener can give the claim back if the send itself dies later
+        //So a notification that fails for good in the worker can give the claim back - see ReleasesClaimOnFailure
         if (property_exists($notification, 'claimKey')) {
             $notification->claimKey = $key;
         }

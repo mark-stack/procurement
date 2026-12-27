@@ -1944,6 +1944,9 @@ class NestingFormatter
                         'project' => $cut['project'],
                         'length' => $cut['length'],
                         'letter' => $lettersProjectArray[$cut['project']],
+                        //So the cut trail's reconciliation can tell a part nobody could place from a part
+                        //that went missing
+                        'piece_id' => $cut['piece_id'] ?? null,
                     ];
                 }
             }

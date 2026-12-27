@@ -55,6 +55,11 @@ class NotificationQuotingOrderingOverDueImplementation implements NotificationIn
             //Prerequisite variables
             $projectManager = $project->user;
 
+            //A manager who cannot sign in cannot act on it, and is not who the chase is for
+            if (! $projectManager || ! $projectManager->canActOnWarnings()) {
+                continue;
+            }
+
             /*
              * continue, not break - see the same loop in
              * NotificationQuotingOrderingDueImplementation. One project that is already fully

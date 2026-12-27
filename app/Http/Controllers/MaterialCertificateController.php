@@ -20,6 +20,7 @@ class MaterialCertificateController extends Controller
     public function store(Request $request, Order $order): RedirectResponse
     {
         Gate::authorize('owned', $order);
+        abort_if($order->batch?->done, 403, 'This batch is closed, so it takes no more paperwork.');
 
         $validated = $request->validate([
             'certificates' => ['required', 'array', 'min:1', 'max:20'],
@@ -80,7 +81,7 @@ class MaterialCertificateController extends Controller
             return back()->withErrors([
                 'certificate' => 'This certificate belongs to '
                     .($materialCertificate->batch_id !== null
-                        ? 'a batch that has been closed'
+                        ? 'a batch that has been bought, delivered, cut or closed'
                         : 'an order that has already been placed')
                     .', so it is part of that record and cannot be removed. Attach the correct '
                     .'certificate instead - both will show, and the traceability trail will report '

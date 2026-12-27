@@ -35,6 +35,9 @@ class RawMaterialListCustomisationsController extends Controller
         $business = $this->businessOf($request);
         $deletedIds = $request->input('deletedIds');
 
+        //The business's own setting, as the clarification form and the match options already honour it
+        abort_unless($business->allow_custom_products, 403, 'Custom products are not enabled for this business.');
+
         /*
          * The material rows are the owner's; the price book the custom products land in is the
          * whole business's. Only the first of those is narrowed here - see
@@ -61,8 +64,14 @@ class RawMaterialListCustomisationsController extends Controller
             $deleteRawMaterialQuotes = RawMaterialQuote::query()
                 ->ownedByUser($user)
                 ->whereIn('id', $deletedIds)
+                ->with('project', 'piece.quotes', 'piece.order')
                 ->get();
             foreach($deleteRawMaterialQuotes as $rawMaterialQuote){
+                //A piece on a batch that was bought, delivered or cut carries cut records: leave it
+                if ($rawMaterialQuote->isLocked()) {
+                    continue;
+                }
+
                 //Delete piece
                 $piece = $rawMaterialQuote->piece;
                 if($piece){
@@ -85,6 +94,12 @@ class RawMaterialListCustomisationsController extends Controller
                     $rawMaterialQuote = RawMaterialQuote::query()
                         ->ownedByUser($user)
                         ->findOrFail($id);
+
+                    //Finished, batched or bought: its spec was settled, and rewriting the row would
+                    //leave it saying something other than what was costed
+                    if ($rawMaterialQuote->isLocked()) {
+                        continue;
+                    }
 
                     //Prepare single product item
                     $preparedFormData = $this->preparedFormDataSingleProduct($formData);

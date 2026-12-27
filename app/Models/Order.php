@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $order_sent_at
  * @property Carbon|null $order_confirmation_received_at
  * @property Carbon|null $received_at
+ * @property Carbon|null $receipt_hold_released_at
  * @property int|null $received_by_user_id
  * @property string|null $delivery_docket_number
  * @property bool|null $quantity_verified
@@ -59,6 +60,7 @@ class Order extends Model
             'order_sent_at' => 'datetime',
             'order_confirmation_received_at' => 'datetime',
             'received_at' => 'datetime',
+            'receipt_hold_released_at' => 'datetime',
             /*
              * Tri-state on purpose, like products.certificates: null is "nobody has answered",
              * false is "checked, and it was wrong". A boolean with a default would turn every
@@ -160,6 +162,20 @@ class Order extends Model
      * explicitly true, and a recorded nonconformance makes it false whatever the two flags say: a
      * delivery can be the right grade and the right count and still have arrived bent.
      */
+    /**
+     * Whether the offcuts of this delivery are being held out of inventory: booked in with a fault
+     * that means the planned steel is not what arrived, and nobody has released it. Mirrors the
+     * condition in Business::offcutsInInventory.
+     */
+    public function holdsOffcuts(): bool
+    {
+        return $this->is_delivered
+            && in_array($this->receipt_nonconformance, self::HOLDING_NONCONFORMANCES, true)
+            && $this->receipt_hold_released_at === null;
+    }
+
+    public const HOLDING_NONCONFORMANCES = ['WRONG_GRADE', 'WRONG_SIZE', 'DAMAGED', 'SHORT_DELIVERY'];
+
     public function receiptAccepted(): ?bool
     {
         if (! $this->hasReceiptRecord()) {

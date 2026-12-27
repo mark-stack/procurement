@@ -57,6 +57,11 @@ class NotificationQuotingOrderingDueImplementation implements NotificationInterf
             //Prerequisite variables
             $projectManager = $project->user;
 
+            //A manager who cannot sign in cannot act on it, and is not who the chase is for
+            if (! $projectManager || ! $projectManager->canActOnWarnings()) {
+                continue;
+            }
+
             /*
              * continue, not break. Both of these are per-project questions, and breaking on
              * them abandoned the whole run: the first project that happened to be fully
@@ -199,7 +204,7 @@ class NotificationQuotingOrderingDueImplementation implements NotificationInterf
         $notificationData = null;
 
         if ($this->isCorrectClass($notification)) {
-            $materialsDate = $notification->data['date_materials_required']
+            $materialsDate = ($notification->data['date_materials_required'] ?? null)
                 ? Carbon::parse($notification->data['date_materials_required'])->format('j M y')
                 : null;
 

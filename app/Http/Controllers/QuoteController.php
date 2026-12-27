@@ -34,7 +34,10 @@ class QuoteController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $press = PressStartQuoting::run(auth()->user());
+        $press = PressStartQuoting::run(
+            auth()->user(),
+            $request->validate(['plan' => ['nullable', 'string', 'size:40']])['plan'] ?? null,
+        );
 
         abort_if(! $press['allowed'], 403);
 
@@ -49,6 +52,12 @@ class QuoteController extends Controller
     public function update(UpdateQuoteRequest $request, Quote $quote): RedirectResponse
     {
         Gate::authorize('owned', $quote);
+
+        /*
+         * Once the order is placed or the batch closed, the price and reference on the quote are what
+         * the order was placed against. The sent flag has its own gates below.
+         */
+        abort_if($quote->batch?->done || $quote->order?->order_sent, 403, 'This quote is part of a placed order or a closed batch and cannot be changed.');
 
         $validated = $request->validated();
 

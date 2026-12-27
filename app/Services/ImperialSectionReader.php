@@ -170,6 +170,14 @@ class ImperialSectionReader
             return $bore === null ? [] : ['nominal_width' => $bore];
         }
 
+        //A nominal pipe size in inches with the word after it: 4" CHS, 4in schedule 40 pipe
+        $pipeSize = '\d+(?:\.\d+)?(?:\s*[-\s]\s*\d+\s*\/\s*\d+)?';
+        if (preg_match('/('.$pipeSize.')\s*(?:"|in\b|inch\b)\s*(?:sch(?:edule)?\s*\d+\s*)?(?:CHS|pipe)\b/i', $text, $matches) === 1) {
+            $bore = self::NOMINAL_PIPE_SIZE_TO_BORE[$this->formatPipeSize($this->toInches($matches[1]))] ?? null;
+
+            return $bore === null ? [] : ['nominal_width' => $bore];
+        }
+
         $group = $this->readGroup($text, 'HSS');
 
         if (count($group) !== 2) {

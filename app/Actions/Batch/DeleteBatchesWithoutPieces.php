@@ -58,6 +58,25 @@ class DeleteBatchesWithoutPieces
 
         foreach ($emptyBatches as $batch) {
             /** @var Batch $batch */
+
+            /*
+             * Offcuts this batch cut that a later batch has since nested into are steel that batch's
+             * cuts - and its certificate trail - hang off. Deleting them cascades those cuts away, so
+             * the shell is left standing rather than breaking another job's trail.
+             */
+            if ($batch->producedOffcutsConsumed()) {
+                continue;
+            }
+
+            /*
+             * Nor one that has been bought, delivered or cut, nor one another batch's cuts were moved
+             * onto. Its pieces going is the bug; the shell is what is left of the record, and deleting
+             * it takes its cut_at, its bars and its offcuts - and the cuts hanging off them - too.
+             */
+            if ($batch->isCommittedByMarks() || $batch->steelCutByOtherBatches()) {
+                continue;
+            }
+
             //Delete associated order approvals
             $batch->orderApprovals()->delete();
 

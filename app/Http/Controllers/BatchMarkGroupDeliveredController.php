@@ -8,6 +8,7 @@ use App\PrerequisiteConditions\PrerequisiteConditions;
 use App\Services\BatchMeasurements;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class BatchMarkGroupDeliveredController extends Controller
@@ -43,6 +44,8 @@ class BatchMarkGroupDeliveredController extends Controller
 
         $validated = $request->validate([
             'supplier_group' => ['required', 'string', 'max:191'],
+            //The day it actually arrived, where that is not today - see ReceiveOrderRequest
+            'delivered_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(60)->toDateString()],
         ]);
 
         $group = $validated['supplier_group'];
@@ -59,26 +62,38 @@ class BatchMarkGroupDeliveredController extends Controller
 
         abort_if($this->hasSentOrder($batch, $group), 403);
 
-        $marked = $batch->delivered_supplier_groups ?? [];
-
-        //Pressing it twice is a second click on a block that had not redrawn yet, not an error
-        if (! in_array($group, $marked, true)) {
-            $marked[] = $group;
-
-            $batch->update(['delivered_supplier_groups' => array_values($marked)]);
-        }
-
         /*
-         * The last block in is the whole batch delivered, so say so the way the batch-wide press does.
-         * Without delivered_at the card read Delivered but the auto-done sweep, which counts its five
-         * days from that column, never saw the batch and it sat on the page for ever.
+         * Read, appended to and written back under one lock on the batch row. The list is a JSON
+         * column, so two colleagues marking different merchants at the same moment each read the old
+         * list and the second write dropped the first's merchant - after which the batch could never
+         * read fully delivered, never got delivered_at, and never closed.
          */
-        if ($batch->delivered_at === null && $batch->everySupplierGroupDelivered($user->business)) {
-            $batch->update([
-                'delivered_at' => now(),
-                'delivered_by_user_id' => $user->id,
-            ]);
-        }
+        DB::transaction(function () use ($batch, $group, $user): void {
+            $locked = Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+
+            $marked = $locked->delivered_supplier_groups ?? [];
+
+            //Pressing it twice is a second click on a block that had not redrawn yet, not an error
+            if (! in_array($group, $marked, true)) {
+                $marked[] = $group;
+
+                $locked->update(['delivered_supplier_groups' => array_values($marked)]);
+            }
+
+            /*
+             * The last block in is the whole batch delivered, so say so the way the batch-wide press
+             * does. Without delivered_at the card read Delivered but the auto-done sweep, which counts
+             * its days from that column, never saw the batch and it sat on the page for ever.
+             */
+            if ($locked->delivered_at === null && $locked->everySupplierGroupDelivered($user->business)) {
+                $locked->update([
+                    'delivered_at' => now(),
+                    'delivered_by_user_id' => $user->id,
+                ]);
+            }
+
+            $batch->setRawAttributes($locked->getAttributes(), true);
+        });
 
         /*
          * Asked after every block, answered only by the one that completes the set.
@@ -87,7 +102,11 @@ class BatchMarkGroupDeliveredController extends Controller
          * word for it, so a job delivered a merchant at a time is measured on the day the last of
          * its steel landed - and the blocks pressed before it record nothing.
          */
-        (new BatchMeasurements)->recordDelivery($batch, $user->business);
+        (new BatchMeasurements)->recordDelivery(
+            $batch,
+            $user->business,
+            isset($validated['delivered_on']) ? \Illuminate\Support\Carbon::parse($validated['delivered_on']) : null,
+        );
 
         return back();
     }

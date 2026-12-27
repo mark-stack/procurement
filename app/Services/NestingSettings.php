@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Batch;
+use App\Formatters\SupplierFormatter;
 use App\Models\Business;
 
 /**
@@ -68,6 +69,12 @@ class NestingSettings
      */
     public const string OVERRIDES_KEY = 'cost_overrides';
 
+    /** Set on a carrier built from a snapshot: the platform defaults are already inside it. Never stored. */
+    public const string PLATFORM_RETAINED_KEY = 'platform_defaults_retained';
+
+    /** The supplier groups as they stood when the batch was nested: group => product categories. */
+    public const string SUPPLIER_GROUPS_KEY = 'supplier_groups';
+
     /**
      * What this business's nesting figures are at this moment.
      *
@@ -107,6 +114,15 @@ class NestingSettings
          * Omitted entirely when there is nothing to say, so a yard buying from merchants the
          * platform has no opinion about writes exactly what it wrote before any of this existed.
          */
+        /*
+         * What a nest decides on besides the numbers above. The 12m cap changes which lengths can be
+         * bought, and the supplier groups decide how many orders a batch really raises - and so how
+         * much order overhead is a duplicate. Both used to be read live, so regrouping a merchant moved
+         * what an old batch had cost.
+         */
+        $settings['cap_12m_stock'] = (bool) $business->getAttribute('cap_12m_stock');
+        $settings[self::SUPPLIER_GROUPS_KEY] = (new SupplierFormatter)->supplierGroups($business);
+
         $overrides = SupplierGroupCosts::effective($business);
 
         if ($overrides !== []) {
@@ -140,7 +156,18 @@ class NestingSettings
          * back to its own default - which is what the cost model would have done with a business that
          * had never been given one, and is the only answer that is not an invention.
          */
-        return new Business($retained);
+        /*
+         * Marked so SupplierGroupCosts::effectiveFor stops reading TODAY's platform defaults for this
+         * batch. inForce() stores the effective merchant set, so everything the nest was costed with
+         * is already in $retained; a merchant it holds nothing for was costed on the yard's figures,
+         * and must not pick up a platform default added since.
+         */
+        $carrier = new Business($retained);
+
+        //Set directly: mass assignment drops a key that is not a column, and this one is not
+        $carrier->setAttribute(self::PLATFORM_RETAINED_KEY, true);
+
+        return $carrier;
     }
 
     /**

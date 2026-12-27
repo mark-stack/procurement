@@ -10,6 +10,7 @@ use App\Models\Concerns\BelongsToSandbox;
 use App\Services\BatchStages;
 use App\Services\NestingCostModel;
 use App\Services\NestingSettings;
+use App\Services\SupplierGroupCosts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property array<string, array<int, object>> $nested_state The saved nesting, keyed by nesting algo
@@ -79,6 +81,8 @@ class Batch extends Model
     private ?bool $hasSentOrderMemo = null;
 
     private ?bool $producedOffcutsConsumedMemo = null;
+
+    private ?bool $steelCutByOthersMemo = null;
 
     protected function casts(): array
     {
@@ -307,6 +311,10 @@ class Batch extends Model
      * point: the coefficients behind it are editable, so a figure re-derived today would answer
      * "what would this batch cost if we nested it now" to a question that asked what it cost.
      *
+     * THIS IS THE SCORE THE SEARCH RANKED ON, NOT A CASH FIGURE. Every bought bar is charged in full and
+     * scrap and kerf are charged again on top, rack value is credited and handling time is priced. Use it
+     * to compare nests, never against an invoice or as a saving.
+     *
      * NULL FOR A NEST THAT DID NOT PLACE EVERY CUT, and that is the important one. The cost the
      * search minimised carries UNMADE_CUT_PENALTY - a billion dollars a cut - so that nothing can
      * buy its way past a part the workshop does not get. That makes it a perfectly good number to
@@ -346,7 +354,11 @@ class Batch extends Model
 
             //Only a product that actually bought new stock was charged the overhead
             if ((float) ($product->nested['totals']['newStock']['total'] ?? 0) > 0) {
-                $buyingCategories[] = $product->product_category ?? null;
+                $buyingCategories[] = [
+                    'category' => $product->product_category ?? null,
+                    //The merchant whose rates the nest was charged at - aluminium round bar is a ROUND
+                    'cost_group' => SupplierGroupCosts::forProduct($product->product_category ?? null, $product->material ?? null),
+                ];
             }
         }
 
@@ -375,7 +387,7 @@ class Batch extends Model
      * leaving the over-count in place is the safe direction: it overstates what a nest cost, which
      * is the direction that favours using what is already on the rack.
      *
-     * @param  array<int, string|null>  $buyingCategories  the product category of each product that bought
+     * @param  array<int, array{category: ?string, cost_group: ?string}>  $buyingCategories  each product that bought, with the merchant its nest was charged as
      */
     private function duplicatedOrderOverhead(array $buyingCategories): float
     {
@@ -390,7 +402,11 @@ class Batch extends Model
         }
 
         $formatter = new SupplierFormatter;
-        $supplierGroups = $formatter->supplierGroups($business);
+        //As they stood when the batch was nested, where that was written down
+        //getAttribute: the migration-derived column type is wrong for this JSON column and static analysis believes it
+        $settings = $this->getAttribute('nesting_settings');
+        $retainedGroups = is_array($settings) ? ($settings[NestingSettings::SUPPLIER_GROUPS_KEY] ?? null) : null;
+        $supplierGroups = is_array($retainedGroups) ? $retainedGroups : $formatter->supplierGroups($business);
 
         /*
          * Counted PER MERCHANT, not as one pool. The flat delivery fee is one of the coefficients a
@@ -401,51 +417,52 @@ class Batch extends Model
          * HOW MANY are deducted is unchanged, deliberately. Only the rate each one is priced at
          * moves, and only for a business that has said a merchant charges something different.
          */
-        $countsByGroup = [];
-        $unmatched = 0;
+        $settings = NestingSettings::asOf($this, $business);
 
-        foreach ($buyingCategories as $category) {
+        //Overhead each buying nest was charged, bucketed by the order it really lands on
+        $chargesByOrder = [];
+        $unmatched = [];
+
+        foreach ($buyingCategories as $buying) {
             $group = null;
 
             foreach ($supplierGroups as $name => $includedProducts) {
-                if (in_array($category, $includedProducts, true)) {
+                if (in_array($buying['category'], $includedProducts, true)) {
                     $group = (string) $name;
 
                     break;
                 }
             }
 
-            $group === null ? $unmatched++ : $countsByGroup[$group] = ($countsByGroup[$group] ?? 0) + 1;
-        }
+            //Priced as the nest was charged: by the merchant it was costed as, not the order it rides on
+            $charge = (new NestingCostModel($settings, null, null, $buying['cost_group']))->orderOverheadCost();
 
-        $settings = NestingSettings::asOf($this, $business);
+            if ($group === null) {
+                $unmatched[] = $charge;
+            } else {
+                $chargesByOrder[$group][] = $charge;
+            }
+        }
 
         $deduct = 0.0;
 
-        foreach ($countsByGroup as $group => $count) {
-            if ($count < 2) {
-                continue;
+        //One order per merchant keeps its charge - the largest, so the deduction errs towards under-taking
+        foreach ($chargesByOrder as $charges) {
+            if (count($charges) >= 2) {
+                $deduct += array_sum($charges) - max($charges);
             }
-
-            /*
-             * The overhead is the one cost in the model that does not scale with the section - the
-             * paperwork for a tonne of beam is the paperwork for a length of angle - so a model
-             * built without a mass per metre answers for the whole merchant.
-             */
-            $deduct += ($count - 1) * (new NestingCostModel($settings, null, null, $group))->orderOverheadCost();
         }
 
         /*
          * A product category that matches no supplier group still gets bought from somebody, and
          * counting zero orders for it would deduct the whole overhead rather than the duplication
          * of it. So it rides with an order that is already being raised, and only stands as an
-         * order of its own when there is nothing for it to ride with. Priced at the yard's rate,
-         * which is the only honest figure for a merchant nothing can name.
+         * order of its own when there is nothing for it to ride with.
          */
-        $unmatchedDuplicates = $countsByGroup === [] ? max($unmatched - 1, 0) : $unmatched;
-
-        if ($unmatchedDuplicates > 0) {
-            $deduct += $unmatchedDuplicates * (new NestingCostModel($settings))->orderOverheadCost();
+        if ($chargesByOrder !== []) {
+            $deduct += array_sum($unmatched);
+        } elseif (count($unmatched) > 1) {
+            $deduct += array_sum($unmatched) - max($unmatched);
         }
 
         return $deduct;
@@ -487,7 +504,7 @@ class Batch extends Model
      */
     public function newStockOrdersWithCertificates(): array
     {
-        return $this->newStockCertificatesMemo ??= $this->orders()
+        return $this->newStockCertificatesMemo ??= $this->withBatchCertificates($this->orders()
             ->where("order_sent",true)
             ->hasMaterialCerts()
             ->with(["quote:id,supplier_category","materialCertificates"])
@@ -505,7 +522,48 @@ class Batch extends Model
                     ->all(),
             ])
             ->values()
-            ->all();
+            ->all(), [$this->id]);
+    }
+
+    /**
+     * Add the certificates held against the batch itself, a merchant at a time.
+     *
+     * A shop that buys off the application has no order for the merchant's PDF to hang off, so it is
+     * attached to the batch (BatchCertificateController). Reading only orders meant those files were
+     * accepted, listed on the card and then missing from the printed spec sheet.
+     *
+     * @param  array<int, array<string, mixed>>  $entries
+     * @param  array<int, int>  $batchIds
+     * @param  array<int, string>|null  $onlyGroups  keep just these supplier groups
+     * @return array<int, array<string, mixed>>
+     */
+    private function withBatchCertificates(array $entries, array $batchIds, ?array $onlyGroups = null): array
+    {
+        $byGroup = MaterialCertificate::query()
+            ->whereIn('batch_id', $batchIds)
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (MaterialCertificate $certificate) => $certificate->supplier_group ?: 'UNKNOWN');
+
+        foreach ($byGroup as $group => $certificates) {
+            if ($onlyGroups !== null && ! in_array($group, $onlyGroups, true)) {
+                continue;
+            }
+
+            $entries[] = [
+                'supplier_group' => $group,
+                'material_cert_numbers' => null,
+                'material_cert_files' => $certificates
+                    ->map(fn (MaterialCertificate $certificate) => [
+                        'id' => $certificate->id,
+                        'filename' => $certificate->original_filename,
+                    ])
+                    ->values()
+                    ->all(),
+            ];
+        }
+
+        return array_values($entries);
     }
 
     public function offcutOrdersWithCertificates(Business $business): array
@@ -540,9 +598,9 @@ class Batch extends Model
          * generation on, and the print spec answered "Offcuts are not traceable!" for steel that is
          * fully traceable.
          *
-         * Like the single-generation case this reports every certificate in the trail rather than the
-         * one bar the offcut came off: the bar a cut was taken from is not recorded against an order,
-         * so the honest answer is the certificates the material could have come from.
+         * Like the single-generation case this reports every certificate in the trail, which is the
+         * set-level answer. The per-part one - this cut, that bar, that order's certificates - is
+         * Services\CutTrail::partTrail, and it is printed beside this on the spec sheet.
          */
         $assignedOffcuts = Offcut::loadAncestry($assignedOffcuts);
 
@@ -626,7 +684,7 @@ class Batch extends Model
 
         return [
             'used_offcuts' => true,
-            'certificates' => array_values($certificates),
+            'certificates' => $this->withBatchCertificates(array_values($certificates), $originalBatchIds, $supplierCategoriesFromOffcuts),
         ];
     }
 
@@ -693,6 +751,77 @@ class Batch extends Model
             ->where('batch_from_id', $this->id)
             ->whereNotNull('batch_to_id')
             ->exists();
+    }
+
+    /**
+     * Whether any offcut this batch cut has been taken out of inventory by hand.
+     */
+    public function producedOffcutsRemoved(): bool
+    {
+        return Offcut::query()
+            ->where('batch_from_id', $this->id)
+            ->whereNotNull('removed_at')
+            ->exists();
+    }
+
+    /**
+     * Whether another batch's cuts have been recorded against this batch's steel.
+     *
+     * A cut moved off its plan (Cut::deviate) can name a bar or an offcut that belongs to a different
+     * batch, and cuts cascade with the bar or offcut they point at. Unwinding or sweeping this batch
+     * would therefore delete that other batch's cut - and offcut consumption (batch_to_id) does not
+     * see it, because a deviation does not set that column.
+     */
+    public function steelCutByOtherBatches(): bool
+    {
+        return $this->steelCutByOthersMemo ??= in_array($this->id, self::idsWithSteelCutByOtherBatches([$this->id]), true);
+    }
+
+    /**
+     * The same question for a column of batches in two queries, for the page that asks it per card.
+     *
+     * @param  array<int, int>  $batchIds
+     * @return array<int, int>
+     */
+    public static function idsWithSteelCutByOtherBatches(array $batchIds): array
+    {
+        if ($batchIds === []) {
+            return [];
+        }
+
+        $onBars = DB::table('cuts')
+            ->join('bars', 'bars.id', '=', 'cuts.bar_id')
+            ->whereIn('bars.batch_id', $batchIds)
+            ->whereColumn('cuts.batch_id', '!=', 'bars.batch_id')
+            ->pluck('bars.batch_id');
+
+        $onOffcuts = DB::table('cuts')
+            ->join('offcuts', 'offcuts.id', '=', 'cuts.offcut_id')
+            ->whereIn('offcuts.batch_from_id', $batchIds)
+            ->whereColumn('cuts.batch_id', '!=', 'offcuts.batch_from_id')
+            ->pluck('offcuts.batch_from_id');
+
+        return $onBars->merge($onOffcuts)->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    public function seedSteelCutByOtherBatches(bool $cut): void
+    {
+        $this->steelCutByOthersMemo ??= $cut;
+    }
+
+    /**
+     * Whether anybody has said this batch was bought, delivered or cut, by any of the ways of saying so.
+     *
+     * Past this point its pieces are the record of steel that exists, and its cuts the record of what
+     * was made from it. See PrerequisiteConditions::undoStartQuoting, conditions 9 and 10.
+     */
+    public function isCommittedByMarks(): bool
+    {
+        return $this->ordered_at !== null
+            || $this->delivered_at !== null
+            || $this->cut_at !== null
+            || ($this->ordered_supplier_groups ?? []) !== []
+            || ($this->delivered_supplier_groups ?? []) !== [];
     }
 
     public function seedProducedOffcutsConsumed(bool $consumed): void
@@ -815,6 +944,14 @@ class Batch extends Model
         }
 
         return array_diff($required, $this->delivered_supplier_groups ?? []) === [];
+    }
+
+    /**
+     * Whether this batch buys from the given merchant group at all.
+     */
+    public function buysFromSupplierGroup(Business $business, string $group): bool
+    {
+        return in_array($group, $this->supplierGroupsRequired($business), true);
     }
 
     /**

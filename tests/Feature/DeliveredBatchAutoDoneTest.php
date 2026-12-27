@@ -404,3 +404,22 @@ it('would be a disaster if an ordinary batch nobody has delivered closed itself'
     expect((new DeliveredBatchAutoDone)->sweepBusiness($business))->toBeEmpty()
         ->and((bool) $batch->fresh()->done)->toBeFalse();
 });
+
+it('holds a batch open while a faulty delivery has not been released, and closes it once it is', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+
+    [$batch, $order] = deliveredBatch($user, now()->subDays(40)->toDateTimeString());
+    $order->forceFill(['receipt_nonconformance' => 'SHORT_DELIVERY'])->save();
+
+    expect((new DeliveredBatchAutoDone)->sweepBusiness($business))->toBeEmpty()
+        ->and((new DeliveredBatchAutoDone)->doneDueDate($batch))->toBeNull();
+
+    //The button agrees with the sweep
+    $this->actingAs($user)->post(route('mark.as.past.batch', $batch))->assertForbidden();
+    expect((bool) $batch->fresh()->done)->toBeFalse();
+
+    $order->forceFill(['receipt_hold_released_at' => now()])->save();
+
+    expect((new DeliveredBatchAutoDone)->sweepBusiness($business))->toHaveCount(1);
+});

@@ -48,11 +48,11 @@ class TemplateLearningFailedEmail extends Notification implements ShouldQueue
             ->line(sprintf(
                 '%s uploaded "%s" and no import template matched it. Writing one automatically did not get through its test, so it needs a person.',
                 $business->domain,
-                $this->attempt->file_name,
+                \App\Support\MailText::plain($this->attempt->file_name),
             ));
 
         if (filled($this->attempt->headline)) {
-            $message->line('What stopped it: '.$this->attempt->headline);
+            $message->line('What stopped it: '.\App\Support\MailText::plain($this->attempt->headline));
         }
 
         /*
@@ -78,7 +78,7 @@ class TemplateLearningFailedEmail extends Notification implements ShouldQueue
 
         foreach ($this->attempt->checks ?? [] as $check) {
             if ($check['status'] === TemplateTestChecklist::FAIL) {
-                $failed[] = $check['label'].': '.$check['detail'];
+                $failed[] = \App\Support\MailText::plain($check['label'].': '.$check['detail']);
             }
         }
 

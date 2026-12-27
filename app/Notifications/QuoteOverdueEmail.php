@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Notifications\Concerns\BellFirst;
+use App\Notifications\Concerns\ReleasesClaimOnFailure;
 use App\Notifications\Concerns\SignsInByLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -12,8 +13,7 @@ use MagicLink\Actions\LoginAction;
 
 class QuoteOverdueEmail extends Notification implements ShouldQueue
 {
-    use BellFirst, Queueable, SignsInByLink;
-    use \App\Notifications\Concerns\ClaimedReminder;
+    use BellFirst, Queueable, ReleasesClaimOnFailure, SignsInByLink;
 
     /**
      * Create a new notification instance.
@@ -40,7 +40,7 @@ class QuoteOverdueEmail extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject('Procurement actions')
-            ->line($this->message)
+            ->line(\App\Support\MailText::inline($this->message))
             ->action('Action this', $magicLinkUrl);
     }
 

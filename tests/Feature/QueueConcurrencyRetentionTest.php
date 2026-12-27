@@ -4,11 +4,7 @@ use App\Jobs\HourlyNotificationsJob;
 use App\Models\MaterialCertificate;
 use App\Models\Project;
 use App\Models\UploadImport;
-use App\Notifications\QuoteDueEmail;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
-use Illuminate\Notifications\SendQueuedNotifications;
-use Illuminate\Queue\Events\JobFailed;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 function anUpload(array $attributes = []): UploadImport
@@ -85,23 +81,6 @@ it('prunes finished upload rows past their period and nothing else', function ()
     expect(UploadImport::query()->whereKey($old->id)->exists())->toBeFalse()
         ->and(UploadImport::query()->whereKey($recent->id)->exists())->toBeTrue()
         ->and(UploadImport::query()->whereKey($waiting->id)->exists())->toBeTrue();
-});
-
-it('gives a reminder its claim back once its queued send has failed for good', function () {
-    $key = 'notified:test-claim';
-    Cache::put($key, true, now()->addDay());
-
-    $notification = new QuoteDueEmail(Project::factory()->create(), \App\Models\User::factory()->create(), 'm');
-    $notification->claimKey = $key;
-
-    $command = new SendQueuedNotifications(collect([]), $notification, ['mail']);
-
-    $job = Mockery::mock(\Illuminate\Contracts\Queue\Job::class);
-    $job->shouldReceive('payload')->andReturn(['data' => ['command' => serialize($command)]]);
-
-    event(new JobFailed('database', $job, new RuntimeException('smtp down')));
-
-    expect(Cache::has($key))->toBeFalse();
 });
 
 it('keeps only one hourly notifications job waiting at a time', function () {

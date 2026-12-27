@@ -411,7 +411,7 @@ it('would be a disaster if the board promised an ordering date nothing kept to',
 
     //Working days, which is the unit the warning's own window is counted in - see triggerProject()
     expect($triggerDate)->toBe(
-        now()->addDays(12)->subWeekdays(FabricationDeadlineQuoting::DAYS_BEFORE_FABRICATION)->toDateString()
+        now()->addDays(12)->subWeekdays(FabricationDeadlineQuoting::daysBefore())->toDateString()
     );
 
     //Nothing is said the day before the date the board gave
@@ -599,4 +599,39 @@ it('would be a disaster if the green action let a lapsed account buy steel', fun
 
     $response->assertSessionMissing('openOrderList')
         ->assertSessionHas('warning');
+});
+
+it('opens the warning before the overdue reminder does, on the default lead times', function () {
+    //Fabrication a critical path plus two working days away is the due reminder's day - the warning is no later
+    $project = new Project(['date_fabrication_begins' => now()->addWeekdays(7)->toDateString()]);
+
+    expect(FabricationDeadlineQuoting::daysBefore())->toBe((new Project)->criticalPathDays() + 2);
+    expect($project->isOverdueForQuotingAndOrdering())->toBeFalse();
+});
+
+it('does not pick a deactivated manager as the one to be warned', function () {
+    seededCatalogue();
+
+    $business = createBusiness('mixed');
+    $gone = createUser(1, $business, false, true);
+    $live = createUser(2, $business, false, true);
+
+    nestingColumnProject($gone, now()->addDays(2)->toDateString());
+    nestingColumnProject($live, now()->addDays(4)->toDateString());
+
+    $gone->forceFill(['deactivated_at' => now()])->save();
+
+    $trigger = (new FabricationDeadlineQuoting)->warnBusiness($business->fresh());
+
+    expect($trigger?->user_id)->toBe($live->id);
+    expect(warningsSent($gone, BatchReadyToQuoteEmail::class))->toBe(0);
+    expect(warningsSent($live, BatchReadyToQuoteEmail::class))->toBe(1);
+});
+
+it('refuses a fabrication date years out', function () {
+    $this->actingAs(createUser(1, createBusiness('dates'), false, true));
+    $rules = ['date_fabrication_begins' => (new \App\Http\Requests\StoreProjectRequest)->rules()['date_fabrication_begins']];
+
+    expect(validator(['date_fabrication_begins' => '9999-12-31'], $rules)->fails())->toBeTrue();
+    expect(validator(['date_fabrication_begins' => now()->addMonth()->toDateString()], $rules)->fails())->toBeFalse();
 });

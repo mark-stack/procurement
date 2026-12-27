@@ -4,6 +4,7 @@ use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BatchCertificateController;
 use App\Http\Controllers\BatchCertificatesWaivedController;
 use App\Http\Controllers\BatchMarkCutController;
+use App\Http\Controllers\CutDeviationController;
 use App\Http\Controllers\BatchMarkDeliveredController;
 use App\Http\Controllers\BatchMarkGroupDeliveredController;
 use App\Http\Controllers\BatchMarkGroupOrderedController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\OffcutRestoreController;
 use App\Http\Controllers\OffcutScrapController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderMarkDeliveredController;
+use App\Http\Controllers\OrderReleaseHoldController;
 use App\Http\Controllers\OrderSentController;
 use App\Http\Controllers\OrderUndoSentController;
 use App\Http\Controllers\PastBatchesController;
@@ -274,6 +276,7 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
         Route::post('order-undo-sent/{order}', OrderUndoSentController::class)->name('order.undo.sent');
 
         Route::post("order-mark-delivered/{order}", OrderMarkDeliveredController::class)->name("order.mark.delivered");
+        Route::post("order-release-hold/{order}", OrderReleaseHoldController::class)->name("order.release.hold");
 
         /*
          * The same steps said of the whole batch, naming no supplier - the Nesting page's "All
@@ -292,6 +295,7 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
         Route::post('batch-all-ordered/{batch}', BatchMarkOrderedController::class)->name('batch.all.ordered');
         Route::post('batch-all-delivered/{batch}', BatchMarkDeliveredController::class)->name('batch.all.delivered');
         Route::post('batch-cut/{batch}', BatchMarkCutController::class)->name('batch.cut');
+        Route::post('cut-deviation/{cut}', CutDeviationController::class)->name('cut.deviate');
         //And the same three said of one merchant rather than the whole batch - the order list's own
         Route::post('batch-group-quoted/{batch}', BatchMarkGroupQuotedController::class)->name('batch.group.quoted');
         Route::post('batch-group-ordered/{batch}', BatchMarkGroupOrderedController::class)->name('batch.group.ordered');

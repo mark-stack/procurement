@@ -33,24 +33,6 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         /*
-         * A reminder whose queued send has failed for good gives its once-per-window claim back, so the
-         * next hourly run tries again instead of waiting out the window. See ClaimedReminder.
-         */
-        \Illuminate\Support\Facades\Queue::failing(function (\Illuminate\Queue\Events\JobFailed $event): void {
-            try {
-                $command = unserialize($event->job->payload()['data']['command'] ?? '', ['allowed_classes' => true]);
-
-                if ($command instanceof \Illuminate\Notifications\SendQueuedNotifications
-                    && property_exists($command->notification, 'claimKey')
-                    && filled($command->notification->claimKey)) {
-                    \Illuminate\Support\Facades\Cache::forget($command->notification->claimKey);
-                }
-            } catch (\Throwable) {
-                //Best effort: a listener on the failure path must never be the next failure
-            }
-        });
-
-        /*
          * Exception detail is for the developer's screen and nobody else's. APP_DEBUG=true in
          * production puts the stack trace, the source around each frame, the request body and every
          * environment value (database password, APP_KEY, API keys) on the page of whoever triggers a

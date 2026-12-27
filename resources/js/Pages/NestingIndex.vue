@@ -43,6 +43,15 @@
          */
         prerequisiteStartQuoting: Boolean,
         /*
+         * Which plan this page was drawn from, sent back with the press so the server can refuse a
+         * nest that has moved since. Deferred, so null until it arrives - and a press before then is
+         * simply unchecked. See NestingFingerprint.
+         */
+        planToken: {
+            type: String,
+            default: null,
+        },
+        /*
          * Jobs left half imported, awaiting the user's answer at a price book clarification. Deferred
          * by the server, so it is undefined until a moment after the page draws.
          */
@@ -706,7 +715,7 @@
 
         pageLoading.value = true;
 
-        formQuoteStore.post(route('quotes.store'), {
+        formQuoteStore.transform(data => ({ ...data, plan: props.planToken })).post(route('quotes.store'), {
             preserveScroll: true,
             /*
              * The page redraws either way, so a rolled back "start quoting" would otherwise look

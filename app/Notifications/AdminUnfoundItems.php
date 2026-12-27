@@ -40,7 +40,8 @@ class AdminUnfoundItems extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->line($this->message);
+            //Escaped: the text is a customer's spreadsheet cells, and a line is rendered as Markdown - in a code span, a link in a cell cannot arrive as a link
+            ->line('`'.str_replace(['`', "\r", "\n"], ["'", ' ', ' '], $this->message).'`');
 
     }
 

@@ -186,6 +186,31 @@ it('reads on past a footer when a material follows it', function () use ($templa
     ]);
 });
 
+/*
+ * The template a model actually wrote for this report watches the GRADE column (so that "Subtotal",
+ * which sits there, can be skipped). "300PLUS" never reads as a material, so the lookahead past a
+ * band of one found nothing, the table ended after the first PFC and the other PFC and all three RHS
+ * were never read - the review showed them grey, with no verdict and no reason. The material is
+ * wherever the description is.
+ */
+it('reads every band when the check cell is on the grade column', function () use ($template, $preamble, $headingRow, $blankRow, $subtotalRow, $chs, $pfc125a, $pfc125b, $pfc300, $rhsA, $rhsB, $rhsC, $footerRow) {
+    $onGrade = [...$template, 'skipOrFinishCheckRelativeOffset' => 1, 'ShouldSkipRow' => 'Subtotal'];
+
+    $csvArray = array_merge($preamble, [
+        $headingRow,
+        $chs, $blankRow, $subtotalRow(3865), $blankRow,
+        $pfc125a, $pfc125b, $blankRow, $subtotalRow(21705), $blankRow,
+        $pfc300, $blankRow, $subtotalRow(7358), $blankRow,
+        $rhsA, $rhsB, $rhsC,
+        $footerRow,
+    ]);
+
+    expect(importedMaterialDescriptions($csvArray, $onGrade))->toBe([
+        'CHS114.3*5.4', 'PFC125*65', 'PFC125*65', 'PFC300*90',
+        'RHS150*100*6.0', 'RHS150*100*6.0', 'RHS150*100*6.0',
+    ]);
+});
+
 /**
  * The descriptions this template would import out of this sheet, in order. Filtered to the rows that
  * name a material, because a subtotal or a page footer inside the table's extent is dropped later by

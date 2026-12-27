@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -30,6 +31,7 @@ class Cut extends Model
     {
         return [
             'length' => 'float',
+            'deviated_at' => 'datetime',
         ];
     }
 
@@ -92,6 +94,75 @@ class Cut extends Model
     public function offcut(): BelongsTo
     {
         return $this->belongsTo(Offcut::class);
+    }
+
+    //Deviation
+    /**
+     * The saw did something other than the plan: this part came off a different bar or offcut.
+     *
+     * The first move keeps what the nest said in planned_*, every move is appended to
+     * cut_deviation_events, and a reason is mandatory - a trail that can be edited without saying why
+     * is worse than one that cannot be edited.
+     */
+    public function deviate(User $user, ?Bar $bar, ?Offcut $offcut, string $reason): void
+    {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new InvalidArgumentException('A cut moved off its plan needs a reason.');
+        }
+
+        if (($bar === null) === ($offcut === null)) {
+            throw new InvalidArgumentException('Name exactly one of a bar or an offcut.');
+        }
+
+        DB::transaction(function () use ($user, $bar, $offcut, $reason): void {
+            /*
+             * Re-read under a lock, so two people moving the same cut one after the other log the
+             * second move as from where the first left it, not from where this instance last saw it.
+             */
+            $locked = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+            $this->setRawAttributes($locked->getAttributes(), true);
+
+            if ($offcut !== null) {
+                $claimed = Offcut::query()->whereKey($offcut->id)->lockForUpdate()->firstOrFail();
+
+                if ($claimed->batch_to_id !== null && (int) $claimed->batch_to_id !== (int) $this->batch_id) {
+                    throw new InvalidArgumentException('That offcut has already been cut into by another batch.');
+                }
+
+                //Claimed for this batch, so no later nest can plan to cut it as well
+                if ($claimed->batch_to_id === null) {
+                    $claimed->forceFill(['batch_to_id' => $this->batch_id, 'piece_to_id' => $this->piece_id])->save();
+                }
+            }
+
+            $fromBar = $this->bar_id;
+            $fromOffcut = $this->offcut_id;
+
+            $this->forceFill([
+                'planned_bar_id' => $this->planned_bar_id ?? ($this->deviated_at === null ? $fromBar : null),
+                'planned_offcut_id' => $this->planned_offcut_id ?? ($this->deviated_at === null ? $fromOffcut : null),
+                'bar_id' => $bar?->id,
+                'offcut_id' => $offcut?->id,
+                'deviation_reason' => $reason,
+                'deviated_by_user_id' => $user->id,
+                'deviated_at' => now(),
+            ])->save();
+
+            DB::table('cut_deviation_events')->insert([
+                'cut_id' => $this->id,
+                'piece_id' => $this->piece_id,
+                'batch_id' => $this->batch_id,
+                'from_bar_id' => $fromBar,
+                'from_offcut_id' => $fromOffcut,
+                'to_bar_id' => $bar?->id,
+                'to_offcut_id' => $offcut?->id,
+                'user_id' => $user->id,
+                'reason' => $reason,
+                'created_at' => now(),
+            ]);
+        });
     }
 
     //Local scopes

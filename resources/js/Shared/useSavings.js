@@ -129,7 +129,12 @@ export default function useSavings(inputs, plan){
      * "1:31", capped so the top of the slider range cannot claim "1:185".
      */
     const roiDisplay = computed(() => {
-        if(roi.value === null){
+        /*
+         * Under half a dollar back per dollar spent the ratio rounds to "1:0", which reads as no
+         * return when the saving is in fact positive. The low end of the revenue slider gets here;
+         * hide the line rather than print a figure that says the opposite of the saving above it.
+         */
+        if(roi.value === null || Math.round(roi.value) < 1){
             return null;
         }
 
@@ -226,7 +231,8 @@ export default function useSavings(inputs, plan){
      * amount cannot fall through to the wrong branch.
      */
     function formatMoney(amount){
-        if(Math.abs(amount) < 1000000){
+        //Rounds to the nearest thousand first, so $999,600 is "$1.0M" and not "1000K"
+        if(Math.round(Math.abs(amount)/1000) < 1000){
             return Math.round(amount/1000) + "K";
         }
 

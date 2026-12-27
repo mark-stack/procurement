@@ -45,6 +45,10 @@ class UA_Implementation extends ProductBaseImplementation
                  */
                 "\bL\s?(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]",    //L150X100X10, L6X4X1/2
                 "\bA\s?(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]",    //A150x100x10
+                //The word or the letter written AFTER the legs, unequal ones only: "125x75x8 angle", "125x75x8 L"
+                "(\d+(?:\.\d+)?)\s*[x*]\s*(?!\\1\s*[x*])\d+(?:\.\d+)?\s*[x*]\s*\d+(?:\.\d+)?\s*(mm)?\s*(angle|L\b(?!\s*=))",
+                //Legs either side of the token and the thickness after it: 125x75UA8
+                "\d+(\.\d+)?\s*[x*]\s*\d+(\.\d+)?\s*UA\s?\d",
             ],
             'nominalLengthRegex' => [
 

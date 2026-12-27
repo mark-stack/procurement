@@ -33,7 +33,6 @@ use MagicLink\Actions\LoginAction;
 class BatchReadyToQuoteEmail extends Notification implements ShouldQueue
 {
     use Queueable, SignsInByLink;
-    use \App\Notifications\Concerns\ClaimedReminder;
 
     public function __construct(
         public Project $project,
@@ -74,7 +73,7 @@ class BatchReadyToQuoteEmail extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject('These materials need quoting today')
-            ->line($this->message)
+            ->line(\App\Support\MailText::inline($this->message))
             ->action('Start quoting', $magicLinkUrl);
     }
 

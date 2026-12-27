@@ -53,6 +53,13 @@ class ReceiveOrderRequest extends FormRequest
             'nonconformance' => ['nullable', Rule::enum(GoodsReceiptNonconformanceEnums::class)],
             //Long enough for "two bars short, Kev is chasing Monday's load", short enough to stay a note
             'note' => ['nullable', 'string', 'max:500'],
+
+            /*
+             * The day the steel actually arrived, when that is not today. Booking a Friday load in on
+             * Monday used to measure it as three days late, because the measurement took the day of the
+             * press. Never in the future, and not older than the window a late entry is plausible for.
+             */
+            'delivered_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(60)->toDateString()],
         ];
     }
 
@@ -78,8 +85,8 @@ class ReceiveOrderRequest extends FormRequest
              * The person at the gate meant one of the two, so they are asked which.
              */
             function (Validator $validator) {
-                $bothPassed = $this->input('quantity_verified') === true
-                    && $this->input('grade_verified') === true;
+                $bothPassed = $this->checkAnswer('quantity_verified') === true
+                    && $this->checkAnswer('grade_verified') === true;
 
                 if ($bothPassed && $this->nonconformance() !== null) {
                     $validator->errors()->add(
@@ -89,7 +96,50 @@ class ReceiveOrderRequest extends FormRequest
                     );
                 }
             },
+
+            /*
+             * The mirror image: a check that FAILED with no fault named. Only a named fault holds the
+             * offcuts back (Order::HOLDING_NONCONFORMANCES), so "grade wrong" with the reason left
+             * blank booked the steel in as accepted stock - the receipt said not accepted and the nest
+             * went on cutting from it. Say what was wrong, which is also what the hold hangs off.
+             */
+            function (Validator $validator) {
+                $failed = $this->checkAnswer('quantity_verified') === false
+                    || $this->checkAnswer('grade_verified') === false;
+
+                if ($failed && $this->nonconformance() === null) {
+                    $validator->errors()->add(
+                        'nonconformance',
+                        'A check failed, so say what was wrong with the load.',
+                    );
+                }
+            },
         ];
+    }
+
+    /**
+     * One of the two checks as the form said it, whatever shape it arrived in.
+     *
+     * "1" and "true" are as good as true to the boolean rule, so a strict === against the raw input
+     * let a form-encoded post slip past the contradiction check above.
+     */
+    private function checkAnswer(string $key): ?bool
+    {
+        $value = $this->input($key);
+
+        //Unanswered is not failed: filter_var reads null and '' as false
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+    }
+
+    public function deliveredOn(): ?\Illuminate\Support\Carbon
+    {
+        $value = $this->validated('delivered_on');
+
+        return $value === null ? null : \Illuminate\Support\Carbon::parse($value);
     }
 
     public function docketNumber(): ?string

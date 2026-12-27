@@ -28,6 +28,7 @@ class UserResource extends JsonResource
             //The admin's own row must not offer an impersonate button - the controller
             //refuses it, and a button that always errors is worse than no button
             'isAdmin' => $this->resource->isAdmin(),
+            'isDeactivated' => $this->resource->isDeactivated(),
             /*
              * Impersonating an unverified user lands on the verification prompt rather than
              * the dashboard, and an unverified signup is exactly what an admin opens this

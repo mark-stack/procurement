@@ -181,6 +181,23 @@ class PrerequisiteConditions
         $condition_8 = ! $batch->producedOffcutsConsumed();
 
         /*
+         * 10) BATCH: The saw has not been through it.
+         *
+         * A batch nested wholly from inventory places no order, so conditions 4 and 9 never see it.
+         * Unwinding one that has been cut would hand its source offcuts back to the rack and delete
+         * the offcuts it produced - steel that physically exists.
+         */
+        $condition_10 = $batch->cut_at === null;
+
+        /*
+         * 11) OFFCUT: None of the offcuts this batch produced has been taken out of inventory by hand.
+         *
+         * Unwinding deletes them, and a removal (theft, scrap write-off) is a record that has to
+         * outlive the batch.
+         */
+        $condition_11 = ! $batch->producedOffcutsRemoved();
+
+        /*
          * 9) BATCH: Nobody has recorded buying any of it.
          *
          * Condition 4 only sees orders placed through the application. A shop that rings the merchant
@@ -198,6 +215,15 @@ class PrerequisiteConditions
         $condition_9 = $batch->ordered_at === null
             && ($batch->ordered_supplier_groups ?? []) === [];
 
+        /*
+         * 12) CUT: No other batch's cut was recorded against this batch's steel.
+         *
+         * A cut moved off its plan can name a bar or offcut of another batch, and cuts cascade with
+         * the steel they point at - so unwinding this batch would delete that cut. Condition 8 does not
+         * see it: a deviation does not mark the offcut as consumed.
+         */
+        $condition_12 = ! $batch->steelCutByOtherBatches();
+
         return
             $condition_1 &&
             $condition_2 &&
@@ -206,7 +232,10 @@ class PrerequisiteConditions
             $condition_5 &&
             $condition_6 &&
             $condition_8 &&
-            $condition_9;
+            $condition_9 &&
+            $condition_10 &&
+            $condition_11 &&
+            $condition_12;
     }
 
     public function uploadMaterials(User $user, Project $project): bool

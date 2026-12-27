@@ -33,6 +33,8 @@ class ANCHOR_STUD_Implementation extends ProductBaseImplementation
                 "chemical+\s+anchor",   //chemical anchor
                 "anchor+\s+rod",        //anchor rod
                 "hd+\s+bolt",           //hd bolt
+                "\bdynabolt",           //dynabolt
+                "\bcast[\s-]in\b",      //cast in bolt, cast-in anchor
             ],
             'nominalLengthRegex' => [
                 "x(\d+)\b",     //x100

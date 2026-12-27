@@ -55,7 +55,7 @@ function sandboxProjectDueForQuoting(User $user): Project
     $project = createProject($user);
 
     $project->update([
-        'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays())->addHours(2),
+        'date_fabrication_begins' => null, 'date_materials_required' => now()->addWeekdays((new Project)->criticalPathDays())->addHours(2),
     ]);
 
     return $project;

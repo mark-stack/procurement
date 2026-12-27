@@ -11,8 +11,10 @@ use App\Models\Business;
 use App\Models\Cut;
 use App\Models\Offcut;
 use App\Services\BatchMeasurements;
+use App\Services\CutTrail;
 use App\Services\NestingSettings;
 use App\Services\ScrapLedger;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -188,8 +190,48 @@ class CreateBarsAndOffcuts
                         /*
                          * Assign source offcut to batch
                          */
-                        $offcut = Offcut::find($offcutData["sourceOffcut"]["offcutId"]);
+                        /*
+                         * Locked, and claimed only if it is still free. The plan was built from an
+                         * unlocked read of the inventory, and a nest can take seconds, so another
+                         * nest in the same business may have claimed this very offcut since. Without
+                         * the lock and the batch_to_id test the second save silently overwrote the
+                         * first and one physical bar was planned into two jobs.
+                         */
+                        try {
+                            $offcut = Offcut::query()
+                                ->whereKey($offcutData["sourceOffcut"]["offcutId"])
+                                ->lockForUpdate()
+                                ->first();
+                        } catch (QueryException $exception) {
+                            /*
+                             * 1020 "record has changed since last read": a database running snapshot
+                             * isolation (MariaDB 11.6+) aborts the loser of this race instead of
+                             * letting it read the winner's write. Same outcome as a claimed offcut.
+                             */
+                            if (($exception->errorInfo[1] ?? null) !== 1020) {
+                                throw $exception;
+                            }
+
+                            throw new UnorderableNestException(
+                                'An offcut in this nest was claimed by another batch after it was suggested.'
+                                .' Nothing was locked - press again to nest without it.'
+                            );
+                        }
                         if ($offcut) {
+                            if ($offcut->batch_to_id !== null && (int) $offcut->batch_to_id !== (int) $batch->id) {
+                                Log::warning('A nest tried to consume an offcut another batch had already claimed', [
+                                    'offcut_id' => $offcut->id,
+                                    'unique_mark' => $offcut->unique_mark,
+                                    'batch_id' => $batch->id,
+                                    'claimed_by' => $offcut->batch_to_id,
+                                ]);
+
+                                throw new UnorderableNestException(
+                                    'Offcut '.$offcut->unique_mark.' was claimed by another batch after this nest'
+                                    .' was suggested. Nothing was locked - press again to nest without it.'
+                                );
+                            }
+
                             /*
                              * Somebody took this piece out of inventory between the nest being
                              * suggested and it being saved - see Offcut::removeFromInventory. The plan
@@ -234,7 +276,16 @@ class CreateBarsAndOffcuts
                             );
                         }
                         else {
+                            /*
+                             * Thrown, not logged. Carrying on wrote an offcut-of-offcut pointing at a row
+                             * that is not there, and left every part this offcut was to supply with no
+                             * cut and no steel behind it.
+                             */
                             Log::error("Offcut with ID wasn't found: ", [$offcutData["sourceOffcut"]["offcutId"]]);
+
+                            throw new UnorderableNestException(
+                                'An offcut in this nest no longer exists. Nothing was locked - press again to nest without it.'
+                            );
                         }
 
                         /*
@@ -339,6 +390,12 @@ class CreateBarsAndOffcuts
         (new ScrapLedger)->recordNest($batch);
 
         /*
+         * Every part the nest planned has a cut row, or nothing is saved. The throw rolls the batch back
+         * with StartQuoting's transaction. See Services\CutTrail.
+         */
+        (new CutTrail)->reconcile($batch);
+
+        /*
          * And what the nest achieved, as a row that can be added up across a month.
          *
          * After the ledger and after the save, for the same reason: it reads the nest back off the
@@ -376,6 +433,14 @@ class CreateBarsAndOffcuts
 
         foreach (array_values($pieceIds) as $index => $pieceId) {
             if ($pieceId === null) {
+                //Not written, and not silent: CutTrail::reconcile refuses the nest on the count
+                Log::warning('A planned cut named no piece and was not recorded', [
+                    'batch_id' => $batch->id,
+                    'bar_id' => $barId,
+                    'offcut_id' => $offcutId,
+                    'index' => $index,
+                ]);
+
                 continue;
             }
 

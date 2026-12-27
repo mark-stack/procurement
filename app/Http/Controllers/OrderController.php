@@ -49,6 +49,7 @@ class OrderController extends Controller
 
         //Nothing else here scoped the batch to the caller, so any batch id could be ordered against
         Gate::authorize('owned', $batch);
+        abort_if($batch->done || $batch->isCommittedByMarks(), 403, 'This batch is already bought or closed.');
 
         //Get quote (if exists)
         $quotes = $batch->quotes;
@@ -86,6 +87,7 @@ class OrderController extends Controller
     public function update(Request $request, Order $order): RedirectResponse
     {
         Gate::authorize('owned', $order);
+        abort_if($order->batch?->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
 
         $validated = $request->validate([
             'purchase_order_number' => ['nullable'],
@@ -118,6 +120,7 @@ class OrderController extends Controller
     public function destroy(Order $order): RedirectResponse
     {
         Gate::authorize('owned', $order);
+        abort_if($order->batch?->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
 
         /**
          * 1) No order has been made

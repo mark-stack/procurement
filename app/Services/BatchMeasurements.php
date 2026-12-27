@@ -9,6 +9,7 @@ use App\Models\BatchMeasurement;
 use App\Models\Business;
 use App\Models\Project;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one thing that writes a batch's measurements down.
@@ -127,50 +128,61 @@ class BatchMeasurements
         }
 
         /*
-         * A delivery is measured once, on the day the last of it landed. A second press is somebody
-         * confirming what is already recorded - a stale tab, a colleague marking the same merchant -
-         * and must not restate the day or the lateness.
+         * One writer at a time per batch. Two people booking in the last two merchants, or one
+         * double-click, used to read "not delivered yet" together and both write: the second restated
+         * the day (a measurement of who pressed last) or lost the race to the unique batch_id index
+         * and threw after the delivery itself had committed. The batch row is the thing both of them
+         * have to queue behind, and the check is repeated once the lock is held.
          */
-        $measurement = $batch->measurement()->first() ?? $this->recordNest($batch);
+        return DB::transaction(function () use ($batch, $business, $deliveredOn): BatchMeasurement {
+            Batch::query()->whereKey($batch->id)->lockForUpdate()->first();
 
-        if ($measurement !== null && $measurement->delivered_on !== null) {
-            return $measurement;
-        }
-
-        /*
-         * A batch with no nest to measure still has a delivery worth recording. The row is written
-         * with its yield columns untouched and nested_at left null, which is what keeps it out of
-         * the yield series - see App\Models\BatchMeasurement and MeasuresReport.
-         */
-        $measurement ??= BatchMeasurement::create(['batch_id' => $batch->id]);
-
-        $deliveredOn = ($deliveredOn ?? now())->startOfDay();
-
-        /*
-         * The day the steel was wanted, as that day stands NOW - at the delivery, not afterwards.
-         *
-         * This is the whole reason it is copied onto the row. The date is the earliest fabrication
-         * date among the jobs on the batch, less a working day, and a fabrication date is shared,
-         * editable state: every manager with a job on this batch may move theirs, and the three edit
-         * rules on it (see Project) deliberately leave it movable until every batch carrying the
-         * job's steel is delivered or cut. A delivery measured by looking the date up later would
-         * report a fortnight's slip as a delivery that was always going to be on time.
-         */
-        $requiredOn = Project::earliestMaterialsRequiredDate($batch->projectDates(), $business)?->startOfDay();
-
-        $measurement->fill([
-            'required_on' => $requiredOn,
-            'delivered_on' => $deliveredOn,
             /*
-             * Calendar days, signed: positive is late, zero is the day itself, negative is early.
-             * Null where nothing was promised, which is neither on time nor late - see
-             * BatchMeasurement::onTime().
+             * A delivery is measured once, on the day the last of it landed. A second press is somebody
+             * confirming what is already recorded - a stale tab, a colleague marking the same merchant -
+             * and must not restate the day or the lateness.
              */
-            'days_late' => $requiredOn === null
-                ? null
-                : (int) round($requiredOn->diffInDays($deliveredOn, false)),
-        ])->save();
+            $measurement = $batch->measurement()->first() ?? $this->recordNest($batch);
 
-        return $measurement;
+            if ($measurement !== null && $measurement->delivered_on !== null) {
+                return $measurement;
+            }
+
+            /*
+             * A batch with no nest to measure still has a delivery worth recording. The row is written
+             * with its yield columns untouched and nested_at left null, which is what keeps it out of
+             * the yield series - see App\Models\BatchMeasurement and MeasuresReport.
+             */
+            $measurement ??= BatchMeasurement::create(['batch_id' => $batch->id]);
+
+            $deliveredOn = ($deliveredOn?->copy() ?? now())->startOfDay();
+
+            /*
+             * The day the steel was wanted, as that day stands NOW - at the delivery, not afterwards.
+             *
+             * This is the whole reason it is copied onto the row. The date is the earliest fabrication
+             * date among the jobs on the batch, less a working day, and a fabrication date is shared,
+             * editable state: every manager with a job on this batch may move theirs, and the three edit
+             * rules on it (see Project) deliberately leave it movable until every batch carrying the
+             * job's steel is delivered or cut. A delivery measured by looking the date up later would
+             * report a fortnight's slip as a delivery that was always going to be on time.
+             */
+            $requiredOn = Project::earliestMaterialsRequiredDate($batch->projectDates(), $business)?->startOfDay();
+
+            $measurement->fill([
+                'required_on' => $requiredOn,
+                'delivered_on' => $deliveredOn,
+                /*
+                 * Calendar days, signed: positive is late, zero is the day itself, negative is early.
+                 * Null where nothing was promised, which is neither on time nor late - see
+                 * BatchMeasurement::onTime().
+                 */
+                'days_late' => $requiredOn === null
+                    ? null
+                    : (int) round($requiredOn->diffInDays($deliveredOn, false)),
+            ])->save();
+
+            return $measurement;
+        });
     }
 }

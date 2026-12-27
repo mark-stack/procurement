@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Notifications\Concerns\BellFirst;
+use App\Notifications\Concerns\ReleasesClaimOnFailure;
 use App\Notifications\Concerns\SignsInByLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,8 +21,7 @@ use MagicLink\Actions\LoginAction;
  */
 abstract class StepReminder extends Notification implements ShouldQueue
 {
-    use BellFirst, Queueable, SignsInByLink;
-    use \App\Notifications\Concerns\ClaimedReminder;
+    use BellFirst, Queueable, ReleasesClaimOnFailure, SignsInByLink;
 
     /**
      * @param  array<string, mixed>  $data  what toArray() stores - ids and names, never the sentence
@@ -39,7 +39,7 @@ abstract class StepReminder extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject('Procurement actions')
-            ->line($this->message)
+            ->line(\App\Support\MailText::inline($this->message))
             ->action('Action this', $this->loginLinkFor($action));
     }
 

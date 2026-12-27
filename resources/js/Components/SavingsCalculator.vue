@@ -48,7 +48,7 @@
                 id="calculator-annual-revenue"
                 v-model.number="inputs.annualRevenueMillions"
                 type="range"
-                min="2"
+                min="1"
                 max="20"
                 step="0.5"
                 :aria-valuetext="'$' + inputs.annualRevenueMillions + ' million revenue per year'"

@@ -45,7 +45,7 @@ class ProjectAwardedCheckEmail extends Notification implements ShouldQueue
         $magicLinkUrl = $this->loginLinkFor($action);
 
         return (new MailMessage)
-            ->line($this->message)
+            ->line(\App\Support\MailText::inline($this->message))
             ->action('Action this', $magicLinkUrl);
     }
 

@@ -62,6 +62,9 @@ class NotificationDeliveryResource extends JsonResource
              * is a hint beside the type, not a description of the notification.
              */
             'projectName' => $this->payload['project_name'] ?? null,
+            //'sent' or 'failed' - a failed row is a send that was attempted and did not go
+            'status' => $this->status ?? 'sent',
+            'failure' => $this->failure,
             'sentAt' => $this->created_at,
         ];
     }

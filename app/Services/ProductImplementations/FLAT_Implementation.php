@@ -48,6 +48,14 @@ class FLAT_Implementation extends ProductBaseImplementation
                 "\bBAR\s?\d+(\.\d+)?\s*[x*]\s*\d+",             //"BAR100X10"
                 "\bFLT\s?\d+(\.\d+)?\s*[x*]\s*\d+",             //"FLT10x100"
                 "\d+\s*[x*]\s*\d+\s*(mm)?\s*flat+\s*bar\b",     //"10 x 100 FLAT BAR"
+                "\bFB-\d+(\.\d+)?\s*[x*]\s*\d+",                //"FB-50x6"
+                /*
+                 * The size first and the token after it: "50x6 FB", "50 x 6 FB", "50*6 FB", "50x6 BAR",
+                 * "50x6 MS Flat", "50mm x 6mm flat bar". A third figure is a length and is allowed. Equal figures are a square bar, which has no category and stays unread.
+                 * The lookbehinds stop it starting in the middle of a longer group. Which number is the
+                 * width is settled by DataClassificationService::findFlatBarSize(), not by position.
+                 */
+                "(?<![\d.x*])(?<![x*]\s)(?<![x*]\s\s)(\d+(?:\.\d+)?)\s*(mm)?\s*[x*]\s*(?!\\1(?![\d.]))\d+(\.\d+)?\s*(mm)?(\s*[x*]\s*\d+(\.\d+)?\s*(mm)?)?\s*(MS\s+|mild\s+steel\s+)?(FB|FL|flat\s?bar|flat|bar)\b",
             ],
             'nominalLengthRegex' => [
 

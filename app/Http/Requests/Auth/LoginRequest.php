@@ -52,7 +52,7 @@ class LoginRequest extends FormRequest
             Hash::make((string) $this->input('password'));
         }
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        if (! Auth::attempt($this->only('email', 'password') + ['deactivated_at' => null], $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
