@@ -52,14 +52,19 @@ class BatchMarkGroupQuotedController extends Controller
             422,
         );
 
-        $marked = $batch->quoted_supplier_groups ?? [];
+        //Read, appended to and written back under one lock: two colleagues marking different merchants must not drop one
+        \Illuminate\Support\Facades\DB::transaction(function () use ($batch, $group): void {
+            $locked = Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
 
-        //Pressing it twice is a second click on a block that had not redrawn yet, not an error
-        if (! in_array($group, $marked, true)) {
-            $marked[] = $group;
+            $marked = $locked->quoted_supplier_groups ?? [];
 
-            $batch->update(['quoted_supplier_groups' => array_values($marked)]);
-        }
+            //Pressing it twice is a second click on a block that had not redrawn yet, not an error
+            if (! in_array($group, $marked, true)) {
+                $marked[] = $group;
+
+                $locked->update(['quoted_supplier_groups' => array_values($marked)]);
+            }
+        });
 
         return back();
     }

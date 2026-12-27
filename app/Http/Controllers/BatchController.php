@@ -59,7 +59,9 @@ class BatchController extends Controller
              * These row locks make a concurrent UPDATE on the same rows wait for this commit. Locking
              * the batch row also serialises two people re-nesting the same batch at once.
              */
-            Batch::query()->whereKey($batch->id)->lockForUpdate()->first();
+            Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+            //The bound model predates the lock, and conditions 9 and 10 read its marks
+            $batch->refresh();
             $batch->orders()->lockForUpdate()->get();
 
             $offcutsAssignedToThisBatch = Offcut::query()

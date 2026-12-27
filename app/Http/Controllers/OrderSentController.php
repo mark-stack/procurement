@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Services\NotificationImplementations\NotificationColleagueOrderedImplementation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class OrderSentController extends Controller
@@ -45,6 +46,9 @@ class OrderSentController extends Controller
         abort_if($batch->done, 403, 'This batch is closed, so its orders are part of its record and cannot be changed.');
         abort_if($orderedOrder->batch_id !== $batch->id, 404);
 
+        //Bought or delivered off the application already: a real order beside that mark is a second answer to "has it arrived"
+        abort_if($batch->isCommittedByMarks(), 403, 'This batch has already been marked bought or delivered, so an order cannot be placed on it now.');
+
         /*
          * Somebody else in this supplier group has already had their steel delivered.
          *
@@ -54,9 +58,41 @@ class OrderSentController extends Controller
          * is delivered but not sent: the certificate trail reads order_sent and the offcut inventory
          * reads is_delivered, so the two would disagree about the same steel.
          */
-        $delivered = SetOrderSentForBatchSupplierGroup::make()->deliveredSibling($orderedOrder, $batch);
+        /*
+         * One transaction under a lock on the batch: the flag, the pieces, the bars and the approvals
+         * are one fact, and two orders for one merchant sent at once must not both end up sent.
+         * Already sent is a second click, not a second order - nothing is rewritten or re-notified.
+         */
+        $outcome = DB::transaction(function () use ($batch, $orderedOrder, $request): string {
+            Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+            $orderedOrder->refresh();
 
-        if ($delivered !== null) {
+            if ($orderedOrder->order_sent) {
+                return 'already';
+            }
+
+            $delivered = SetOrderSentForBatchSupplierGroup::make()->deliveredSibling($orderedOrder, $batch);
+
+            if ($delivered !== null) {
+                return 'delivered';
+            }
+
+            //Only 1 order in the batch supplier group can be TRUE
+            SetOrderSentForBatchSupplierGroup::run($orderedOrder, $batch);
+
+            //Attach pieces to order
+            AttachPiecesToOrder::run($batch, $orderedOrder);
+
+            //And the bars, the other half of the same fact - see App\Actions\Bar\AttachBarsToOrder
+            AttachBarsToOrder::run($batch, $orderedOrder);
+
+            //Ordering is approved for the batch by the person who pressed the button
+            UpdateOrderApprovalStatus::run($batch, true, $request->user());
+
+            return 'sent';
+        });
+
+        if ($outcome === 'delivered') {
             return back()->withErrors([
                 'order' => 'Another order for these materials has already been delivered, so this '
                     .'one cannot be marked as placed as well. The delivery would have to be undone '
@@ -64,27 +100,9 @@ class OrderSentController extends Controller
             ]);
         }
 
-        //Only 1 order in the batch supplier group can be TRUE
-        SetOrderSentForBatchSupplierGroup::run($orderedOrder, $batch);
-
-        //Attach pieces to order
-        AttachPiecesToOrder::run($batch, $orderedOrder);
-
-        /*
-         * And the bars, which is the other half of the same fact.
-         *
-         * The pieces are what was asked for; the bars are what is being bought to make them. Only the
-         * bars can carry a heat number, and only an order carries certificates - so this column is the
-         * join between a cut and the steel it is made of. See App\Actions\Bar\AttachBarsToOrder.
-         */
-        AttachBarsToOrder::run($batch, $orderedOrder);
-
-        /*
-         * Ordering is approved for the batch, on behalf of every project manager on it, by the
-         * person who pressed the button - recorded, because the flag alone said "they all agreed"
-         * and nobody but this one user was ever asked.
-         */
-        UpdateOrderApprovalStatus::run($batch, true, $request->user());
+        if ($outcome === 'already') {
+            return back();
+        }
 
         /*
          * And tell them, which recording it does not do. approved_by_user_id makes the truth

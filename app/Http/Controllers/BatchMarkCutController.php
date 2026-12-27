@@ -39,10 +39,17 @@ class BatchMarkCutController extends Controller
             403,
         );
 
-        $batch->update([
-            'cut_at' => now(),
-            'cut_by_user_id' => $user->id,
-        ]);
+        //Once only, under a lock: a concurrent second press must not move cut_at or the name beside it
+        \Illuminate\Support\Facades\DB::transaction(function () use ($batch, $user): void {
+            $locked = Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->cut_at === null) {
+                $locked->update([
+                    'cut_at' => now(),
+                    'cut_by_user_id' => $user->id,
+                ]);
+            }
+        });
 
         return back();
     }
