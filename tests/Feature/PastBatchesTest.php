@@ -107,6 +107,8 @@ it('still closes a batch once its sent orders are delivered', function () {
 
     $batch = pastBatchFor($user);
     $order = pastBatchOrder($user, $batch, orderSent: true, isDelivered: true);
+    //Delivered steel with no certificates is held open, for the sweep and the button alike
+    $order->update(['material_cert_numbers' => 'CERT-1']);
 
     //Every material row pointing at that sent order, which is what reads as delivered - see BatchStages
     $batch->pieces()->update(['order_id' => $order->id]);

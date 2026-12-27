@@ -882,6 +882,14 @@ class Batch extends Model
     }
 
     /**
+     * Whether this batch buys from the given merchant group at all.
+     */
+    public function buysFromSupplierGroup(Business $business, string $group): bool
+    {
+        return in_array($group, $this->supplierGroupsRequired($business), true);
+    }
+
+    /**
      * The merchants this batch has to buy from - the supplier groups its material falls into.
      *
      * The card's own "Material order" count, and the list both questions above are measured against:

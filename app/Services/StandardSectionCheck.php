@@ -46,6 +46,7 @@ class StandardSectionCheck
      * is wide because the reference leaves the root and toe radii out.
      */
     public const REVIEW_TOLERANCE = ['CHS' => 0.02, 'ROUND' => 0.05, 'EA' => 0.2];
+    //RHS and SHS have no geometry rule (corner radii), so a mass comes from a sibling or not at all
 
     /**
      * What the section's own cross-section says it should weigh, for the reviewer to hold the stored
@@ -75,7 +76,7 @@ class StandardSectionCheck
     }
 
     /** Categories with a rule. */
-    private const CATEGORIES = ['CHS', 'ROUND', 'EA'];
+    private const CATEGORIES = ['CHS', 'ROUND', 'EA', 'RHS', 'SHS'];
 
     /**
      * How far the geometry mass may sit from the mass the catalogue already holds, by category, as
@@ -114,6 +115,7 @@ class StandardSectionCheck
             'CHS' => $this->chs($spec),
             'ROUND' => $this->round($spec),
             'EA' => $this->angle($spec),
+            'RHS', 'SHS' => $this->box($spec, $category),
         };
 
         if ($dimensions['reasons'] !== []) {
@@ -126,7 +128,7 @@ class StandardSectionCheck
             return $this->refused(['No published mass is held for this section in any material, and geometry is not accurate enough for a rolled angle. A person has to supply it.']);
         }
 
-        $lengths = $this->stockLengths($category, $spec);
+        $lengths = $this->stockLengths($category, [...$spec, ...$dimensions['attributes']]);
 
         if ($lengths === []) {
             return $this->refused([sprintf(
@@ -262,6 +264,49 @@ class StandardSectionCheck
     }
 
     /**
+     * A rectangular or square hollow section: both dimensions and the wall must be ones the family
+     * already carries, the wall inside the family's proportions. The catalogue stores the short side as
+     * the width and the long side as the height, so a list that writes 150x100 and one that writes
+     * 100x150 ask for the same section.
+     *
+     * @param  array<string, mixed>  $spec
+     * @return array{attributes: array<string, mixed>, reasons: list<string>}
+     */
+    private function box(array $spec, string $category): array
+    {
+        $a = $this->number($spec['nominal_width'] ?? null);
+        $b = $this->number($spec['nominal_height'] ?? null) ?? ($category === 'SHS' ? $a : null);
+        $wall = $this->number($spec['wall'] ?? null);
+
+        if ($a === null || $b === null || $wall === null) {
+            return $this->incomplete("A {$category} needs two dimensions and a wall.");
+        }
+
+        if ($category === 'SHS' && $a !== $b) {
+            return $this->incomplete('A square hollow section has equal sides, and these differ.');
+        }
+
+        [$width, $height] = [min($a, $b), max($a, $b)];
+
+        $family = $this->family($category);
+
+        foreach ([['width', 'nominal_width', $width], ['height', 'nominal_height', $height]] as [$label, $column, $value]) {
+            if (! $family->contains(fn (Product $p) => $this->same($p->{$column}, $value))) {
+                return $this->incomplete("{$value}mm is not a {$label} the catalogue carries for {$category}.");
+            }
+        }
+
+        return [
+            'attributes' => [
+                'nominal_width' => $this->plain($width),
+                'nominal_height' => $this->plain($height),
+                'wall' => $wall,
+            ],
+            'reasons' => $this->wallReasons($category, $wall, $width, 'nominal_width'),
+        ];
+    }
+
+    /**
      * A wall has to be one the family already carries, and sit inside the envelope the family spans.
      *
      * The envelope is the thinnest and thickest wall relative to the size that the catalogue holds:
@@ -310,6 +355,7 @@ class StandardSectionCheck
                 && isset(self::DENSITY[$p->material])
                 && $this->same($p->nominal_width, $attributes['nominal_width'] ?? null)
                 && $this->same($p->precise_width, $attributes['precise_width'] ?? null)
+                && $this->same($p->nominal_height, $attributes['nominal_height'] ?? null)
                 && $this->same($p->wall, $attributes['wall'] ?? null);
         });
 
@@ -369,12 +415,31 @@ class StandardSectionCheck
      */
     private function stockLengths(string $category, array $spec): array
     {
-        return $this->family($category)
+        $lengths = fn ($rows) => $rows->map(fn (Product $p) => (int) $p->nominal_length)
+            ->filter()->unique()->sort()->values()->all();
+
+        $exact = $lengths($this->family($category)
             ->filter(fn (Product $p) => $p->material === ($spec['material'] ?? null)
                 && $p->grade === ($spec['grade'] ?? null)
-                && $p->surface === ($spec['surface'] ?? null))
-            ->map(fn (Product $p) => (int) $p->nominal_length)
-            ->filter()->unique()->sort()->values()->all();
+                && $p->surface === ($spec['surface'] ?? null)));
+
+        if ($exact !== []) {
+            return $exact;
+        }
+
+        /*
+         * A grade or finish the catalogue does not yet buy this family in. CAD lists name grades the
+         * way a detailer's template does (a hollow section tagged 300PLUS, say), so the section is
+         * real and only the grade is new. Offered in the lengths the SAME size is already bought in,
+         * in the same material - which still refuses a material the catalogue holds nothing of - and
+         * the row stays unreviewed for an admin to confirm the grade and where it is bought.
+         */
+        return $lengths($this->family($category)
+            ->filter(fn (Product $p) => $p->material === ($spec['material'] ?? null)
+                && $this->same($p->nominal_width, $spec['nominal_width'] ?? $p->nominal_width)
+                && $this->same($p->precise_width, $spec['precise_width'] ?? $p->precise_width)
+                && $this->same($p->nominal_height, $spec['nominal_height'] ?? $p->nominal_height)
+                && $this->same($p->wall, $spec['wall'] ?? null)));
     }
 
     /**
@@ -420,6 +485,7 @@ class StandardSectionCheck
         return match ((string) $row['product_category']) {
             'CHS' => "CHS {$row['nominal_width']}nb (Ø{$row['precise_width']}x{$this->tube($row['wall'])}) {$metres}m",
             'EA' => "{$row['nominal_width']}x{$row['nominal_width']}x{$this->plain($row['wall'])} EA {$metres}m",
+            'RHS', 'SHS' => "{$row['nominal_height']}x{$row['nominal_width']}x{$this->tube($row['wall'])} {$row['product_category']}",
             default => "{$row['nominal_width']}mm ROUND",
         }.$suffix;
     }

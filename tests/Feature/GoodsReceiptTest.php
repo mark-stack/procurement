@@ -355,3 +355,22 @@ it('takes the mill certificates on the delivery screen, and goes on taking them 
         ->and(collect(orderListGroupFor($batch)['certificates'])->pluck('filename')->sort()->values()->all())
         ->toBe(['heat-4471880.pdf', 'heat-4471881.pdf', 'late-cert.pdf']);
 });
+
+it('refuses a failed check with no fault named, and reads form-encoded booleans', function () {
+    [$user, , $order] = orderAwaitingDelivery();
+
+    $this->actingAs($user)
+        ->post(route('order.mark.delivered', $order), ['quantity_verified' => false, 'grade_verified' => true])
+        ->assertSessionHasErrors('nonconformance');
+
+    //"1" is true to the boolean rule, so a clean receipt that names a fault is still a contradiction
+    $this->post(route('order.mark.delivered', $order), [
+        'quantity_verified' => '1',
+        'grade_verified' => '1',
+        'nonconformance' => GoodsReceiptNonconformanceEnums::DAMAGED->value,
+    ])->assertSessionHasErrors('nonconformance');
+
+    //Unanswered is not failed
+    $this->post(route('order.mark.delivered', $order), [])->assertSessionHasNoErrors();
+    expect($order->fresh()->is_delivered)->toBeTrue();
+});
