@@ -120,3 +120,28 @@ it('reads a descriptor whose spaces are no-break or zero-width ones', function (
         ->toBe(['310 UB 40', '250 PFC', '200 PFC', '100 x 50 x 3 RHS'])
         ->and($unimported['unclassified'])->toBe([]);
 });
+
+it('does not let a hostile description become markup or a link in the admin emails it reaches', function () {
+    $hostile = [
+        '<script>alert(1)</script> 200 PFC',
+        '[click here](https://evil.example/login) 250 PFC',
+        'www.evil.example 100x50x3 RHS',
+        "`; DROP TABLE products; -- \n<img src=x onerror=alert(1)>",
+        '=cmd|\' /C calc\'!A0',
+    ];
+
+    //The same message CsvService builds for AdminUnfoundItems
+    $unfound = (new App\Notifications\AdminUnfoundItems(implode(', ', $hostile)))->toMail(new stdClass)->render();
+    $proposed = (new App\Notifications\CatalogueRowsProposedEmail($hostile, 1))->toMail(new stdClass)->render();
+
+    foreach ([(string) $unfound, (string) $proposed] as $html) {
+        expect($html)
+            ->not->toContain('<script')
+            ->not->toContain('<img')
+            ->not->toContain('href="https://evil.example')
+            ->not->toContain('href="http://www.evil.example');
+
+        //Whatever of it survives is text: no tag opens around an event handler
+        expect(preg_match('/<[^>]*\bonerror\s*=/i', $html))->toBe(0);
+    }
+});
