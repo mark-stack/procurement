@@ -23,6 +23,15 @@ return [
         //Ceilings on rows added (a size is one row per stock length). 0 turns a ceiling off.
         'max_rows_per_project' => (int) env('CATALOGUE_PROPOSALS_MAX_PER_PROJECT', 30),
         'max_rows_per_day' => (int) env('CATALOGUE_PROPOSALS_MAX_PER_DAY', 90),
+        //One business's share of the day's ceiling, so it cannot use the whole platform's allowance
+        'max_rows_per_business_per_day' => (int) env('CATALOGUE_PROPOSALS_MAX_PER_BUSINESS_DAY', 30),
+    ],
+
+    'review' => [
+        //Days after which the periodic catalogue review is overdue (a quarter)
+        'interval_days' => (int) env('CATALOGUE_REVIEW_INTERVAL_DAYS', 92),
+        //Refuse to let an admin approve a proposed row they changed themselves
+        'separate_editor' => (bool) env('CATALOGUE_REVIEW_SEPARATE_EDITOR', false),
     ],
 
 ];
