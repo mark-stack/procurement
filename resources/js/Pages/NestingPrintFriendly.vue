@@ -41,15 +41,6 @@
             type: Object,
             default: null,
         },
-        //How far the per-part trail can be relied on, and the trail itself - see App\Services\CutTrail
-        cutTrailStatus: {
-            type: String,
-            default: null,
-        },
-        partTrail: {
-            type: Array,
-            default: () => [],
-        },
         //Stamped across every page when this nest is not one anybody may cut to - see NestingWatermark
         watermark: {
             type: String,
@@ -348,44 +339,6 @@
                             </p>
                         </template>
                     </div>
-                </div>
-
-                <!--
-                    Per part. "Order" precision means the certificates on the order that bought the bar,
-                    which can cover several heats; it is not a heat number.
-                -->
-                <div v-if="batch && cutTrailStatus && cutTrailStatus !== 'not_applicable'" class="mt-5 pr-6 pl-6">
-                    <h2 class="font-bold">Traceability by part:</h2>
-                    <p v-if="cutTrailStatus === 'not_recorded'" class="text-orange-700">
-                        This batch was nested before individual cuts were recorded, so parts cannot be traced to a bar.
-                    </p>
-                    <p v-else-if="cutTrailStatus === 'partial'" class="text-orange-700">
-                        Some parts of this batch have no recorded cut. The list below is incomplete.
-                    </p>
-                    <table v-if="partTrail.length > 0" class="w-full text-sm">
-                        <tr class="text-left">
-                            <th>Part</th><th>Length</th><th>Cut from</th><th>Traced to</th>
-                        </tr>
-                        <tr v-for="row in partTrail" :key="row.cut_id">
-                            <td>{{ row.part }}</td>
-                            <td>{{ row.length }}mm</td>
-                            <td>
-                                <template v-if="row.source === 'offcut'">Offcut {{ row.offcut_mark }}</template>
-                                <template v-else>New bar</template>
-                                <span v-if="row.moved_from_plan" class="text-orange-700"> (moved from plan: {{ row.deviation_reason }})</span>
-                            </td>
-                            <td>
-                                <template v-if="row.precision === 'heat'">Heat {{ row.heat_number }}</template>
-                                <template v-else-if="row.precision === 'order'">
-                                    Order certificates:
-                                    <template v-if="row.certificate_numbers">{{ row.certificate_numbers }}</template>
-                                    <template v-for="file in row.certificate_files" :key="file.id"> {{ file.filename }}</template>
-                                    <template v-if="!row.certificate_numbers && row.certificate_files.length === 0">none attached yet</template>
-                                </template>
-                                <span v-else class="text-orange-700">{{ row.gap }}</span>
-                            </td>
-                        </tr>
-                    </table>
                 </div>
 
                 <!-- materials with no cutting diagram -->

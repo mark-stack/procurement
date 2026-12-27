@@ -482,7 +482,7 @@ class Batch extends Model
      */
     public function newStockOrdersWithCertificates(): array
     {
-        return $this->newStockCertificatesMemo ??= $this->orders()
+        return $this->newStockCertificatesMemo ??= $this->withBatchCertificates($this->orders()
             ->where("order_sent",true)
             ->hasMaterialCerts()
             ->with(["quote:id,supplier_category","materialCertificates"])
@@ -500,7 +500,48 @@ class Batch extends Model
                     ->all(),
             ])
             ->values()
-            ->all();
+            ->all(), [$this->id]);
+    }
+
+    /**
+     * Add the certificates held against the batch itself, a merchant at a time.
+     *
+     * A shop that buys off the application has no order for the merchant's PDF to hang off, so it is
+     * attached to the batch (BatchCertificateController). Reading only orders meant those files were
+     * accepted, listed on the card and then missing from the printed spec sheet.
+     *
+     * @param  array<int, array<string, mixed>>  $entries
+     * @param  array<int, int>  $batchIds
+     * @param  array<int, string>|null  $onlyGroups  keep just these supplier groups
+     * @return array<int, array<string, mixed>>
+     */
+    private function withBatchCertificates(array $entries, array $batchIds, ?array $onlyGroups = null): array
+    {
+        $byGroup = MaterialCertificate::query()
+            ->whereIn('batch_id', $batchIds)
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (MaterialCertificate $certificate) => $certificate->supplier_group ?: 'UNKNOWN');
+
+        foreach ($byGroup as $group => $certificates) {
+            if ($onlyGroups !== null && ! in_array($group, $onlyGroups, true)) {
+                continue;
+            }
+
+            $entries[] = [
+                'supplier_group' => $group,
+                'material_cert_numbers' => null,
+                'material_cert_files' => $certificates
+                    ->map(fn (MaterialCertificate $certificate) => [
+                        'id' => $certificate->id,
+                        'filename' => $certificate->original_filename,
+                    ])
+                    ->values()
+                    ->all(),
+            ];
+        }
+
+        return array_values($entries);
     }
 
     public function offcutOrdersWithCertificates(Business $business): array
@@ -621,7 +662,7 @@ class Batch extends Model
 
         return [
             'used_offcuts' => true,
-            'certificates' => array_values($certificates),
+            'certificates' => $this->withBatchCertificates(array_values($certificates), $originalBatchIds, $supplierCategoriesFromOffcuts),
         ];
     }
 
