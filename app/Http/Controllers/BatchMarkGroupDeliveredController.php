@@ -43,6 +43,8 @@ class BatchMarkGroupDeliveredController extends Controller
 
         $validated = $request->validate([
             'supplier_group' => ['required', 'string', 'max:191'],
+            //The day it actually arrived, where that is not today - see ReceiveOrderRequest
+            'delivered_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(60)->toDateString()],
         ]);
 
         $group = $validated['supplier_group'];
@@ -87,7 +89,11 @@ class BatchMarkGroupDeliveredController extends Controller
          * word for it, so a job delivered a merchant at a time is measured on the day the last of
          * its steel landed - and the blocks pressed before it record nothing.
          */
-        (new BatchMeasurements)->recordDelivery($batch, $user->business);
+        (new BatchMeasurements)->recordDelivery(
+            $batch,
+            $user->business,
+            isset($validated['delivered_on']) ? \Illuminate\Support\Carbon::parse($validated['delivered_on']) : null,
+        );
 
         return back();
     }

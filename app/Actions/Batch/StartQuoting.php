@@ -4,7 +4,9 @@ namespace App\Actions\Batch;
 
 use App\Actions\OrderApproval\CreatePendingOrderApprovals;
 use App\Actions\Piece\AttachPiecesToBatch;
+use App\Exceptions\StaleNestingPlanException;
 use App\Exceptions\UnorderableNestException;
+use App\Services\NestingFingerprint;
 use App\Models\Batch;
 use App\Models\Business;
 use App\Models\Piece;
@@ -34,9 +36,9 @@ class StartQuoting
     /**
      * @param  Collection<int, Piece>  $piecesReadyForBatching
      */
-    public function handle(User $user, Business $business, Collection $piecesReadyForBatching): ?Batch
+    public function handle(User $user, Business $business, Collection $piecesReadyForBatching, ?string $plan = null): ?Batch
     {
-        return DB::transaction(function () use ($business, $user, $piecesReadyForBatching) {
+        return DB::transaction(function () use ($business, $user, $piecesReadyForBatching, $plan) {
             /*
              * Claim the steel before anything is created.
              *
@@ -65,6 +67,20 @@ class StartQuoting
 
             if ($stillUnbatched !== $piecesReadyForBatching->count()) {
                 return null;
+            }
+
+            /*
+             * The plan the presser was shown, when they say which. Compared here, after the lock and
+             * before a row is written, because the rack is read under the same snapshot the nest below
+             * will be built from. Null is a press with no screen behind it (the bell's deadline action),
+             * where there was no plan to approve.
+             */
+            if ($plan !== null && ! hash_equals(NestingFingerprint::of($business, $piecesReadyForBatching), $plan)) {
+                throw new StaleNestingPlanException(
+                    'The nesting changed after this page was drawn - material, stock on the rack or'
+                    .' settings moved - so the plan you were looking at is not the one that would be'
+                    .' locked. Nothing was quoted. Reload the page, check the plan, and press again.'
+                );
             }
 
             /*

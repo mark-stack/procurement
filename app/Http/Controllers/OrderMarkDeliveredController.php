@@ -40,7 +40,21 @@ class OrderMarkDeliveredController extends Controller
             return back();
         }
 
-        DB::transaction(function () use ($order, $request) {
+        /*
+         * Checked again under a lock. The test above is a read, and two people booking the same load in
+         * - or one double click - both passed it and both wrote, so the second overwrote the first's
+         * docket, checks and receiver: exactly the receipt the paragraph above says a second post must
+         * not touch. The row lock makes the second wait, and it then finds the flag set.
+         */
+        $booked = DB::transaction(function () use ($order, $request): bool {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->first();
+
+            if ($locked === null || $locked->is_delivered) {
+                return false;
+            }
+
+            $order = $locked;
+
             //Mark delivered
             //Offcuts are created up front by Actions/Bar/CreateBarsAndOffcuts when the batch is nested;
             //delivery only decides whether they count as available (see Business::availableOffcuts)
@@ -61,7 +75,15 @@ class OrderMarkDeliveredController extends Controller
             $order->receipt_note = $request->note();
 
             $order->save();
+
+            return true;
         });
+
+        if (! $booked) {
+            return back();
+        }
+
+        $order->refresh();
 
         /*
          * The batch this receipt may have just completed.
@@ -73,7 +95,7 @@ class OrderMarkDeliveredController extends Controller
          * Services\BatchMeasurements, which the two by-hand marks call in exactly the same way.
          */
         if ($order->batch !== null) {
-            (new BatchMeasurements)->recordDelivery($order->batch, $request->user()->business);
+            (new BatchMeasurements)->recordDelivery($order->batch, $request->user()->business, $request->deliveredOn());
         }
 
         /*

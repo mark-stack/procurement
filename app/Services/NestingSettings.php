@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Batch;
+use App\Formatters\SupplierFormatter;
 use App\Models\Business;
 
 /**
@@ -68,6 +69,9 @@ class NestingSettings
      */
     public const string OVERRIDES_KEY = 'cost_overrides';
 
+    /** The supplier groups as they stood when the batch was nested: group => product categories. */
+    public const string SUPPLIER_GROUPS_KEY = 'supplier_groups';
+
     /**
      * What this business's nesting figures are at this moment.
      *
@@ -107,6 +111,15 @@ class NestingSettings
          * Omitted entirely when there is nothing to say, so a yard buying from merchants the
          * platform has no opinion about writes exactly what it wrote before any of this existed.
          */
+        /*
+         * What a nest decides on besides the numbers above. The 12m cap changes which lengths can be
+         * bought, and the supplier groups decide how many orders a batch really raises - and so how
+         * much order overhead is a duplicate. Both used to be read live, so regrouping a merchant moved
+         * what an old batch had cost.
+         */
+        $settings['cap_12m_stock'] = (bool) $business->getAttribute('cap_12m_stock');
+        $settings[self::SUPPLIER_GROUPS_KEY] = (new SupplierFormatter)->supplierGroups($business);
+
         $overrides = SupplierGroupCosts::effective($business);
 
         if ($overrides !== []) {

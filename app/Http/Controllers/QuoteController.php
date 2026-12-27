@@ -34,7 +34,10 @@ class QuoteController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $press = PressStartQuoting::run(auth()->user());
+        $press = PressStartQuoting::run(
+            auth()->user(),
+            $request->validate(['plan' => ['nullable', 'string', 'size:40']])['plan'] ?? null,
+        );
 
         abort_if(! $press['allowed'], 403);
 

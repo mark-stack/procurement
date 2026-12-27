@@ -31,6 +31,12 @@ class BatchMarkDeliveredController extends Controller
 
         $user = $request->user();
 
+        //The day it actually arrived, where that is not today - see ReceiveOrderRequest
+        $validated = $request->validate([
+            'delivered_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(60)->toDateString()],
+        ]);
+        $deliveredOn = isset($validated['delivered_on']) ? \Illuminate\Support\Carbon::parse($validated['delivered_on']) : null;
+
         /*
          * "Has every merchant already been marked in" worked out here rather than taken from the card
          * that greyed the item, for the reason the two marks before it do the same: the colleague who
@@ -58,7 +64,7 @@ class BatchMarkDeliveredController extends Controller
          * Services\BatchMeasurements. Every press that can complete a delivery calls this; the one
          * that finishes the job is the one that records it.
          */
-        (new BatchMeasurements)->recordDelivery($batch, $user->business);
+        (new BatchMeasurements)->recordDelivery($batch, $user->business, $deliveredOn);
 
         return back();
     }
