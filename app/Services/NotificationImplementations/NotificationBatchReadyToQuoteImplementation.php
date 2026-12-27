@@ -60,9 +60,14 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
          * Yesterday's copy, superseded. Without this the bell would hold one unread row per day of
          * the window, all saying the same thing about the same project with a different date on it.
          */
-        $this->markPreviousAsRead($recipient, $project);
+        $previous = $recipient->notifications()
+            ->where('type', $this->notificationClassWithPath())
+            ->where('notifiable_type', "App\Models\User")
+            ->where('data->project_id', $project->id)
+            ->whereNull('read_at')
+            ->pluck('id');
 
-        (new NotificationService)->notifyOnce(
+        $sent = (new NotificationService)->notifyOnce(
             $recipient,
             new BatchReadyToQuoteEmail(
                 $project,
@@ -70,8 +75,14 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
                 $this->message($this->materialsRequiredDate($project), $project->name),
             ),
             $project->id,
-            Carbon::now()->{config('env.test_mode') ? 'addMinutes' : 'addDays'}(1),
+            //23 hours: see hasBeenNotified
+            config('env.test_mode') ? Carbon::now()->addMinutes(1) : Carbon::now()->addHours(23),
         );
+
+        //Only once today's has really gone out - a suppressed send must not eat yesterday's warning
+        if ($sent && $previous->isNotEmpty()) {
+            DatabaseNotification::query()->whereIn('id', $previous)->update(['read_at' => now()]);
+        }
     }
 
     /**
@@ -85,13 +96,15 @@ class NotificationBatchReadyToQuoteImplementation implements NotificationInterfa
      */
     public function hasBeenNotified(object $recipient, int $uniqueModelId): bool
     {
-        $subInterval = $this->subInterval;
-
+        //23 hours, not 24: the hourly run a second earlier tomorrow would otherwise slip an hour a day
         return $recipient->notifications()
             ->where('type', $this->notificationClassWithPath())
             ->where('notifiable_type', "App\Models\User")
             ->where('data->project_id', $uniqueModelId)
-            ->whereBetween('created_at', [Carbon::now()->$subInterval(1), Carbon::now()])
+            ->whereBetween('created_at', [
+                config('env.test_mode') ? Carbon::now()->subMinutes(1) : Carbon::now()->subHours(23),
+                Carbon::now(),
+            ])
             ->exists();
     }
 

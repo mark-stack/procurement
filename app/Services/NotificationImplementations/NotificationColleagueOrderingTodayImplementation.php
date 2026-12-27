@@ -70,7 +70,7 @@ class NotificationColleagueOrderingTodayImplementation extends ColleagueNotifica
             $owner = $project->user;
 
             //Not the person being asked to press it, and not a project nobody owns
-            if (! $owner || $owner->id === $triggerUser->id) {
+            if (! $owner || $owner->id === $triggerUser->id || ! $owner->canActOnWarnings()) {
                 continue;
             }
 
@@ -78,15 +78,19 @@ class NotificationColleagueOrderingTodayImplementation extends ColleagueNotifica
                 continue;
             }
 
-            //Yesterday's copy of the same warning, superseded
-            $this->markPreviousAsRead($owner, $project);
+            //Yesterday's copy, superseded - but only once today's has really gone out
+            $previous = $this->unreadIds($owner, $project);
 
-            (new NotificationService)->notifyOnce(
+            $sent = (new NotificationService)->notifyOnce(
                 $owner,
                 new ColleagueOrderingBatchTodayEmail($project, $trigger, $triggerUser),
                 $project->id,
-                Carbon::now()->{config('env.test_mode') ? 'addMinutes' : 'addDays'}(1),
+                $this->until(),
             );
+
+            if ($sent) {
+                $this->markRead($previous);
+            }
         }
     }
 
@@ -100,14 +104,44 @@ class NotificationColleagueOrderingTodayImplementation extends ColleagueNotifica
      */
     public function hasBeenNotified(object $recipient, int $uniqueModelId): bool
     {
-        $subInterval = $this->subInterval;
-
         return $recipient->notifications()
             ->where('type', $this->notificationClassWithPath())
             ->where('notifiable_type', "App\Models\User")
             ->where('data->project_id', $uniqueModelId)
-            ->whereBetween('created_at', [Carbon::now()->$subInterval(1), Carbon::now()])
+            ->whereBetween('created_at', [
+                config('env.test_mode') ? Carbon::now()->subMinutes(1) : Carbon::now()->subHours(23),
+                Carbon::now(),
+            ])
             ->exists();
+    }
+
+    /**
+     * 23 hours rather than 24, so an hourly run a second early tomorrow is not read as "still
+     * inside yesterday's window" and pushed back an hour, every day, round the clock.
+     */
+    private function until(): Carbon
+    {
+        return config('env.test_mode') ? Carbon::now()->addMinutes(1) : Carbon::now()->addHours(23);
+    }
+
+    /** @return array<int, string> */
+    private function unreadIds(object $recipient, object $project): array
+    {
+        return $recipient->notifications()
+            ->where('type', $this->notificationClassWithPath())
+            ->where('notifiable_type', "App\Models\User")
+            ->where('data->project_id', $project->id)
+            ->whereNull('read_at')
+            ->pluck('id')
+            ->all();
+    }
+
+    /** @param  array<int, string>  $ids */
+    private function markRead(array $ids): void
+    {
+        if ($ids !== []) {
+            \Illuminate\Notifications\DatabaseNotification::query()->whereIn('id', $ids)->update(['read_at' => now()]);
+        }
     }
 
     public function markPreviousAsRead(object $recipient, object $otherObject): void

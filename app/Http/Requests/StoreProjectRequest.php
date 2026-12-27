@@ -145,7 +145,7 @@ class StoreProjectRequest extends FormRequest
              * same lesson in UpdateProjectRequest, where "after:today" on the materials date made
              * older projects impossible to rename.
              */
-            'date_fabrication_begins' => ['required', 'date'],
+            'date_fabrication_begins' => ['required', 'date', 'after:2000-01-01', 'before:'.now()->addYears(5)->toDateString()],
             'tentative' => 'required|boolean',
             'excel' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
             /*

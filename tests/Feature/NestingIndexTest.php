@@ -436,7 +436,7 @@ it('tells the pending card the day it stops being pending', function () {
              */
             ->where('batches.0.orderingTriggerDate', now()
                 ->addDays(12)
-                ->subWeekdays(FabricationDeadlineQuoting::DAYS_BEFORE_FABRICATION)
+                ->subWeekdays(FabricationDeadlineQuoting::daysBefore())
                 ->toDateString())
         );
 });

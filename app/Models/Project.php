@@ -516,16 +516,37 @@ class Project extends Model
      */
     public function materialsRequiredOn(): ?Carbon
     {
+        /*
+         * The fabrication date wins where both are set. It is the one the Nesting card, the
+         * fabrication warning and the moved-date notification all work from, and the only one anybody
+         * can edit now - so a project carrying both (an older one given a fabrication date, or a
+         * hand-posted legacy date) was being chased on a stale day while its card said another. The
+         * typed-in column is the answer only where there is no fabrication date.
+         */
+        if (filled($this->date_fabrication_begins)) {
+            return self::materialsRequiredDate((string) $this->date_fabrication_begins, $this->leadTimeBusiness());
+        }
+
         if (filled($this->date_materials_required)) {
             return Carbon::parse($this->date_materials_required);
         }
 
-        return self::materialsRequiredDate($this->date_fabrication_begins, $this->leadTimeBusiness());
+        return null;
     }
 
     /**
      * This project's working days: weekends, and its business's public holidays. See WorkingCalendar.
      */
+    /**
+     * The business's own today, as a date in the app's zone - not the server's UTC "now".
+     * Every other count on the board starts here (WorkingCalendar::today), and a reminder counted from
+     * UTC called a Monday morning in Sydney a Sunday.
+     */
+    private function today(): Carbon
+    {
+        return Carbon::parse($this->calendar()->today()->toDateString());
+    }
+
     private function calendar(): WorkingCalendar
     {
         return WorkingCalendar::for($this->leadTimeBusiness());
@@ -664,8 +685,8 @@ class Project extends Model
             return false;
         }
 
-        $startRange = $this->calendar()->addDays(Carbon::now(), $this->criticalPathDays())->startOfDay();
-        $endRange = $this->calendar()->addDays(Carbon::now(), $this->criticalPathDays() + 1)->endOfDay();
+        $startRange = $this->calendar()->addDays($this->today(), $this->criticalPathDays())->startOfDay();
+        $endRange = $this->calendar()->addDays($this->today(), $this->criticalPathDays() + 1)->endOfDay();
 
         return $requiredOn->betweenIncluded($startRange, $endRange);
     }
@@ -692,7 +713,7 @@ class Project extends Model
         }
 
         return $requiredOn->lessThan(
-            $this->calendar()->addDays(Carbon::now(), $this->criticalPathDays())->startOfDay(),
+            $this->calendar()->addDays($this->today(), $this->criticalPathDays())->startOfDay(),
         );
     }
 

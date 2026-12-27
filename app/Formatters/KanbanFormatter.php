@@ -59,7 +59,7 @@ class KanbanFormatter
 
         //Weekends and the business's public holidays - see WorkingCalendar
         return WorkingCalendar::for($business)
-            ->subDays($earliest, FabricationDeadlineQuoting::DAYS_BEFORE_FABRICATION)
+            ->subDays($earliest, FabricationDeadlineQuoting::daysBefore($business))
             ->toDateString();
     }
 

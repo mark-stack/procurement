@@ -57,6 +57,11 @@ class NotificationQuotingOrderingDueImplementation implements NotificationInterf
             //Prerequisite variables
             $projectManager = $project->user;
 
+            //A manager who cannot sign in cannot act on it, and is not who the chase is for
+            if (! $projectManager || ! $projectManager->canActOnWarnings()) {
+                continue;
+            }
+
             /*
              * continue, not break. Both of these are per-project questions, and breaking on
              * them abandoned the whole run: the first project that happened to be fully

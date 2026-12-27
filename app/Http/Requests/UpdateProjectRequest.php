@@ -124,6 +124,9 @@ class UpdateProjectRequest extends FormRequest
                 'sometimes',
                 $project->date_fabrication_begins ? 'required' : 'nullable',
                 'date',
+                //Bounded: a year typed as 9999 made every Nesting page load count working days for seconds
+                'after:2000-01-01',
+                'before:'.now()->addYears(5)->toDateString(),
                 /*
                  * And it stops moving once the steel is in - see
                  * PrerequisiteConditions::moveFabricationDate. Written as a rule on the change rather

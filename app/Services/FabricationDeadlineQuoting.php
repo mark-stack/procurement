@@ -63,6 +63,25 @@ class FabricationDeadlineQuoting
     public const int DAYS_BEFORE_FABRICATION = 5;
 
     /**
+     * How many working days before fabrication the column starts being warned about, for one business.
+     *
+     * The floor is DAYS_BEFORE_FABRICATION. But the materials are wanted one working day before the
+     * first cut and the business's critical path (quoting + delivery) is counted back from that, so a
+     * column is already overdue when fabrication is only critical path + 1 days away. The warning has
+     * to open before that, on the day the "due" reminder opens (critical path + 2), or on the default
+     * 2 + 3 it arrived on the very day the overdue reminder did. A business with longer lead times
+     * gets a proportionally earlier warning.
+     */
+    public static function daysBefore(?Business $business = null): int
+    {
+        $leadTime = $business === null
+            ? Business::DEFAULT_QUOTING_DAYS + Business::DEFAULT_DELIVERY_DAYS
+            : (int) $business->quoting_days + (int) $business->delivery_days;
+
+        return max(self::DAYS_BEFORE_FABRICATION, $leadTime + 2);
+    }
+
+    /**
      * @return array<int, Project> the trigger projects warned about, for the command to report
      */
     public function warnAll(): array
@@ -181,7 +200,16 @@ class FabricationDeadlineQuoting
 
         $projectsReadyForBatching = $business->projectsReadyForBatching($piecesReadyForBatching);
 
-        $trigger = $this->triggerProject($projectsReadyForBatching, $business);
+        /*
+         * Only projects somebody can still act for. A deactivated manager keeps their projects, and
+         * if theirs held the earliest date it was the trigger every day: the warning went to a person
+         * who cannot sign in and nobody active was ever told. Their projects still ride in the column
+         * below - they are swept in by the press all the same - they just cannot be the one asked.
+         */
+        $trigger = $this->triggerProject(
+            $projectsReadyForBatching->filter(fn (Project $project) => $project->user?->canActOnWarnings() === true),
+            $business,
+        );
 
         if (! $trigger) {
             return collect();
@@ -189,7 +217,7 @@ class FabricationDeadlineQuoting
 
         $triggerUser = $trigger->user;
 
-        if (! $triggerUser) {
+        if (! $triggerUser || ! $triggerUser->canActOnWarnings()) {
             return collect();
         }
 
@@ -251,7 +279,7 @@ class FabricationDeadlineQuoting
          * it compares like for like with the fabrication dates, which carry no zone of their own.
          */
         $deadline = $calendar
-            ->addDays(Carbon::parse($calendar->today()->toDateString()), self::DAYS_BEFORE_FABRICATION)
+            ->addDays(Carbon::parse($calendar->today()->toDateString()), self::daysBefore($business))
             ->endOfDay();
 
         return $projects

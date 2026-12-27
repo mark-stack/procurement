@@ -81,6 +81,21 @@ class WorkingCalendar
             };
         }
 
+        //Countries PHP lists more than one zone for, where one is where nearly everybody is
+        $dominant = [
+            'nz' => 'Pacific/Auckland',
+            'de' => 'Europe/Berlin',
+            'pt' => 'Europe/Lisbon',
+            'es' => 'Europe/Madrid',
+            'cl' => 'America/Santiago',
+            'ec' => 'America/Guayaquil',
+            'fm' => 'Pacific/Pohnpei',
+        ];
+
+        if (isset($dominant[strtolower(substr($this->country, 0, 2))])) {
+            return $dominant[strtolower(substr($this->country, 0, 2))];
+        }
+
         $zones = \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, strtoupper(substr($this->country, 0, 2)));
 
         return count($zones) === 1 ? $zones[0] : null;
