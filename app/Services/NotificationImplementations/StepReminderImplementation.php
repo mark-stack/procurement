@@ -66,6 +66,11 @@ abstract class StepReminderImplementation implements NotificationInterface
                 continue;
             }
 
+            //Deactivated or held-out accounts cannot act on it, and it must not be mailed to them. Not "still due" either, so their row is cleared.
+            if (method_exists($recipient, 'canActOnWarnings') && ! $recipient->canActOnWarnings()) {
+                continue;
+            }
+
             $stillDue[] = (int) $subject->id;
 
             if ($this->hasBeenNotified($recipient, $subject->id)) {

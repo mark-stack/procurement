@@ -105,7 +105,7 @@ class OffcutQuarterlyCleanout extends Command
      */
     private function recipient(Business $business): ?User
     {
-        return $business->users()->oldest('id')->first();
+        return $business->reachableOwner();
     }
 
     private function alreadyRaised(User $recipient, Business $business, string $quarter): bool

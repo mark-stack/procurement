@@ -45,13 +45,14 @@ class UploadReleasedEmail extends Notification implements ShouldQueue
         $action = new LoginAction($notifiable);
         $action->response(redirect()->route('dashboard'));
 
-        $list = implode(', ', $this->files);
+        $list = \App\Support\MailText::inline(implode(', ', $this->files));
+        $name = \App\Support\MailText::inline($this->project->name);
 
         return (new MailMessage)
             ->subject(($this->createdNow ? 'Your project is ready: ' : 'Your materials are in: ').$this->project->name)
             ->line($this->createdNow
-                ? "We could not read {$list} automatically when you uploaded it, so our team has finished the import for you. Your project \"{$this->project->name}\" has been created with the name and dates you entered, and the materials from the spreadsheet are in it."
-                : "We could not read {$list} automatically when you uploaded it, so our team has finished the import for you. The materials from it have been added to \"{$this->project->name}\".")
+                ? "We could not read {$list} automatically when you uploaded it, so our team has finished the import for you. Your project \"{$name}\" has been created with the name and dates you entered, and the materials from the spreadsheet are in it."
+                : "We could not read {$list} automatically when you uploaded it, so our team has finished the import for you. The materials from it have been added to \"{$name}\".")
             ->line('Nothing else is needed from you. Please have a look through the materials, and tell us if anything is not as you expect.')
             ->action('Open the project', $this->loginLinkFor($action))
             ->line('Future uploads of a spreadsheet laid out like this one will import straight away.');

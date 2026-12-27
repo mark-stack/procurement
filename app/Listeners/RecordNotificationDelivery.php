@@ -38,6 +38,20 @@ class RecordNotificationDelivery
             return;
         }
 
+        /*
+         * Never allowed to fail the send it is describing. This runs after the channel has already
+         * delivered, so an exception here (a payload that will not encode, a full disk) made the
+         * queue job fail and be retried - which sent the same email again.
+         */
+        try {
+            $this->record($event, $notifiable);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function record(NotificationSent $event, Model $notifiable): void
+    {
         NotificationDelivery::create([
             /*
              * Laravel sets this on the notification instance before the first channel runs, so both

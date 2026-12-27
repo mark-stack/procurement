@@ -66,9 +66,9 @@ class ColleagueOrderingBatchTodayEmail extends Notification implements ShouldQue
 
         return (new MailMessage)
             ->subject($this->colleague->name.' has to quote materials for your project today')
-            ->line($message)
-            ->line('Fabrication on "'.$this->trigger->name.'" is what forces it. Once '
-                .$this->colleague->name.' starts quoting, the batch fixes this project\'s suppliers'
+            ->line(\App\Support\MailText::inline($message))
+            ->line('Fabrication on "'.\App\Support\MailText::inline($this->trigger->name).'" is what forces it. Once '
+                .\App\Support\MailText::inline($this->colleague->name).' starts quoting, the batch fixes this project\'s suppliers'
                 .' and delivery dates and you can no longer edit it or upload to it - so anything'
                 .' that still needs changing has to be raised with them today.')
             ->action('Open the board', $magicLinkUrl);

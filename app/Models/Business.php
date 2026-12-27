@@ -272,6 +272,21 @@ class Business extends Model
         return $this->hasMany(User::class);
     }
 
+    /**
+     * Who hears the business-wide notices (trial ending, offcut cleanout): the earliest user who can
+     * actually act on one. The earliest user outright is usually the founder, and a founder who has
+     * left and been deactivated is a mailbox nobody reads - the notice went there and the mark saying
+     * it had been sent was written anyway.
+     */
+    public function reachableOwner(): ?User
+    {
+        return $this->users()
+            ->whereNull('deactivated_at')
+            ->whereNull('membership_pending_since')
+            ->oldest('id')
+            ->first();
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

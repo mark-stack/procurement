@@ -184,6 +184,11 @@ class NotificationService
             return false;
         }
 
+        //So a notification that fails for good in the worker can give the claim back - see ReleasesClaimOnFailure
+        if (property_exists($notification, 'claimKey')) {
+            $notification->claimKey = $key;
+        }
+
         try {
             $recipient->notify($notification);
         } catch (Throwable $e) {

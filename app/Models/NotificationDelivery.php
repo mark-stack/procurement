@@ -38,6 +38,11 @@ class NotificationDelivery extends Model
         ];
     }
 
+    public function failed(): bool
+    {
+        return $this->status === 'failed';
+    }
+
     /**
      * @return MorphTo<Model, $this>
      */

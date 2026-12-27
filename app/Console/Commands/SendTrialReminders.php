@@ -102,21 +102,27 @@ class SendTrialReminders extends Command
              * business first seen with three days left gets the seven-day email now rather than
              * missing it, and still gets the one-day email later. One email per business per run.
              */
-            foreach ($marks as $mark) {
-                if ($daysRemaining > $mark) {
-                    continue;
-                }
+            /*
+             * Every mark this trial has already reached, not the first unsent one. A trial first seen
+             * with a day left has passed both the 7 and the 1 mark, and walking them one run at a time
+             * sent two near-identical emails an hour apart. One email says it, and all the marks it
+             * covers are recorded.
+             */
+            $reached = $marks->filter(fn (int $mark): bool => $daysRemaining <= $mark);
 
-                if ($this->alreadySent($owner, $business, self::ENDING_PREFIX.$mark)) {
-                    continue;
-                }
-
-                $owner->notify(new TrialEndingEmail($business, $daysRemaining));
-                $this->log($owner, $business, self::ENDING_PREFIX.$mark);
-                $sent++;
-
-                break;
+            if ($reached->isEmpty() || $reached->every(fn (int $mark): bool => $this->markSent($owner, $business, $mark))) {
+                continue;
             }
+
+            $owner->notify(new TrialEndingEmail($business, $daysRemaining));
+
+            foreach ($reached as $mark) {
+                if (! $this->markSent($owner, $business, $mark)) {
+                    $this->log($owner, $business, $this->endingType($business, $mark));
+                }
+            }
+
+            $sent++;
         }
 
         return $sent;
@@ -141,12 +147,12 @@ class SendTrialReminders extends Command
 
             $owner = $this->owner($business);
 
-            if ($owner === null || $this->alreadySent($owner, $business, self::ENDED)) {
+            if ($owner === null || ($this->alreadySent($owner, $business, $this->endedType($business)) || $this->alreadySent($owner, $business, self::ENDED))) {
                 continue;
             }
 
             $owner->notify(new TrialEndingEmail($business, null));
-            $this->log($owner, $business, self::ENDED);
+            $this->log($owner, $business, $this->endedType($business));
             $sent++;
         }
 
@@ -159,9 +165,34 @@ class SendTrialReminders extends Command
      * Deliberately not every user. The trial belongs to the company, and a ten-person fabrication
      * shop does not need ten copies of an email about a subscription only one of them arranges.
      */
+    /**
+     * The mark carries the day the trial ends, so a trial an admin extends is reminded about again
+     * rather than being silent because the old end date was already mailed about.
+     */
+    private function endingType(Business $business, int $mark): string
+    {
+        return self::ENDING_PREFIX.$mark.'_'.$business->trial_ends_at?->format('Ymd');
+    }
+
+    /**
+     * Already sent under the dated mark, or under the undated one this command wrote before marks
+     * carried the end date - without the second, every business reminded before the change would be
+     * mailed the same reminder again on the first run after it.
+     */
+    private function markSent(User $owner, Business $business, int $mark): bool
+    {
+        return $this->alreadySent($owner, $business, $this->endingType($business, $mark))
+            || $this->alreadySent($owner, $business, self::ENDING_PREFIX.$mark);
+    }
+
+    private function endedType(Business $business): string
+    {
+        return self::ENDED.'_'.$business->trial_ends_at?->format('Ymd');
+    }
+
     private function owner(Business $business): ?User
     {
-        return $business->users()->oldest('id')->first();
+        return $business->reachableOwner();
     }
 
     private function alreadySent(User $owner, Business $business, string $type): bool

@@ -125,6 +125,11 @@ class NotificationProjectAwardedImplementation implements NotificationInterface
 
     public function markRed(DatabaseNotification $notification): RedirectResponse
     {
+        //This marks a project done, and the route is outside the read-only gate: an expired trial stays read-only
+        if (auth()->user()?->business?->allowsWrites() === false) {
+            return back()->with('warning', 'Your account is read-only, so the project could not be marked done.');
+        }
+
         //Mark as read
         $notification->markAsRead();
 

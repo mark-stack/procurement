@@ -204,7 +204,7 @@ class NotificationQuotingOrderingDueImplementation implements NotificationInterf
         $notificationData = null;
 
         if ($this->isCorrectClass($notification)) {
-            $materialsDate = $notification->data['date_materials_required']
+            $materialsDate = ($notification->data['date_materials_required'] ?? null)
                 ? Carbon::parse($notification->data['date_materials_required'])->format('j M y')
                 : null;
 

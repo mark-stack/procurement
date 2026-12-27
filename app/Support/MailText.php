@@ -11,6 +11,22 @@ namespace App\Support;
  */
 class MailText
 {
+    /**
+     * Text a customer controls, kept whole but unable to become a link or markup.
+     *
+     * plain() strips and truncates, which suits a filename in an admin's inbox and not a sentence we
+     * wrote around a project name for the customer. This leaves the wording alone, backslash-escapes
+     * what Markdown would act on, and removes the schemes and www. that autolink without any markup.
+     */
+    public static function inline(?string $text): string
+    {
+        $text = preg_replace('/\s+/u', ' ', (string) $text) ?? '';
+        $text = preg_replace('/(?i)(?:https?|ftp|mailto)\s*:|www\.|\/\//u', '', $text) ?? '';
+        $text = preg_replace('/(?i)(?:https?|ftp|mailto)\s*:|www\./u', '', $text) ?? '';
+
+        return preg_replace('/([\\\\`*_{}\[\]()<>#+!|~])/u', '\\\\$1', $text) ?? '';
+    }
+
     public static function plain(?string $text, int $limit = 200): string
     {
         $text = preg_replace('/\s+/u', ' ', (string) $text) ?? '';

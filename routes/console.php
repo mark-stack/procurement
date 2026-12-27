@@ -23,7 +23,7 @@ $frequency = $testMode ? 'everyMinute' : 'hourly';
  * Idempotent per project per window - each implementation's hasBeenNotified() - so running it hourly
  * only makes the warnings timely, never duplicated.
  */
-Schedule::job(new HourlyNotificationsJob)->$frequency();
+Schedule::job(new HourlyNotificationsJob)->name('hourly-notifications')->withoutOverlapping(30)->$frequency();
 
 /*
  * The Nesting column, told to get itself quoted when the shop is about to start cutting.

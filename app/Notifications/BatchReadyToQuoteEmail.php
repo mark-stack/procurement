@@ -73,7 +73,7 @@ class BatchReadyToQuoteEmail extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject('These materials need quoting today')
-            ->line($this->message)
+            ->line(\App\Support\MailText::inline($this->message))
             ->action('Start quoting', $magicLinkUrl);
     }
 

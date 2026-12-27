@@ -22,7 +22,7 @@ class MarkNotificationStatusController extends Controller
          * i.e. the click reported success and did nothing, leaving the notification in the bell.
          */
         $validated = $request->validate([
-            'id' => 'required',
+            'id' => ['required', 'string'],
             'status' => ['required', 'in:GREEN,YELLOW,RED'],
         ]);
 
