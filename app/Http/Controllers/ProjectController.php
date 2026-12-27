@@ -240,6 +240,17 @@ class ProjectController extends Controller
          */
         Gate::authorize('owned', $project);
 
+        /*
+         * A caller that says which state it wants (?done=1 / ?done=0) gets an idempotent request: a
+         * double-click or a retried post that finds the project already there changes nothing,
+         * instead of flipping it straight back. Without it this is the old toggle.
+         */
+        $wanted = request()->has('done') ? request()->boolean('done') : null;
+
+        if ($wanted !== null && $wanted === (bool) $project->done) {
+            return back();
+        }
+
         $user = auth()->user();
         $prerequisiteConditions = new PrerequisiteConditions();
 
@@ -263,8 +274,18 @@ class ProjectController extends Controller
             ]);
         }
 
-        $project->done = ! $project->done;
-        $project->save();
+        //Flipped under a lock, from the row as it is now, so two presses that both passed the gate cannot disagree
+        DB::transaction(function () use ($project, $wanted): void {
+            $locked = Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+
+            //The state the gate judged, so a second plain press arriving behind the first is a no-op rather than a flip back
+            $target = $wanted ?? ! $project->done;
+
+            if ((bool) $locked->done !== $target) {
+                $locked->done = $target;
+                $locked->save();
+            }
+        });
 
         return back();
     }

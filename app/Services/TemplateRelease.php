@@ -7,6 +7,7 @@ use App\Models\MaterialListFile;
 use App\Models\Template;
 use App\Models\User;
 use App\Notifications\TemplateReviewedEmail;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -30,6 +31,28 @@ class TemplateRelease
      * @return array{files: int, skipped: int, emailed: int}
      */
     public function release(Template $template, User $by): array
+    {
+        /*
+         * One release of a template at a time. The guard below is read before a slow loop that
+         * rewrites customers' files and ends in emails, so two presses (a double-click, two admins)
+         * both passed it and both did all of it. The second now waits, then finds it released.
+         */
+        $lock = Cache::lock('template-release-'.$template->id, 900);
+
+        try {
+            $lock->block(60);
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
+            throw new RuntimeException('This template is already being released. Give it a minute.');
+        }
+
+        try {
+            return $this->releaseLocked($template->refresh(), $by);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function releaseLocked(Template $template, User $by): array
     {
         if ($template->verified_at === null) {
             throw new RuntimeException('This template has not passed a clean re-run, so it cannot be released.');
