@@ -39,6 +39,33 @@ class Product extends Model
         return null;
     }
 
+    protected static function booted(): void
+    {
+        /*
+         * A sign-off is of the row as it was read. Change what it says about mass or description and
+         * the sign-off no longer describes it, so the row goes back to awaiting review (only rows a
+         * customer's upload proposed have one to lose) and an acceptance of a trust flag lapses.
+         * The change log still holds who signed what and when. A save that sets the sign-off itself
+         * - the approve action - is left alone.
+         */
+        static::updating(function (Product $product): void {
+            $content = $product->isDirty(['kg_per_m', 'description']);
+
+            if (! $content) {
+                return;
+            }
+
+            if ($product->proposed_at !== null && $product->reviewed_at !== null && ! $product->isDirty(['reviewed_at', 'reviewed_by'])) {
+                $product->reviewed_at = null;
+                $product->reviewed_by = null;
+            }
+
+            if (trim((string) $product->getOriginal('accepted_reason')) !== '' && ! $product->isDirty('accepted_reason')) {
+                $product->accepted_reason = null;
+            }
+        });
+    }
+
     /**
      * The import used to write the spreadsheet's literal "TRUE"/"FALSE" text into
      * certificates, which every consumer then read as a boolean. Casting here keeps the

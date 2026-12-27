@@ -28,6 +28,9 @@
 
         //The last few reviews, newest first. Empty when nobody has ever recorded one
         reviews: Array,
+
+        //Set when the periodic review has lapsed: {days (null = never), interval}
+        reviewOverdue: {type: Object, default: null},
     });
 
     //Shared Methods
@@ -334,6 +337,9 @@
                             <div>
                                 <h2 class="text-sm font-semibold text-gray-900">Review and trust</h2>
 
+                                <p v-if="reviewOverdue" class="mt-1 text-sm font-semibold text-amber-800">
+                                    Review overdue: {{ reviewOverdue.days === null ? 'never reviewed' : reviewOverdue.days + ' days since the last (interval ' + reviewOverdue.interval + ')' }}.
+                                </p>
                                 <p v-if="lastReview" class="mt-1 text-sm text-gray-600">
                                     Last reviewed <b>{{ lastReview.reviewed_at_label }}</b>
                                     by {{ lastReview.by }}, over {{ lastReview.products_reviewed }} products

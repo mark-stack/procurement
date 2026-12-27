@@ -11,6 +11,7 @@
         sizes: Array,
         overdueAfterHours: Number,
         notShown: Number,
+        refused: {type: Array, default: () => []},
     });
 
     //Methods
@@ -49,6 +50,16 @@
                     <p v-if="notShown > 0" class="mb-4 text-sm text-amber-800">
                         {{ notShown }} more row(s) are waiting and not shown. Decide the ones below and reload.
                     </p>
+
+                    <div v-if="refused.length" class="mb-5 text-sm">
+                        <h2 class="font-semibold text-gray-700 dark:text-gray-300">Sizes asked for and not stocked</h2>
+                        <p class="mb-2 text-xs text-gray-500">The proposer declined these (last 30 days, newest first). The customer was told the row was not found.</p>
+                        <ul class="list-disc pl-5 text-gray-600 dark:text-gray-400">
+                            <li v-for="(item, i) in refused" :key="i">
+                                {{ item.description }} &mdash; {{ item.reason }} (project #{{ item.project_id }}, {{ ago(item.at) }})
+                            </li>
+                        </ul>
+                    </div>
 
                     <p v-if="!sizes.length" class="text-sm text-gray-600 dark:text-gray-400">
                         Nothing is waiting.

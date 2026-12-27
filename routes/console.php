@@ -57,6 +57,9 @@ Schedule::command('quoting:fabrication-deadline')->$frequency()->withoutOverlapp
  */
 Schedule::command('batches:mark-delivered-done')->daily();
 
+//Weekly nag while the periodic catalogue review is lapsed (silent when in date)
+Schedule::command('catalogue:review-reminder')->weeklyOn(1, '08:00');
+
 /*
  * Trial expiry warnings. Idempotent - each business gets each reminder once, recorded in
  * notification_logs - so running it more often only makes the warnings more timely, never
