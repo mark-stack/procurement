@@ -43,7 +43,7 @@ abstract class ColleagueActionImplementation extends ColleagueNotificationImplem
             $owner = $project->user;
 
             //Not the person who pressed the button, and not a duplicate
-            if (! $owner || $owner->id === $actor->id) {
+            if (! $owner || $owner->id === $actor->id || ! $owner->canActOnWarnings()) {
                 continue;
             }
 

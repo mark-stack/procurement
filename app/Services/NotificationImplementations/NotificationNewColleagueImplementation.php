@@ -64,6 +64,10 @@ class NotificationNewColleagueImplementation implements NotificationInterface
             ->get();
 
         foreach ($colleagues as $colleague) {
+            if (! $colleague->canActOnWarnings()) {
+                continue;
+            }
+
             if ($this->hasBeenNotified($colleague, $newUser->id)) {
                 continue;
             }

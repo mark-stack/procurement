@@ -1211,7 +1211,9 @@ class CsvService
             $adminUser = User::query()->where('is_admin', true)->orderBy('id')->first();
             //Not for a test project: nobody should be mailed about a list somebody uploaded to see what the button did
             if ($adminUser && count($itemsNotFound) > 0 && ! $project->isSandbox()) {
-                $message = "The following items were not found: ".implode(", ",$itemsNotFound);
+                //Capped: the list is a customer's spreadsheet cells, and an email of any length is a way to fill an admin's inbox
+                $message = "The following items were not found: ".implode(", ", array_slice($itemsNotFound, 0, 40))
+                    .(count($itemsNotFound) > 40 ? ' ... and '.(count($itemsNotFound) - 40).' more' : '');
                 //After the import commits: a file that rolls back should not have told anybody about its rows
                 /*
                  * The same list for the same project is said once a day. Fixing a BOM and uploading it
@@ -1220,7 +1222,21 @@ class CsvService
                  * found - is a different key, and still goes.
                  */
                 $once = fn () => Cache::add('admin-unfound-items:'.$project->id.':'.sha1($message), true, now()->addDay());
-                DB::afterCommit(fn () => $once() && Notification::send($adminUser, new AdminUnfoundItems($message)));
+                /*
+                 * And at most three of these a day per business. The once-a-day key above is per
+                 * identical list, so a stream of different lists - which is what a script, or a
+                 * customer working through a bad file, produces - was a stream of emails. The rest are
+                 * still on the project's own unimported list.
+                 */
+                $businessKey = 'admin-unfound-items-business:'.($project->user?->business_id ?? 'none');
+                DB::afterCommit(function () use ($once, $businessKey, $adminUser, $message) {
+                    if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($businessKey, 3) || ! $once()) {
+                        return;
+                    }
+
+                    \Illuminate\Support\Facades\RateLimiter::hit($businessKey, 86400);
+                    Notification::send($adminUser, new AdminUnfoundItems($message));
+                });
             }
 
             //Notify user

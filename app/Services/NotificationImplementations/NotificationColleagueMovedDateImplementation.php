@@ -54,7 +54,7 @@ class NotificationColleagueMovedDateImplementation extends ColleagueNotification
             $owner = $project->user;
 
             //Not the person who moved it, and not somebody whose account has gone
-            if (! $owner || $owner->id === $actor->id) {
+            if (! $owner || $owner->id === $actor->id || ! $owner->canActOnWarnings()) {
                 continue;
             }
 
@@ -76,13 +76,22 @@ class NotificationColleagueMovedDateImplementation extends ColleagueNotification
      */
     private function hasBeenToldOf(User $recipient, int $projectId, int $batchId, ?Carbon $requiredBy): bool
     {
-        return $recipient->notifications()
+        $rows = $recipient->notifications()
             ->where('type', $this->notificationClassWithPath())
             ->where('notifiable_type', "App\Models\User")
             ->where('data->project_id', $projectId)
-            ->where('data->batch_id', $batchId)
-            ->where('data->required_by', $requiredBy?->toDateString())
-            ->exists();
+            ->where('data->batch_id', $batchId);
+
+        if ($requiredBy !== null) {
+            return $rows->where('data->required_by', $requiredBy->toDateString())->exists();
+        }
+
+        /*
+         * "No date" is compared in PHP. A JSON null in a where clause is IS NULL on sqlite and not on
+         * mysql, where the path unquotes to the string 'null' - so on production a batch with no date
+         * was never recognised as already reported, and was reported again on every edit.
+         */
+        return $rows->get(['data'])->contains(fn ($row) => ($row->data['required_by'] ?? null) === null);
     }
 
     /**

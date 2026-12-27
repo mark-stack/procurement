@@ -41,6 +41,11 @@ class NotificationDelivery extends Model
     /**
      * @return MorphTo<Model, $this>
      */
+    public function failed(): bool
+    {
+        return $this->status === 'failed';
+    }
+
     public function notifiable(): MorphTo
     {
         return $this->morphTo();
