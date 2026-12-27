@@ -200,8 +200,13 @@ class SupplierGroupCosts
      */
     public static function effectiveFor(Business $business, string $supplierGroup): array
     {
+        //A retained snapshot already holds the platform figures it was nested on - see NestingSettings::asOf
+        $platform = $business->getAttribute(NestingSettings::PLATFORM_RETAINED_KEY)
+            ? []
+            : self::platformDefaultsFor($supplierGroup);
+
         return [
-            ...self::platformDefaultsFor($supplierGroup),
+            ...$platform,
             ...self::normalise($business->getAttribute('cost_overrides'))[$supplierGroup] ?? [],
         ];
     }
@@ -229,7 +234,7 @@ class SupplierGroupCosts
     public static function effective(Business $business): array
     {
         $groups = [
-            ...array_keys(self::PLATFORM_DEFAULTS),
+            ...($business->getAttribute(NestingSettings::PLATFORM_RETAINED_KEY) ? [] : array_keys(self::PLATFORM_DEFAULTS)),
             ...array_keys(self::normalise($business->getAttribute('cost_overrides'))),
         ];
 

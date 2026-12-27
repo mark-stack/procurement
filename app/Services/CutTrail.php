@@ -146,7 +146,7 @@ class CutTrail
     {
         $cuts = Cut::query()
             ->where('batch_id', $batch->id)
-            ->with(['piece:id,product_derived_label,product_category,project_id', 'bar', 'offcut'])
+            ->with(['piece:id,product_category,project_id', 'bar', 'offcut'])
             ->orderBy('piece_id')
             ->orderBy('id')
             ->get();
@@ -195,7 +195,7 @@ class CutTrail
             $rows[] = [
                 'cut_id' => $cut->id,
                 'piece_id' => $cut->piece_id,
-                'part' => $cut->piece->product_derived_label ?? $cut->piece->product_category,
+                'part' => $cut->piece->product_category,
                 'length' => $cut->length,
                 'source' => $cut->offcut_id !== null ? 'offcut' : 'new_stock',
                 'offcut_mark' => $cut->offcut?->unique_mark,

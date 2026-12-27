@@ -471,6 +471,20 @@ class NestingCostModel
     }
 
     /**
+     * The steepest marginal retained value a racked millimetre can reach, per millimetre bought.
+     *
+     * V(L) = cap x L x sqrt((L-t)/(ref-t)), so dV/dL at L = ref is cap x (1 + ref / (2 x (ref-t))).
+     * That is 1.5 x cap only as t approaches zero; at a 6,000mm threshold against a 12,000mm bar it is
+     * 2 x cap. Once this reaches purchase_cost_weight the nest buys steel in order to bank it.
+     */
+    public static function maxMarginalRetention(float $cap, float $thresholdMm, float $referenceMm): float
+    {
+        $span = max($referenceMm - $thresholdMm, 1.0);
+
+        return $cap * (1 + $referenceMm / (2 * $span));
+    }
+
+    /**
      * Whether an offcut this long is banked rather than destroyed.
      *
      * Has to agree with the per-bar test in Actions\Bar\CreateBarsAndOffcuts, which decides which offcuts
