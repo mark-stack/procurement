@@ -34,8 +34,9 @@ class NestingFingerprint
             ->all();
 
         $rack = $business->availableOffcuts()
-            ->get(['offcuts.id', 'offcuts.length'])
-            ->map(fn ($offcut) => $offcut->id.':'.(float) $offcut->length)
+            ->get(['offcuts.id', 'offcuts.length', 'offcuts.created_at'])
+            //Age in whole 30-day blocks, because that is the grain the cost model reads it at
+            ->map(fn ($offcut) => $offcut->id.':'.(float) $offcut->length.':'.intdiv(max(0, (int) $offcut->created_at?->diffInDays(now(), true)), 30))
             ->all();
 
         $settings = NestingSettings::inForce($business);

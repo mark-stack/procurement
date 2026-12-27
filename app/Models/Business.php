@@ -147,8 +147,10 @@ class Business extends Model
         'receive_base_minutes' => 5.0,
         'order_admin_minutes' => 15.0,
         'offcut_rack_base_minutes' => 6.0,
+        'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
         'offcut_retention_cap' => 0.6,
+        'offcut_age_half_life_days' => 365,
         'purchase_cost_weight' => 1.0,
         //The two halves of the critical path - see the constants above
         'quoting_days' => self::DEFAULT_QUOTING_DAYS,
