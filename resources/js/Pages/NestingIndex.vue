@@ -726,6 +726,33 @@
             onError: errors => {
                 console.error('Error starting quoting:', errors);
 
+                //Set when the refusal is a cut no stock length can hold: the rows that can be taken off the list
+                let tooLongRows = [];
+                try {
+                    tooLongRows = errors.too_long_rows ? JSON.parse(errors.too_long_rows) : [];
+                } catch (e) {
+                    tooLongRows = [];
+                }
+                const tooLongRowIds = tooLongRows.map(row => row.id);
+
+                if (tooLongRowIds.length > 0) {
+                    askToConfirm({
+                        title: "Could not start quoting",
+                        message: errors.batch,
+                        items: tooLongRows.map(row => row.label + ", " + row.lengths.map(length => shared.mm(length)).join(" / ") + (row.project ? " - " + row.project : "")),
+                        confirmLabel: tooLongRowIds.length === 1 ? "Remove that row" : "Remove those " + tooLongRowIds.length + " rows",
+                        cancelLabel: "Leave them",
+                        tone: "danger",
+                        onConfirmed: () => router.post(
+                            route('raw.material.quote.bulk.destroy'),
+                            {selectedRawMaterialQuoteIds: tooLongRowIds},
+                            {preserveScroll: true},
+                        ),
+                    });
+
+                    return;
+                }
+
                 askToConfirm({
                     title: "Could not start quoting",
                     message: errors.batch ?? "Something went wrong and the nesting was not saved, so nothing has changed. Please try again.",
@@ -1738,7 +1765,9 @@
         :title="confirmDialog.title"
         :message="confirmDialog.message"
         :note="confirmDialog.note"
+        :items="confirmDialog.items ?? []"
         :confirmLabel="confirmDialog.confirmLabel"
+        :cancelLabel="confirmDialog.cancelLabel ?? 'Cancel'"
         :tone="confirmDialog.tone"
         :acknowledgeOnly="confirmDialog.acknowledgeOnly ?? false"
         @confirm="confirmDialogAccepted()"
