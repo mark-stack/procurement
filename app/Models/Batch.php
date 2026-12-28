@@ -515,7 +515,7 @@ class Batch extends Model
         $projects = RawMaterialQuote::query()->with('project:id,name')->whereIn('id', array_keys($rows))->get()->keyBy('id');
 
         foreach ($rows as $id => &$row) {
-            $row['project'] = (string) ($projects[$id]->project?->name ?? '');
+            $row['project'] = (string) data_get($projects[$id], 'project.name', '');
         }
 
         return array_values($rows);
