@@ -104,29 +104,17 @@
 
     //Both calculators on the page share these, so the hero figure and the one further down agree
     const calculatorInputs = reactive({
-        annualRevenueMillions:6,
+        annualRevenueMillions:5,
         /*
-         * What the shop wastes on the saw today, as a share of what it buys.
+         * How many points of yield nesting adds, as a share of what the shop buys, and the number the
+         * hero figure is struck on. Four, the middle of the 2-6 the slider allows: cautious, so the
+         * headline is one a shop can beat rather than one it has to hit.
          *
-         * Ten points, which is deliberately a little kinder to the trade than the trade deserves:
-         * manual nesting on sections runs nearer 12% (about 88% yield), and that is the pair of figures
-         * the waste-reduction figure below is applied to. Starting the reader at 10 understates the saving rather than
-         * overstating it, and a hero figure that turns out to be low once somebody checks their own
-         * yield is the only direction this page can afford to be wrong in.
+         * THE HEADLINE READS THIS. Every piece of copy that states the claim takes it from here, so
+         * dragging the slider moves all of them together and the page cannot end up asserting one
+         * figure above a dollar saving worked out from another.
          */
-        currentWastePct:10,
-        /*
-         * How much of that waste goes away, and the number in the hero headline. Thirty, the middle of
-         * the 20-40 the slider allows: a deliberately cautious reading of nesting the same cut list
-         * across every live project and against the offcuts already on the rack, so the headline is
-         * one a shop can beat rather than one it has to hit.
-         *
-         * THE HEADLINE READS THIS. Every piece of copy that states the claim - the hero, the "where
-         * the headline figure comes from" band, the calculator - takes it from here, so dragging the slider moves
-         * all of them together and the page cannot end up asserting one figure above a dollar saving
-         * worked out from another. Nothing types "50".
-         */
-        wasteReductionPct:30,
+        yieldIncreasePct:4,
     });
 
     const plan = {
@@ -143,8 +131,7 @@
 
     //Shared Methods
     const {
-        nestedWastePct,
-        materialRecoveredPct,
+        nestedYieldPct,
         savingsDisplay,
         termDisplay,
         costPerMonth,
@@ -227,15 +214,28 @@
                     <p class="inline-block px-3 py-1 mb-6 text-xs font-bold tracking-widest text-[#0e3b4a] uppercase bg-white border-2 border-[#0e3b4a]">
                         Steel nesting for Australian fabricators
                     </p>
-                    <h1 class="mb-6 text-3xl leading-tight tracking-tight text-[#0e3b4a] sm:text-4xl sm:leading-tight">
-                        {{calculatorInputs.wasteReductionPct}}% less cutting waste, so you spend
-                        <span class="inline-block text-[#e8541e]">${{savingsDisplay}} less on steel {{termDisplay}}</span>
+                    <h1 class="mb-6 text-4xl leading-tight tracking-tight text-[#0e3b4a] sm:text-5xl sm:leading-tight lg:text-6xl lg:leading-tight">
+                        Fixing nesting inefficiency can save you <span class="inline-block text-[#e8541e]">${{savingsDisplay}}/week</span>
                     </h1>
                     <div class="w-40 h-1 mb-6 bg-[#e8541e]" aria-hidden="true"></div>
-                    <p class="mb-8 text-base text-gray-700 md:text-lg">
-                        Nest every live project against the offcuts already on your rack, priced in dollars,
-                        not just millimetres.
-                    </p>
+                    <ul class="grid grid-cols-1 mb-8 text-base font-semibold text-gray-700 gap-x-6 gap-y-3 sm:grid-cols-2 md:text-lg">
+                        <li class="flex items-start gap-3">
+                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                            <span>Single project nesting</span>
+                        </li>
+                        <li class="flex items-start gap-3">
+                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                            <span>No off-cut tracking</span>
+                        </li>
+                        <li class="flex items-start gap-3">
+                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                            <span>Excessive deliveries</span>
+                        </li>
+                        <li class="flex items-start gap-3">
+                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                            <span>Offcuts without mill certs not being used</span>
+                        </li>
+                    </ul>
                     <div class="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
                         <Link v-if="loginAvailable" :href="route('register')" class="inline-flex items-center justify-center w-full h-14 px-8 font-bold tracking-wide text-white uppercase transition duration-200 sm:w-auto bg-[#0e3b4a] shadow-[5px_5px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[3px_3px_0_#e8541e] focus:outline-none focus:ring-4 focus:ring-orange-500/50">
                             {{trialLabel}} free trial
@@ -266,67 +266,10 @@
         </div>
     </div>
 
-    <!--
-        Where the headline figure comes from.
-
-        The claim in the hero is the specific, checkable kind, so the first thing under it is the
-        arithmetic behind it rather than a feature list. Every figure here is read off the calculator's
-        own sliders, so moving one moves this block too - a reader who tells the page their yield is
-        already good sees a smaller claim, not ours repeated at them.
-    -->
-    <div class="bg-[#0e3b4a] border-y-4 border-[#e8541e]">
-        <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
-            <div class="max-w-3xl mb-10 md:mx-auto sm:text-center">
-                <h2 class="mb-6 font-sans text-3xl leading-tight tracking-tight text-white md:mx-auto">
-                    Where the {{calculatorInputs.wasteReductionPct}}% comes from
-                </h2>
-            </div>
-            <div class="grid max-w-screen-lg gap-8 mx-auto text-gray-300 md:grid-cols-3">
-                <div>
-                    <p class="mb-2 text-3xl font-display" style="color:#a9d6cb">{{100 - calculatorInputs.currentWastePct}}%</p>
-                    <h6 class="mb-2 text-lg font-bold text-white">Nesting a cut list by hand</h6>
-                    <p class="text-sm">
-                        Yield on sections lands somewhere near here. The other
-                        {{calculatorInputs.currentWastePct}}% is drops too short to use, saw kerf, and
-                        offcuts that go back on the rack and are never reached for again.
-                    </p>
-                </div>
-                <div>
-                    <p class="mb-2 text-3xl font-display" style="color:#f2a07b">{{100 - nestedWastePct}}%</p>
-                    <h6 class="mb-2 text-lg font-bold text-white">The same list, nested here</h6>
-                    <p class="text-sm">
-                        {{nestedWastePct}}% waste instead of {{calculatorInputs.currentWastePct}}%,
-                        because the same thousand-combination search runs across every live project at
-                        once and draws on the offcuts you already own before it buys a bar.
-                    </p>
-                </div>
-                <div>
-                    <p class="mb-2 text-3xl font-display" style="color:#8fd0e0">{{materialRecoveredPct}}%</p>
-                    <h6 class="mb-2 text-lg font-bold text-white">Off your steel bill</h6>
-                    <p class="text-sm">
-                        {{calculatorInputs.wasteReductionPct}}% of the waste gone, which is
-                        {{materialRecoveredPct}}% of what you buy becoming structure instead of scrap.
-                        Less whatever the merchant already pays you to weigh it in &mdash; that part
-                        was never yours to save twice.
-                    </p>
-                </div>
-            </div>
-            <p class="max-w-screen-lg mx-auto mt-10 text-sm text-center text-gray-400">
-                A shop already running good 1D nesting has less than this to win, and a shop nesting by
-                eye on a whiteboard has more, which is why both figures are yours to set and not ours
-                to assert. And you do not have to take them on faith either way: every nest the
-                application runs records what it actually achieved at the time &mdash; used, scrapped
-                and kerfed against what it consumed &mdash; so your own yield is there month by month
-                from the first job. <Link :href="route('try.nesting')" class="underline hover:text-white">Try
-                it on a worked example</Link>, run through the real algorithm, with the checks shown.
-            </p>
-        </div>
-    </div>
-
     <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="mb-16 md:mx-auto sm:text-center">
             <h2 class="text-center max-w-3xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
-                How that waste comes out
+                The solution to boosting yield
             </h2>
         </div>
         <div class="grid gap-8 row-gap-0 lg:grid-cols-3">
@@ -353,7 +296,7 @@
                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                     </svg>
                 </div>
-                <h6 class="mb-2 text-2xl font-extrabold">Auto nest offcut inventory</h6>
+                <h6 class="mb-2 text-2xl font-extrabold">Offcut tracking</h6>
                 <p class="max-w-md mb-3 text-sm text-gray-700 sm:mx-auto">
                     Real time offcut tracking & placement. No stocktaking necessary as the tool knows it's own history so knows exactly what offcuts you have in stock.
                 </p>
@@ -370,9 +313,9 @@
                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                     </svg>
                 </div>
-                <h6 class="mb-2 text-2xl font-extrabold">Iterative algorithms</h6>
+                <h6 class="mb-2 text-2xl font-extrabold">100% traceability</h6>
                 <p class="max-w-md mb-3 text-sm text-gray-700 sm:mx-auto">
-                    The tool tries multiple algorithms and iterates to find best of 1000 nesting combinations.
+                    Every part is traced back to the bar and mill certificates it was cut from, including parts cut from offcuts.
                 </p>
             </div>
         </div>
@@ -389,7 +332,7 @@
                     Waste is not millimetres, it is money, and the two do not move together. Saving 500mm of
                     65x65 angle is worth about <strong>$6</strong>. Saving 500mm of 500UB is worth about
                     <strong>$90</strong>. Software that ranks plans on yield alone counts those as the same
-                    win — which is how a shop ends up reading {{100 - nestedWastePct}}% on paper with a rack
+                    win — which is how a shop ends up reading {{nestedYieldPct}}% on paper with a rack
                     full of metre-long stubs nobody will ever cut, and no less steel going out the door.
                 </p>
                 <p class="mt-4 text-base text-gray-700 md:text-lg">
