@@ -86,7 +86,10 @@ it('would be a disaster if a big nest took so long the page timed out', function
     $elapsed = microtime(true) - $start;
 
     //Cut by cut it used to take over 30s here. The plan must still account for every cut, and repeat
-    expect($elapsed)->toBeLessThan(25)
+    //pcov makes this CPU-bound loop about twice as slow, so the clock only counts when coverage is off
+    $coverage = count(preg_grep('/^--coverage/', $_SERVER['argv'] ?? [])) > 0;
+
+    expect($coverage ? 0 : $elapsed)->toBeLessThan(25)
         ->and(array_sum(array_map(fn ($e) => $e['count'] * count($e['result']['pieces']), $first['utilisedBars'])))->toBe(3000)
         ->and(auditNest($cuts, [6000, 9000, 12000])['cost'])->toBe($first['cost']);
 });
