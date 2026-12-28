@@ -13,6 +13,7 @@
 
     //Shared Methods
     import shared from "@/Shared/shared.js";
+    import { groupSmallCuts, smallCutsExtraHeight, ROW_BASE_HEIGHT, HEADING_HEIGHT } from "@/Shared/printLayout.js";
 
     //Props
     const props = defineProps({
@@ -55,9 +56,7 @@
     //...
 
     //Variables
-    const printPreview = ref(true);
     const pageHeightPixels = getPageHeightPixels();
-    const rowHeight = 86;
 
     //A nest with no meterage in it (bolts only, say) has nothing to report here
     const meterageUsage = computed(() => props.usage?.METERAGE ?? {
@@ -78,17 +77,25 @@
     const componentRef = ref();
     const { handlePrint } = useVueToPrint({
         content: componentRef,
-        documentTitle: "AwesomeFileName",
+        //The name "Save as PDF" offers
+        documentTitle: props.batch ? "Batch " + props.batch.id + " cutting sheet" : "Open batch cutting sheet",
     });
 
-    function availableNestingHeight(){
-        let pageMargin = 15;
-        let header = 56;
-        let margin1 = 20;
-        let row1 = 112; //24 + 24 + (pieces.length * 20);
-        let margin2 = 20;
+    /*
+        What is left on a sheet for drawings, under the page padding, the header and the spec box.
 
-        return pageHeightPixels - (pageMargin + header + margin1 + row1 + margin2);
+        The spec box is as tall as the taller of its two columns: the material spec (heading, label,
+        four lines) or the order list (heading, then a line per stock length). The old fixed 112 let a
+        material that is bought in several lengths push the drawings off the foot of the sheet.
+     */
+    function availableNestingHeight(item){
+        let pageMargin = 15;
+        let pageBottomPadding = 15;
+        let header = 56;
+        let specPadding = 40;
+        let specColumn = Math.max(112, 24 + (item.nested?.orderList?.length ?? 0) * 24);
+
+        return pageHeightPixels - (pageMargin + pageBottomPadding + header + specPadding + specColumn);
     }
 
     function getPageHeightPixels() {
@@ -131,11 +138,41 @@
         return height;
     }
 
-    function rowsPerPage(){
-        let fit = Math.floor((availableNestingHeight() - 28)/rowHeight);
+    /*
+        A consolidated "3 off" bar that produced several offcuts is drawn as one bar per mark (see
+        VisualNestingWithBars), so it takes that many rows. Paginating on the consolidated count let a
+        page that looked ten rows long draw thirty. The split happens here, once, and each part is
+        handed on carrying its own single mark so the drawing does not split it again.
+     */
+    function splitByMark(bar){
+        let marks = bar.result?.unique_marks;
 
-        //Never zero or NaN, or a material would paginate into nothing at all
-        return Number.isFinite(fit) && fit > 0 ? fit : 1;
+        if(!Array.isArray(marks) || marks.length <= 1){
+            return [bar];
+        }
+
+        return marks.map(mark => ({
+            ...bar,
+            count: 1,
+            result: {...bar.result, unique_marks: [mark]},
+        }));
+    }
+
+    //Height of one drawn row: the base row, plus any extra lines its small-cuts list needs
+    function rowHeightOf(entry){
+        let pieces = entry.type === 'offcut'
+            ? Object.values(entry.row.sourceOffcut.cuts ?? {}).map(cut => ({
+                lengthPercentage: cut.length / entry.row.sourceOffcut.offcutLength * 100,
+                length: cut.length,
+                letter: cut.letter,
+            }))
+            : Object.values(entry.row.result?.pieces ?? {}).map(piece => ({
+                lengthPercentage: piece.cutLength / entry.row.result['bar_length'] * 100,
+                length: piece.cutLength,
+                letter: piece.letter,
+            }));
+
+        return ROW_BASE_HEIGHT + smallCutsExtraHeight(groupSmallCuts(pieces));
     }
 
     function pagePlanning(item){
@@ -148,28 +185,47 @@
         }
 
         /*
-            One flat list of rows, filled a page at a time.
+            One flat list of rows, filled a page at a time by height.
             Paginating offcuts and new stock separately dropped every offcut page but the last, because
             each pass wrote over page one instead of starting a new page.
          */
         let rows = [
             ...Object.values(item.nested.bestResultOffcuts.utilisedOffcutBars ?? {}).map(row => ({type:'offcut', row})),
-            ...Object.values(item.nested.utilisedBars ?? {}).map(row => ({type:'newStock', row})),
+            ...Object.values(item.nested.utilisedBars ?? {}).flatMap(bar => splitByMark(bar)).map(row => ({type:'newStock', row})),
         ];
 
-        let perPage = rowsPerPage();
+        let budget = availableNestingHeight(item);
         let pages = [];
+        let current = [];
+        let used = 0;
+        let seenTypes = new Set();
 
-        for(let index = 0; index < rows.length; index += perPage){
-            let thisPage = rows.slice(index, index + perPage);
+        rows.forEach(entry => {
+            //A heading is paid for by the first row of its kind on a page
+            let height = rowHeightOf(entry) + (seenTypes.has(entry.type) ? 0 : HEADING_HEIGHT);
 
-            pages.push({
-                offcuts: thisPage.filter(entry => entry.type === 'offcut').map(entry => entry.row),
-                newStock: thisPage.filter(entry => entry.type === 'newStock').map(entry => entry.row),
-            });
+            //Never leave a page empty: a row taller than the budget still gets a page of its own
+            if(current.length > 0 && used + height > budget){
+                pages.push(current);
+                current = [];
+                used = 0;
+                seenTypes = new Set();
+                height = rowHeightOf(entry) + HEADING_HEIGHT;
+            }
+
+            current.push(entry);
+            used += height;
+            seenTypes.add(entry.type);
+        });
+
+        if(current.length > 0){
+            pages.push(current);
         }
 
-        return pages;
+        return pages.map(thisPage => ({
+            offcuts: thisPage.filter(entry => entry.type === 'offcut').map(entry => entry.row),
+            newStock: thisPage.filter(entry => entry.type === 'newStock').map(entry => entry.row),
+        }));
     }
 
     /*
@@ -240,10 +296,8 @@
             style="width: 21cm;"
             class="mx-auto mb-5"
         >
-            <div
-                :class="printPreview ? 'pagePrint' : 'pageDisplay'"
-                size="A4"
-            >
+            <!-- The cover grows with its content instead of spilling off a fixed sheet; the next sheet starts on a new page either way -->
+            <div class="pagePrint coverPage" size="A4">
                 <NestingWatermark v-if="watermark" :text="watermark" />
 
                 <!-- Header -->
@@ -355,7 +409,7 @@
                 </div>
 
                 <!-- see below -->
-                <div class="text-center p-24">
+                <div class="text-center p-10">
                     <p class="text-xl mb-3">
                         Cutting diagrams below
                     </p>
@@ -366,7 +420,7 @@
             <!-- 1 page per material. e.g 200PFC -->
             <div
                 v-for="entry in printPages"
-                :class="printPreview ? 'pagePrint' : 'pageDisplay'"
+                class="pagePrint"
                 size="A4"
             >
                 <NestingWatermark v-if="watermark" :text="watermark" />
@@ -445,27 +499,42 @@
 </template>
 
 <style scoped>
-    /* position: relative on both, because the watermark is stamped across the page it sits in */
-    .pageDisplay {
-        position: relative;
-        background: white;
-        display: block;
-        margin: 0 auto;
-        margin-bottom: 0.5cm;
-        box-shadow: 0 0 0.5cm rgba(0,0,0,0.5);
-        width: 21cm;
-        height: 29.7cm;
-        padding: 15px;
-    }
+    /* position: relative, because the watermark is stamped across the page it sits in */
     .pagePrint {
         position: relative;
         background: white;
         display: block;
-        margin: 0;
-        margin-bottom: 0;
+        margin: 0 0 0.5cm 0;
         box-shadow: 0 0 0.5cm rgba(0,0,0,0.5);
         width: 21cm;
         height: 29.7cm;
         padding: 15px;
+        break-after: page;
+        page-break-after: always;
+    }
+    .coverPage {
+        height: auto;
+        min-height: 29.7cm;
+    }
+    .pagePrint:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+
+    /*
+        A sheet exactly as tall as the paper leaves a sliver over the edge after rounding and prints a
+        blank page behind every real one. Each sheet now ends in an explicit page break, so a hair
+        under A4 is enough.
+     */
+    @media print {
+        .pagePrint {
+            margin: 0;
+            box-shadow: none;
+            height: 29.6cm;
+        }
+        .coverPage {
+            height: auto;
+            min-height: 29.6cm;
+        }
     }
 </style>

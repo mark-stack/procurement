@@ -33,7 +33,7 @@
         <!-- Spec -->
         <div>
             <h2 class="font-bold">Material Spec</h2>
-            {{shared.cropText(shared.capitalizeWords(item.product_derived_label),35)}}
+            {{ (item.product_derived_label ?? "").trim() }}
             <p class="text-xs">
                 <span class="block">Product: {{item.product_category}}</span>
                 <span class="block">Material: {{item.material}}</span>

@@ -1,6 +1,7 @@
 <script setup>
     //General Imports
     import { computed } from "vue";
+    import { groupSmallCuts, showsStar, SMALL_CUT_PCT } from "@/Shared/printLayout.js";
 
     //Component Imports
     //...
@@ -110,43 +111,12 @@
         return marks.map(mark => '"'+mark+'"').join(', ');
     }
 
-    function smallCuts(bar){
-        let smallCuts = [];
-        let pieces = getPieces(bar);
-        Object.values(pieces).forEach(piece => {
-            if(piece.lengthPercentage < 3){
-                smallCuts.push(piece);
-            }
-        });
-
-        return smallCuts;
-    }
-
-    /*
-     * Thirty identical 100mm cuts are one instruction to the saw, not thirty. Group by length and
-     * letter so the list reads "30 x 100 (A)" and stays a line or two long however many there are.
-     */
     function groupedSmallCuts(bar){
-        let groups = [];
-        smallCuts(bar).forEach(piece => {
-            let group = groups.find(g => g.length === piece.length && g.letter === piece.letter);
-            if(group){
-                group.count++;
-            }else{
-                groups.push({length: piece.length, letter: piece.letter, count: 1});
-            }
-        });
-
-        return groups;
+        return groupSmallCuts(getPieces(bar));
     }
 
-    /*
-     * Pieces too narrow to label share one "*" per run, on the first piece of the run, instead of
-     * one star each, which ran on past the bar as a row of asterisks.
-     */
-    function showsStar(pieces, index){
-        return pieces[index].lengthPercentage < 3
-            && (index === 0 || pieces[index - 1].lengthPercentage >= 3);
+    function smallCutsQty(bar){
+        return groupedSmallCuts(bar).reduce((sum, group) => sum + group.count, 0);
     }
 </script>
 
@@ -156,8 +126,8 @@
             <div>
                 <span class="font-bold">{{row.count}} off {{ parseFloat(row.bar.result['bar_length']).toLocaleString() }}{{ displayUnits() }}:</span> <span>Unused: {{row.bar.result.unused.toLocaleString()}}{{ displayUnits() }} <small class="ml-2">used {{getEfficiencyPct(row.bar.result['bar_length'],row.bar.result.unused)}}%</small></span>
             </div>
-            <div v-if="smallCuts(row.bar).length > 0" class="text-right">
-                <span class="font-semibold">* Small cuts ({{smallCuts(row.bar).length}}): </span>
+            <div v-if="groupedSmallCuts(row.bar).length > 0" class="text-right">
+                <span class="font-semibold">* Small cuts ({{smallCutsQty(row.bar)}}): </span>
                 <span v-for="(group,index) in groupedSmallCuts(row.bar)">{{index > 0 ? ', ' : ''}}<b>{{group.count}} x {{group.length}}</b> {{'('+group.letter+')'}}</span>
             </div>
         </div>
@@ -167,21 +137,16 @@
                 class="font-bold bg-blue-100 text-xs leading-none py-2 text-center border-r-4 border-black"
                 :style="'width: '+piece.lengthPercentage+'%'"
             >
+                <!-- Too narrow to label: it is named in the "Small cuts" list instead, and starred here -->
                 <p
-                    v-if="piece.lengthPercentage >= 5"
-                    class="text-black"
-                >
-                    {{piece.length}} {{'('+piece.letter+')'}}
-                </p>
-                <p
-                    v-else-if="piece.lengthPercentage >= 3 && piece.lengthPercentage < 6"
-                    class="relative top-7 right-2 text-black"
+                    v-if="piece.lengthPercentage >= SMALL_CUT_PCT"
+                    class="text-black whitespace-nowrap"
                 >
                     {{piece.length}} {{'('+piece.letter+')'}}
                 </p>
                 <p
                     v-else-if="showsStar(getPieces(row.bar), pieceIndex)"
-                    class="relative top-7 right-1 text-black"
+                    class="text-black"
                 >
                     *
                 </p>
