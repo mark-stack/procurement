@@ -70,9 +70,9 @@
         <!--
             How many points of yield nesting adds - the headline claim, left open to the reader.
 
-            Defaults to 4, centred in a 2-6 range: a cautious reading, so the headline is one a shop
-            can beat. A shop already nesting carefully is at the bottom of the range and a shop working
-            off a whiteboard is at the top, and either of them should be able to find their own case
+            Defaults to 4, in a 3-6 range: a cautious reading, so the headline is one a shop can beat.
+            A shop already nesting carefully is at the bottom of the range and a shop working off a
+            whiteboard is at the top, and either of them should be able to find their own case
             on the page rather than be told ours.
 
             The hero headline reads this slider too, so the claim and the dollar figure under it can
@@ -85,7 +85,7 @@
                 id="calculator-yield-increase"
                 v-model.number="inputs.yieldIncreasePct"
                 type="range"
-                min="2"
+                min="3"
                 max="6"
                 step="1"
                 :aria-valuetext="inputs.yieldIncreasePct + '% yield increase'"
