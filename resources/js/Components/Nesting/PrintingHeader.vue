@@ -41,14 +41,15 @@
 </script>
 
 <template>
-    <div class="grid grid-cols-5 pt-4 pb-4 pr-5 pl-5">
-        <div class="col-span-2">
-            <b>{{shared.cropText(shared.capitalizeWords(item.product_derived_label),23)}}</b>{{subPageQty()}}
+    <div class="grid grid-cols-[1fr_auto_auto] gap-4 pt-4 pb-4 pr-5 pl-5">
+        <div>
+            <!-- The whole label: grade and finish are what tell two pages of the same section apart -->
+            <b>{{ (item.product_derived_label ?? "").trim() }}</b>{{subPageQty()}}
         </div>
         <div class="text-center">
             {{ batch ? 'Batch: ' + batch.id : 'Open batch - not yet quoted' }}
         </div>
-        <div class="col-span-2 text-right">
+        <div class="text-right">
             SteelNesting.com.au
         </div>
     </div>

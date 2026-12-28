@@ -47,7 +47,15 @@ class ProjectResource extends JsonResource
                 : null,
             'tentative' => $project->tentative,
             'done' => $project->done,
-            'projectManager' => $project->user,
+            /*
+             * Who the project is for, by name. This used to be the whole user model, so every page that
+             * carried a project (the nesting sheet included) sent the browser the manager's email,
+             * admin flag, two-factor state and their business record with its labour rate and trial
+             * dates. The only thing any page reads off it is the name.
+             */
+            'projectManager' => $project->user
+                ? ['id' => $project->user->id, 'name' => $project->user->name]
+                : null,
             /*
              * Who uploaded the material list, when that was not the manager it is for - a draftsman
              * detailing the job for a colleague. Null for the ordinary case, so the card draws
