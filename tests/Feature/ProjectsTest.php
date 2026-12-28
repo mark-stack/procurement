@@ -244,7 +244,18 @@ it('would be a disaster if user could see other business’s projects', function
         );
 });
 
-it('would be a disaster if user cannot see other staff materials', function () {});
+it('would be a disaster if user cannot see other staff materials', function () {
+    //Read-only for a colleague, but readable: whoever is buying the steel has to be able to see the list
+    $business = createBusiness('biz1');
+    $owner = createUser(1, $business, false, true);
+    $colleague = createUser(2, $business, false, true);
+    $project = createProject($owner);
+    createRawMaterialQuote200Pfc($project, MaterialEnums::PLAIN_CARBON_STEEL, GradeEnums::GR300, 9000);
+
+    $this->actingAs($colleague)
+        ->getJson(route('download.bom', $project))
+        ->assertOk();
+});
 
 it('would be a disaster if user could create projects before email verification', function () {
     /*
