@@ -111,3 +111,55 @@ jobs:
       #
       - name: PHPStan against its baseline
         run: php scripts/phpstan-gate.php
+
+  #
+  # The races that SQLite cannot show: one connection and no row locks means lockForUpdate does nothing
+  # there, so tests/Concurrency skips itself in the job above. Here it has a real InnoDB server and
+  # real PHP worker processes. See tests/Concurrency/OffcutConcurrencyTest.php.
+  #
+  concurrency:
+    name: Concurrency (MySQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: procurement_concurrency
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: gd, pdo_sqlite, sqlite3, pdo_mysql
+          ini-values: memory_limit=1G
+          coverage: none
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Prepare the environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      #The test refuses to run unless this names a database containing "concurrency": it is wiped
+      - name: Run the concurrency tests
+        env:
+          CONCURRENCY_DB_HOST: 127.0.0.1
+          CONCURRENCY_DB_PORT: 3306
+          CONCURRENCY_DB_USERNAME: root
+          CONCURRENCY_DB_DATABASE: procurement_concurrency
+        run: php -d memory_limit=1G vendor/bin/pest tests/Concurrency --colors=always

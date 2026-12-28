@@ -80,9 +80,69 @@ it('would be a disaster if has other business’s materials', function () {
         ->and(Piece::query()->where('project_id', $projectB->id)->whereNotNull('batch_id')->count())->toBe(0);
 });
 
-it('would be a disaster if includes deprecated project materials', function () {});
+it('would be a disaster if includes deprecated project materials', function () {
+    /*
+     * There is no deprecated flag on a project: what is retired is a product. A retired product's
+     * stock length must not be offered to the nest, or the order list asks a merchant for steel the
+     * catalogue says is no longer sold.
+     */
+    test()->actingAs(createUser(1, createBusiness('admin'), true, true));
+    seedMasterMaterials();
 
-it('would be a disaster if includes done project materials', function () {});
+    $business = createBusiness('biz');
+    $user = createUser(2, $business, false, true);
+    test()->actingAs($user);
+    $project = createProject($user);
+    $service = new DataClassificationService;
+    createPieces(sampleBOM($project, $service, [[2500, 2]]), $project, $service);
+
+    $formatter = new NestingFormatter;
+    $nest = fn () => $formatter->piecesNested(
+        $formatter->piecesReadyForBatching($business),
+        $formatter->getLetterProjectArray($formatter->piecesReadyForBatching($business)),
+        $business,
+    )['METERAGE'][0];
+
+    $before = $nest()->purchasableLengths;
+    expect($before)->toContain(9000);
+
+    //Retire every 9000 of this section
+    \App\Models\Product::query()
+        ->where('product_category', 'PFC')->where('nominal_height', 200)->where('nominal_length', 9000)
+        ->update(['deprecated' => true]);
+
+    $after = $nest();
+    expect($after->purchasableLengths)->not->toContain(9000)
+        ->and($after->purchasableLengths)->not->toBeEmpty();
+    foreach ($after->nested['utilisedBars'] as $bar) {
+        expect((int) $bar['result']['bar_length'])->not->toBe(9000);
+    }
+});
+
+it('would be a disaster if includes done project materials', function () {
+    test()->actingAs(createUser(1, createBusiness('admin'), true, true));
+    seedMasterMaterials();
+
+    $business = createBusiness('biz');
+    $user = createUser(2, $business, false, true);
+    test()->actingAs($user);
+    $service = new DataClassificationService;
+
+    $live = createProject($user);
+    createPieces(sampleBOM($live, $service, [[2500, 2]]), $live, $service);
+    $finished = createProject($user);
+    createPieces(sampleBOM($finished, $service, [[1500, 4]]), $finished, $service);
+    $finished->forceFill(['done' => true])->save();
+
+    $formatter = new NestingFormatter;
+    $ready = $formatter->piecesReadyForBatching($business);
+
+    expect($ready->pluck('project_id')->unique()->all())->toBe([$live->id]);
+
+    //And nothing from it reaches the page the user approves a nest from
+    $this->get(route('suggested.nesting'))->assertInertia(fn (Assert $page) => $page
+        ->count('pieces.METERAGE.0.pieces', 1));
+});
 
 it("would be a disaster if a nest could be downloaded from another business's batch", function () {
     /**

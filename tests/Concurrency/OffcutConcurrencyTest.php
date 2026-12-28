@@ -154,3 +154,30 @@ it('writes one cleanout row when two scrap presses arrive together', function ()
     expect($results)->toBe(['nothing', 'scrapped'])
         ->and(Scrap::where('offcut_id', $offcut->id)->where('source', ScrapSourceEnums::CLEANOUT)->count())->toBe(1);
 });
+
+it('puts two simultaneous "Start quoting" presses on one batch, not two', function () {
+    $admin = createUser(1, createBusiness('admin'), true, true);
+    $this->actingAs($admin);
+    seedMasterMaterials();
+
+    $business = createBusiness('racers');
+    $user = createUser(2, $business, false, true);
+    $project = createProject($user);
+    $service = new App\Services\DataClassificationService;
+    createPieces(sampleBOM($project, $service, [[2500, 5], [1500, 2]]), $project, $service);
+
+    $waiting = App\Models\Piece::query()->whereNull('batch_id')->count();
+    expect($waiting)->toBeGreaterThan(0);
+
+    $one = startWorker($this->workerEnv, ['quote', $user->id, 'a', $this->sync]);
+    $two = startWorker($this->workerEnv, ['quote', $user->id, 'b', $this->sync]);
+
+    $results = [finishWorker($one)[0], finishWorker($two)[0]];
+    sort($results);
+
+    expect($results)->toBe(['batch', 'nothing'])
+        ->and(Batch::query()->count())->toBe(1)
+        ->and(App\Models\Piece::query()->whereNull('batch_id')->count())->toBe(0)
+        //One set of cuts, not two: the loser wrote nothing
+        ->and(App\Models\Cut::query()->count())->toBe(App\Models\Cut::query()->where('batch_id', Batch::first()->id)->count());
+});
