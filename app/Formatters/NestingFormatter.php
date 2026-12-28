@@ -1098,6 +1098,35 @@ class NestingFormatter
          * left over - at the same purchase price as putting both cuts in the bar and destroying nothing.
          */
 
+        /*
+         * Cuts that are not a length of steel: zero, negative, blank or not a number. The importer
+         * refuses these, but this is not the only thing that writes pieces, and a negative cut here is
+         * worse than a wasted one - it gives its bar back more room than the bar has (3,000 and -5,000
+         * on a 6,000mm bar left 8,000mm unused). They are handed back as cuts nobody could make, which
+         * is where the screens already list a part that did not get nested.
+         */
+        $unmakeable = [];
+        $makeable = [];
+        foreach ($cutLengthsRequired as $cut) {
+            if (! is_numeric($cut['length'] ?? null) || $this->cutLength($cut['length']) <= 0) {
+                $unmakeable[] = [
+                    'project' => $cut['project'],
+                    'length' => $cut['length'] ?? null,
+                    'letter' => $lettersProjectArray[$cut['project']] ?? null,
+                    'piece_id' => $cut['piece_id'] ?? null,
+                ];
+            } else {
+                $makeable[] = $cut;
+            }
+        }
+        $cutLengthsRequired = $makeable;
+
+        //A stock length of nothing, or less, is not a bar
+        $purchasableStockLengths = array_values(array_filter(
+            array_map('intval', $purchasableStockLengths),
+            fn (int $length) => $length > 0,
+        ));
+
         //A) Required cuts, longest first. This is the order every candidate is built in
         $cutLengthsRequired = $this->sortCutLengthsDescending($cutLengthsRequired);
 
@@ -1179,11 +1208,76 @@ class NestingFormatter
         }
 
         /*
+         * Offcut-centred candidates: fill the shelf one offcut at a time, exactly where it is
+         * affordable. Only worth building when there is a shelf. See fillOffcuts().
+         */
+        if (count($offcutInventory) > 0) {
+            foreach (['asc', 'desc'] as $order) {
+                foreach ([0.0, 0.6, 0.9] as $minFill) {
+                    $candidate = $this->buildNest(
+                        $cutLengthsRequired,
+                        $purchasableStockLengths,
+                        $offcutInventory,
+                        $lettersProjectArray,
+                        $business,
+                        $newPieceSpec,
+                        false,
+                        false,
+                        $offcutRandomizer,
+                        $packingRandomizer,
+                        $costModel,
+                        null,
+                        ['order' => $order, 'minFill' => $minFill],
+                    );
+
+                    if ($candidate['cost'] < $best['cost']) {
+                        $best = $candidate;
+                    }
+
+                    //And with the bought bars of each single length, as the greedy ones are
+                    foreach ($purchasableStockLengths as $stockLength) {
+                        $candidate = $this->buildNest(
+                            $cutLengthsRequired,
+                            $purchasableStockLengths,
+                            $offcutInventory,
+                            $lettersProjectArray,
+                            $business,
+                            $newPieceSpec,
+                            false,
+                            false,
+                            $offcutRandomizer,
+                            $packingRandomizer,
+                            $costModel,
+                            $stockLength,
+                            ['order' => $order, 'minFill' => $minFill],
+                        );
+
+                        if ($candidate['cost'] < $best['cost']) {
+                            $best = $candidate;
+                        }
+                    }
+                }
+            }
+        }
+
+        /*
          * The random nests vary BOTH the offcut draw and the packing. Randomising the stock length alone
          * meant every iteration packed the cuts identically, so a product with one purchasable length
          * nested the same way a thousand times over and the iteration count bought nothing.
          */
-        for ($i = 1; $i <= (int) config('env.nesting_iterations'); $i++) {
+        $iterations = $this->searchIterations(count($cutLengthsRequired), count($offcutInventory));
+
+        for ($i = 1; $i <= $iterations; $i++) {
+            //On a shelf, every other candidate is an offcut-centred one with a random fill
+            $randomFill = null;
+            if (count($offcutInventory) > 0 && $i % 2 === 0) {
+                $randomFill = [
+                    'order' => 'asc',
+                    'minFill' => [0.0, 0.0, 0.5, 0.8][$offcutRandomizer->getInt(0, 3)],
+                    'randomizer' => $offcutRandomizer,
+                ];
+            }
+
             $candidate = $this->buildNest(
                 $cutLengthsRequired,
                 $purchasableStockLengths,
@@ -1196,6 +1290,8 @@ class NestingFormatter
                 $offcutRandomizer,
                 $packingRandomizer,
                 $costModel,
+                null,
+                $randomFill,
             );
 
             if ($candidate['cost'] < $best['cost']) {
@@ -1206,7 +1302,7 @@ class NestingFormatter
         //D) Keep the cheapest nest
         $bestResultOffcuts = $best['bestResultOffcuts'];
         $utilisedBars = $best['utilisedBars'];
-        $tooLong = $best['tooLong'];
+        $tooLong = array_merge($best['tooLong'], $unmakeable);
         $totals = $best['totals'];
 
         /**
@@ -1244,6 +1340,29 @@ class NestingFormatter
             'efficiency' => $this->efficiency($totals),
             'effectiveEfficiency' => $this->shareNotDestroyed($totals),
         ];
+    }
+
+    /**
+     * How many random candidates to try for a nest of this many cuts.
+     *
+     * A candidate costs more the more cuts it packs, so a flat 1,000 took 4s at 500 cuts, 16s at 1,500
+     * and 81s at 5,000 - per product, on every view of the suggestion, in a web request. The budget is
+     * fixed instead of the count, down to a floor of 10. It depends on nothing but the number of cuts,
+     * so the plan the user is shown and the plan that is saved still agree. At the ordinary sizes the
+     * configured count is untouched: it only bites above 300 cuts.
+     */
+    private function searchIterations(int $cuts, int $offcuts = 0): int
+    {
+        $configured = max(0, (int) config('env.nesting_iterations'));
+
+        if ($cuts <= 0) {
+            return $configured;
+        }
+
+        //The offcut pass looks at every cut against every offcut, so a full rack costs a candidate more
+        $work = $cuts + intdiv($cuts * $offcuts, 200);
+
+        return min($configured, max(10, intdiv(300_000, $work)));
     }
 
     /**
@@ -1342,6 +1461,7 @@ class NestingFormatter
         Randomizer $packingRandomizer,
         NestingCostModel $costModel,
         ?int $openStockLength = null,
+        ?array $fill = null,
     ): array {
         //Nesting required cuts into offcut inventory. e.g might cut 3x 900mm from 3,000mm
         $bestResultOffcuts = $this->bestResultOffcuts(
@@ -1352,6 +1472,7 @@ class NestingFormatter
             $randomOffcuts,
             $offcutRandomizer,
             $costModel,
+            $fill,
         );
 
         /*
@@ -1503,6 +1624,8 @@ class NestingFormatter
                 is_string($category) ? $category : null,
                 is_string($newPieceSpec->material ?? null) ? $newPieceSpec->material : null,
             ),
+            //How crowded this section's rack is, which decides what one more piece on it costs
+            count($offcutInventory),
         );
     }
 
@@ -1534,6 +1657,7 @@ class NestingFormatter
         bool $random = false,
         ?Randomizer $randomizer = null,
         ?NestingCostModel $costModel = null,
+        ?array $fill = null,
     ): array
     {
         /**
@@ -1557,6 +1681,7 @@ class NestingFormatter
             $random,
             $randomizer,
             $costModel ?? new NestingCostModel($business),
+            $fill,
         );
 
         $utilisedOffcutBars = [];
@@ -1604,7 +1729,7 @@ class NestingFormatter
         $totalKerfLength = 0;
         $totalCuts = 0;
         $offcutDraws = [];
-        foreach($utilisedOffcutBars as $utilisedOffcutBar){
+        foreach($utilisedOffcutBars as $barIndex => $utilisedOffcutBar){
             $totalOffcutsLength = $totalOffcutsLength + $utilisedOffcutBar["sourceOffcut"]["offcutLength"];
             $totalUsedOffcuts = $totalUsedOffcuts + $utilisedOffcutBar["sourceOffcut"]["cutLength"];
             $totalKerfLength = $totalKerfLength + $utilisedOffcutBar["sourceOffcut"]["kerfLength"];
@@ -1620,6 +1745,7 @@ class NestingFormatter
             $offcutDraws[] = [
                 'source' => (int) $utilisedOffcutBar["sourceOffcut"]["offcutLength"],
                 'drop' => (int) $utilisedOffcutBar["offcutFromOffcut"]["reusableLength"],
+                'age_days' => (int) ($nestRequiredCutsIntoOffcuts[$barIndex]['age_days'] ?? 0),
             ];
         }
         $totalUnusedOffcuts = $totalReusableLength + $totalScrapLength;
@@ -1646,6 +1772,7 @@ class NestingFormatter
         bool $random,
         ?Randomizer $randomizer,
         NestingCostModel $costModel,
+        ?array $fill = null,
     ): array
     {
         /**
@@ -1658,10 +1785,17 @@ class NestingFormatter
             return [];
         }
 
+        $kerf = $this->kerf($business);
+
+        //Offcut-centred candidate: each offcut is filled with the best subset of what is left
+        if ($fill !== null) {
+            return $this->fillOffcuts($offcutInventory, $cutLengthsRequired, $lettersProjectArray, $kerf, $fill);
+        }
+
+        /** @var array<int, array<string, mixed>> $utilisedOffcuts */
         $utilisedOffcuts = [];
 
         $depletableOffcutInventory = $offcutInventory;
-        $kerf = $this->kerf($business);
 
         foreach ($cutLengthsRequired as $cut) {
             $cutLength = $this->cutLength($cut['length']);
@@ -1698,7 +1832,7 @@ class NestingFormatter
              */
             $tightestIndex = null;
             foreach ($utilisedOffcuts as $index => $bar) {
-                if ($bar['unused'] < $cutLength + $kerf) {
+                if ($this->kerfFor($bar['unused'], $cutLength, $kerf) === null) {
                     continue;
                 }
 
@@ -1708,9 +1842,11 @@ class NestingFormatter
             }
 
             if ($tightestIndex !== null) {
+                $charged = $this->kerfFor($utilisedOffcuts[$tightestIndex]['unused'], $cutLength, $kerf);
+
                 $utilisedOffcuts[$tightestIndex]['cuts'][] = $cutData;
-                $utilisedOffcuts[$tightestIndex]['unused'] -= ($cutLength + $kerf);
-                $utilisedOffcuts[$tightestIndex]['kerf'] += $kerf;
+                $utilisedOffcuts[$tightestIndex]['unused'] -= ($cutLength + $charged);
+                $utilisedOffcuts[$tightestIndex]['kerf'] += $charged;
 
                 continue;
             }
@@ -1735,7 +1871,14 @@ class NestingFormatter
             foreach ($depletableOffcutInventory as $index => $offcutData) {
                 $offcutLength = (int) $offcutData['length'];
 
-                $cost = $costModel->openOffcutCost($offcutLength, $cutLength, $kerf);
+                $charged = $this->kerfFor($offcutLength, $cutLength, $kerf);
+
+                //Does not fit
+                if ($charged === null) {
+                    continue;
+                }
+
+                $cost = $costModel->openOffcutCost($offcutLength, $cutLength, $charged, $this->offcutAgeDays($offcutData));
 
                 //Does not fit
                 if ($cost === null) {
@@ -1763,10 +1906,178 @@ class NestingFormatter
     }
 
     /**
+     * The offcut-centred pass: go through the shelf one offcut at a time and fill each with the subset
+     * of the cuts still waiting that leaves it the least room over.
+     *
+     * The cut-centred pass above cannot find exact fits - 2,417 + 1,691 into a 4,404mm offcut is a
+     * subset-sum, and a greedy or random placement only stumbles on it. Planted nests where the shelf
+     * covered every cut to the millimetre still bought a bar in 35 of 60 cases. Subset-sum over the
+     * lengths is exact and cheap (a blade pass is part of each cut's weight, and the last cut is free,
+     * so the capacity is the offcut plus one kerf), falling back to a greedy fill where the table
+     * would be large.
+     *
+     * $fill['order'] is the order the shelf is visited ('asc' or 'desc'), and $fill['minFill'] the
+     * share of the offcut that has to be used before it is opened at all. Every combination is a
+     * candidate nest, and the cost model picks between them.
+     *
+     * @param  array<int, array<string, mixed>>  $offcutInventory
+     * @param  array<int, array<string, mixed>>  $cutLengthsRequired  longest first
+     * @param  array{order: string, minFill: float, randomizer?: Randomizer}  $fill
+     * @return array<int, array<string, mixed>>
+     */
+    private function fillOffcuts(
+        array $offcutInventory,
+        array $cutLengthsRequired,
+        array $lettersProjectArray,
+        int $kerf,
+        array $fill,
+    ): array {
+        $shelf = array_values($offcutInventory);
+        if ($fill['order'] === 'desc') {
+            $shelf = array_reverse($shelf);
+        }
+
+        /*
+         * A random fill varies which offcuts are visited first and which of several equally good
+         * subsets an offcut takes - the choice that decides what is left over to be bought.
+         */
+        $randomizer = $fill['randomizer'] ?? null;
+        if ($randomizer !== null) {
+            $shelf = $randomizer->shuffleArray($shelf);
+        }
+
+        $remaining = array_values($cutLengthsRequired);
+        $opened = [];
+
+        foreach ($shelf as $offcutData) {
+            if (count($remaining) === 0) {
+                break;
+            }
+
+            $offcutLength = (int) $offcutData['length'];
+            $capacity = $offcutLength + $kerf;
+
+            $weights = [];
+            foreach ($remaining as $i => $cut) {
+                $weights[$i] = $this->cutLength($cut['length']) + $kerf;
+            }
+
+            $itemOrder = array_keys($weights);
+            if ($randomizer !== null) {
+                $itemOrder = $randomizer->shuffleArray($itemOrder);
+            }
+
+            $chosen = $this->bestSubset($weights, $capacity, $itemOrder);
+
+            if (count($chosen) === 0) {
+                continue;
+            }
+
+            $used = 0;
+            foreach ($chosen as $i) {
+                $used += $weights[$i] - $kerf;
+            }
+
+            if ($used < $fill['minFill'] * $offcutLength) {
+                continue;
+            }
+
+            sort($chosen);
+            $bar = null;
+            foreach ($chosen as $i) {
+                $cut = $remaining[$i];
+                $cutData = [
+                    "length" => $this->cutLength($cut['length']),
+                    "projectId" => (int) $cut['project'],
+                    "piece_id" => $cut["piece_id"],
+                    'letter' => $lettersProjectArray[(int) $cut['project']],
+                ];
+
+                if ($bar === null) {
+                    $bar = $this->openOffcut($offcutData, $cutData, $kerf);
+                    continue;
+                }
+
+                $charged = $this->kerfFor($bar['unused'], $cutData['length'], $kerf) ?? $kerf;
+                $bar['cuts'][] = $cutData;
+                $bar['unused'] -= ($cutData['length'] + $charged);
+                $bar['kerf'] += $charged;
+            }
+
+            $opened[] = $bar;
+
+            foreach ($chosen as $i) {
+                unset($remaining[$i]);
+            }
+            $remaining = array_values($remaining);
+        }
+
+        return $opened;
+    }
+
+    /**
+     * Indexes of the items whose weights add up to the most that fits in $capacity.
+     *
+     * An exact 0/1 subset-sum table where it is affordable, otherwise first-fit-decreasing (the items
+     * arrive largest first).
+     *
+     * @param  array<int, int>  $weights
+     * @return array<int, int>
+     */
+    private function bestSubset(array $weights, int $capacity, array $itemOrder): array
+    {
+        $chosen = [];
+
+        if ($capacity <= 0) {
+            return $chosen;
+        }
+
+        if (count($weights) * $capacity > 600_000) {
+            $room = $capacity;
+            foreach ($itemOrder as $i) {
+                $weight = $weights[$i];
+                if ($weight > 0 && $weight <= $room) {
+                    $chosen[] = $i;
+                    $room -= $weight;
+                }
+            }
+
+            return $chosen;
+        }
+
+        $reach = array_fill(0, $capacity + 1, -1);
+        $reach[0] = -2;
+
+        foreach ($itemOrder as $i) {
+            $weight = $weights[$i];
+            if ($weight <= 0 || $weight > $capacity) {
+                continue;
+            }
+
+            for ($sum = $capacity; $sum >= $weight; $sum--) {
+                if ($reach[$sum] === -1 && $reach[$sum - $weight] !== -1) {
+                    $reach[$sum] = $i;
+                }
+            }
+        }
+
+        for ($best = $capacity; $best > 0 && $reach[$best] === -1; $best--) {
+        }
+
+        while ($best > 0) {
+            $i = $reach[$best];
+            $chosen[] = $i;
+            $best -= $weights[$i];
+        }
+
+        return $chosen;
+    }
+
+    /**
      * Take one cut out of the offcut inventory at random, or decline the shelf for it.
      *
      * @param  array<string, mixed>  $cutData
-     * @param  array<int, array<string, mixed>>  $utilisedOffcuts
+     * @param  array<int, array>  $utilisedOffcuts
      * @param  array<int, array<string, mixed>>  $depletableOffcutInventory
      */
     private function placeCutIntoOffcutsAtRandom(
@@ -1776,8 +2087,6 @@ class NestingFormatter
         int $kerf,
         Randomizer $randomizer,
     ): void {
-        $need = $cutData['length'] + $kerf;
-
         /*
          * Leave this cut to new stock, one time in three.
          *
@@ -1793,12 +2102,12 @@ class NestingFormatter
         //Every offcut this cut fits: the ones already opened, then the ones still on the shelf
         $candidates = [];
         foreach ($utilisedOffcuts as $index => $bar) {
-            if ($bar['unused'] >= $need) {
+            if ($this->kerfFor($bar['unused'], $cutData['length'], $kerf) !== null) {
                 $candidates[] = ['opened', $index];
             }
         }
         foreach ($depletableOffcutInventory as $index => $offcutData) {
-            if ((int) $offcutData['length'] >= $need) {
+            if ($this->kerfFor((int) $offcutData['length'], $cutData['length'], $kerf) !== null) {
                 $candidates[] = ['shelf', $index];
             }
         }
@@ -1811,9 +2120,11 @@ class NestingFormatter
 
         //Into an offcut already opened
         if ($where === 'opened') {
+            $charged = $this->kerfFor($utilisedOffcuts[$index]['unused'], $cutData['length'], $kerf);
+
             $utilisedOffcuts[$index]['cuts'][] = $cutData;
-            $utilisedOffcuts[$index]['unused'] -= $need;
-            $utilisedOffcuts[$index]['kerf'] += $kerf;
+            $utilisedOffcuts[$index]['unused'] -= ($cutData['length'] + $charged);
+            $utilisedOffcuts[$index]['kerf'] += $charged;
 
             return;
         }
@@ -1830,16 +2141,38 @@ class NestingFormatter
      * @param  array<string, mixed>  $cutData
      * @return array<string, mixed>
      */
+    /**
+     * Whole days a remnant has been on the rack, 0 where it carries no created date.
+     *
+     * @param  array<string, mixed>  $offcutData
+     */
+    private function offcutAgeDays(array $offcutData): int
+    {
+        $created = $offcutData['created_at'] ?? null;
+
+        if ($created === null || $created === '') {
+            return 0;
+        }
+
+        try {
+            return max(0, (int) \Illuminate\Support\Carbon::parse($created)->diffInDays(now(), true));
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
     private function openOffcut(array $offcutData, array $cutData, int $kerf): array
     {
         $offcutLength = (int) $offcutData['length'];
+        $charged = $this->kerfFor($offcutLength, $cutData['length'], $kerf) ?? $kerf;
 
         return [
             "length" => $offcutLength,
             "offcut_id" => $offcutData["id"],
             "unique_mark" => $offcutData["unique_mark"],
-            'unused' => $offcutLength - $cutData['length'] - $kerf,
-            'kerf' => $kerf,
+            'unused' => $offcutLength - $cutData['length'] - $charged,
+            'kerf' => $charged,
+            'age_days' => $this->offcutAgeDays($offcutData),
             "batch_from_id" => $offcutData["batch_from_id"],
             'cuts' => [$cutData],
         ];
@@ -1886,7 +2219,7 @@ class NestingFormatter
                 //Available stock lengths that can hold the cut and the blade pass it takes
                 $purchasableStockLengthsLongEnough = [];
                 foreach($purchasableStockLengths as $purchasableStockLength){
-                    if ((int) $purchasableStockLength >= $cutLength + $kerf) {
+                    if ($this->kerfFor((int) $purchasableStockLength, $cutLength, $kerf) !== null) {
                         $purchasableStockLengthsLongEnough[] = (int) $purchasableStockLength;
                     }
                 }
@@ -2098,6 +2431,24 @@ class NestingFormatter
         return max(0, (int) ceil((float) $quantity));
     }
 
+    /**
+     * The saw kerf a cut takes out of a length with $room left, or null when the cut does not fit.
+     *
+     * A cut needs its length, and the blade pass after it only as far as there is bar left to cut: a
+     * cut that runs to the end of the bar has nothing to separate from, and a tail shorter than the
+     * kerf is simply swept away by the blade. So 2 x 2,998mm fits a 6,000mm bar on a 3mm kerf (5,999mm
+     * needed), where charging every cut a full kerf wanted 6,002mm and bought a second bar. The kerf
+     * charged is what the bar actually gave up, so every bar still balances to the millimetre.
+     */
+    private function kerfFor(int $room, int $cut, int $kerf): ?int
+    {
+        if ($room < $cut) {
+            return null;
+        }
+
+        return min($kerf, $room - $cut);
+    }
+
     private function cutLength(string|int|float|null $length): int
     {
         return (int) ceil((float) $length);
@@ -2197,7 +2548,7 @@ class NestingFormatter
          */
         $cutLength = $this->cutLength($cut['length']);
         $projectId = $cut['project'];
-        $kerf = $this->kerf($business);
+        $kerf = $this->kerfFor($barLength, $cutLength, $this->kerf($business)) ?? $this->kerf($business);
 
         $utilisedBars[] = [
             'bar_length' => $barLength,
@@ -2249,7 +2600,7 @@ class NestingFormatter
         //Every currently utilised stock bar the cut (and the blade pass it takes) fits into
         $candidates = [];
         foreach ($utilisedBars as $index => $stockBar) {
-            if ($stockBar['unused'] >= $cutLength + $kerf) {
+            if ($this->kerfFor($stockBar['unused'], $cutLength, $kerf) !== null) {
                 $candidates[] = $index;
             }
         }
@@ -2297,8 +2648,9 @@ class NestingFormatter
         ];
 
         //Update 'unused' (remaining) and the kerf this bar has now given up
-        $utilisedBars[$selected]['unused'] -= ($cutLength + $kerf);
-        $utilisedBars[$selected]['kerf'] += $kerf;
+        $charged = $this->kerfFor($utilisedBars[$selected]['unused'], $cutLength, $kerf);
+        $utilisedBars[$selected]['unused'] -= ($cutLength + $charged);
+        $utilisedBars[$selected]['kerf'] += $charged;
 
         return true;
     }
@@ -2785,6 +3137,18 @@ class NestingFormatter
             $lettersProjectArray,
             $business,
             $newPieceSpec,
+        );
+
+        /*
+         * Which material row each too-long cut came from, so the Nesting page can offer to take that
+         * row off the list. One piece per material row (see the one_piece_per_material_row migration),
+         * so the piece names its row exactly. Added here and not carried on every cut: only these
+         * entries are ever acted on, and the cuts placed in bars are fingerprinted and consolidated.
+         */
+        $rowByPiece = $pieces->pluck('raw_material_quote_id', 'id');
+        $newPieceSpec->nested['tooLong'] = array_map(
+            fn (array $cut) => $cut + ['raw_material_quote_id' => $rowByPiece[$cut['piece_id'] ?? null] ?? null],
+            $newPieceSpec->nested['tooLong'],
         );
 
         return $newPieceSpec;

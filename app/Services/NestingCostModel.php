@@ -119,8 +119,10 @@ class NestingCostModel
         'receive_base_minutes' => 5.0,
         'order_admin_minutes' => 15.0,
         'offcut_rack_base_minutes' => 6.0,
+        'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
         'offcut_retention_cap' => 0.6,
+        'offcut_age_half_life_days' => 365,
         'purchase_cost_weight' => 1.0,
     ];
 
@@ -178,6 +180,11 @@ class NestingCostModel
         ?float $kgPerM = null,
         ?int $referenceLengthMm = null,
         private ?string $supplierGroup = null,
+        /*
+         * How many remnants of this section are on the rack now. Zero for a model that is not costing a
+         * particular rack, which leaves every handling duration exactly as it was.
+         */
+        private int $rackCount = 0,
     ) {
         /*
          * Resolved before anything else here, because the mass fallback below is one of the five.
@@ -367,7 +374,44 @@ class NestingCostModel
      */
     public function offcutDrawMinutes(int $offcutLengthMm): float
     {
-        return $this->moveMinutes($this->setting('offcut_draw_base_minutes'), $offcutLengthMm);
+        return $this->moveMinutes($this->setting('offcut_draw_base_minutes'), $offcutLengthMm) * $this->crowding();
+    }
+
+    /**
+     * How much harder every piece on the rack is to deal with because of how many there are.
+     *
+     * 1.0 on an empty rack, 2.0 when it holds the comfortable number, 13.5 at 500 pieces against 40.
+     * Searching a rack is not the flat job it was priced as: one more piece among 500 costs every
+     * future search, and that is what makes banking a stub stop paying as the rack fills - while
+     * consuming one, which shortens every later search, is worth correspondingly more.
+     *
+     * Applied to fetching a piece and to keeping one, and to nothing else. Zero comfortable pieces
+     * switches it off.
+     */
+    public function crowding(): float
+    {
+        $comfortable = $this->setting('offcut_rack_comfortable_count');
+
+        if ($comfortable <= 0 || $this->rackCount <= 0) {
+            return 1.0;
+        }
+
+        return 1.0 + $this->rackCount / $comfortable;
+    }
+
+    /**
+     * The share of its value a remnant keeps after sitting on the rack this long: one half per half-life.
+     * Whole 30-day blocks, so a plan shown today is still the plan saved tomorrow.
+     */
+    public function ageFactor(int $ageDays): float
+    {
+        $halfLife = $this->setting('offcut_age_half_life_days');
+
+        if ($halfLife <= 0 || $ageDays <= 0) {
+            return 1.0;
+        }
+
+        return 0.5 ** (intdiv($ageDays, 30) * 30 / $halfLife);
     }
 
     /**
@@ -419,7 +463,7 @@ class NestingCostModel
      */
     public function offcutRackMinutes(int $dropLengthMm): float
     {
-        return $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm);
+        return $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm) * $this->crowding();
     }
 
     /**
@@ -557,7 +601,7 @@ class NestingCostModel
      * The saw cut itself is not counted: it is made whichever offcut is opened, so it cannot separate
      * them.
      */
-    public function openOffcutCost(int $offcutLengthMm, int $cutLengthMm, int $kerfMm): ?float
+    public function openOffcutCost(int $offcutLengthMm, int $cutLengthMm, int $kerfMm, int $ageDays = 0): ?float
     {
         $drop = $offcutLengthMm - $cutLengthMm - $kerfMm;
 
@@ -581,7 +625,7 @@ class NestingCostModel
          */
         $scrapped = $banked ? 0 : $drop;
 
-        return $this->mmToCost($this->inventoryValueMm($offcutLengthMm) - $this->inventoryValueMm($drop))
+        return $this->mmToCost($this->inventoryValueMm($offcutLengthMm) * $this->ageFactor($ageDays) - $this->inventoryValueMm($drop))
             + $this->netScrapCost($scrapped)
             + $this->mmToCost($kerfMm)
             + $this->minutesToCost($this->offcutDrawMinutes($offcutLengthMm))
@@ -594,7 +638,7 @@ class NestingCostModel
      * @param  int  $purchasedMm  new stock bought
      * @param  int  $scrapMm  solid offcuts binned, from new bars and from the offcut inventory alike
      * @param  int  $kerfMm  saw kerf, which leaves as swarf and earns nothing back
-     * @param  array<int, array{source: int, drop: int}>  $offcutDraws  each offcut taken off the rack, with
+     * @param  array<int, array{source: int, drop: int, age_days?: int}>  $offcutDraws  each offcut taken off the rack, with
      *                                                               what was left of it
      * @param  array<int, array{length: int, drop: int}>  $barsOpened  each new bar bought, with its offcut
      * @param  int  $cuts  saw cuts made
@@ -667,7 +711,8 @@ class NestingCostModel
          */
         foreach ($offcutDraws as $draw) {
             $cost += $this->mmToCost(
-                $this->inventoryValueMm((int) $draw['source']) - $this->inventoryValueMm((int) $draw['drop']),
+                $this->inventoryValueMm((int) $draw['source']) * $this->ageFactor((int) ($draw['age_days'] ?? 0))
+                - $this->inventoryValueMm((int) $draw['drop']),
             );
         }
 

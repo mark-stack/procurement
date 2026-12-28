@@ -59,7 +59,6 @@
                 <template v-for="bar in item.nested.orderList">
                     <VisualOrderList
                         :stockLength="bar.result"
-                        :measurementUnit="item.nominal_units"
                         :qty="bar.count"
                     />
                 </template>

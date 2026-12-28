@@ -124,8 +124,9 @@ class StartQuoting
             if ($batch->unmadeCuts() > 0) {
                 throw new UnorderableNestException(
                     $batch->unmadeCuts().' cut(s) are longer than the longest stock length on sale, so no'
-                    .' order could include them. Shorten or split those parts (see "Pieces too long" on'
-                    .' the Nesting page) before locking.'
+                    .' order could include them. Remove those rows from the list, or shorten them'
+                    .' and lock again.',
+                    $batch->unmadeCutRows(),
                 );
             }
 

@@ -565,3 +565,26 @@ it('would be a disaster if an import changed the catalogue and left no record of
         ->and($absent->fresh()->deprecated)->toBeTrue()
         ->and($absent->recordChanges()->where('event', 'updated')->count())->toBe(1);
 });
+
+/*
+|--------------------------------------------------------------------------
+| One unit
+|--------------------------------------------------------------------------
+*/
+
+it('would be a disaster if a product could be declared in anything but millimetres', function () {
+    /**
+     * Every length the importer, the nest and the screens handle is millimetres. A catalogue row in
+     * metres would be matched and drawn as though its 6 were 6mm.
+     */
+    expect(fn () => Product::factory()->create(['nominal_units' => 'METERS']))
+        ->toThrow(LogicException::class, 'MILLIMETERS');
+});
+
+it('would be a disaster if a product type were ever written to declare a unit other than millimetres', function () {
+    foreach (['PFC', 'UB', 'CHS', 'PLATE', 'HEX_BOLT', 'TIMBER'] as $category) {
+        $implementation = (new App\Services\DataClassificationService)->findImplementationFromProductCategory($category);
+
+        expect($implementation->config()['measurementUnit'])->toBe(App\Enums\MeasurementUnitEnums::MILLIMETERS, $category);
+    }
+});

@@ -9,4 +9,15 @@ use RuntimeException;
  * act on. Thrown inside the StartQuoting transaction so everything written so far rolls back, and
  * caught by PressStartQuoting, which shows the message as the refusal.
  */
-class UnorderableNestException extends RuntimeException {}
+class UnorderableNestException extends RuntimeException
+{
+    /**
+     * @param  list<array<string, mixed>>  $tooLongRows  The material rows whose cuts no stock length can hold
+     *                                           (see Batch::unmadeCutRows), so the refusal can list them
+     *                                           and offer to take them off the list
+     */
+    public function __construct(string $message = '', public readonly array $tooLongRows = [])
+    {
+        parent::__construct($message);
+    }
+}

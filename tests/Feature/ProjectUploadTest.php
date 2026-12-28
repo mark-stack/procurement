@@ -815,11 +815,12 @@ it('flags a length with no unit that works out far too short, but trusts one tha
     $make = fn (float $length, ?string $units, int $index) => [
         'index' => $index, 'description' => '250 PFC', 'material' => null, 'grade' => null, 'surface' => null,
         'length_required' => $length, 'width_required' => null, 'length_units' => $units, 'sub_qty' => 1.0,
-        'quantity_is_zero' => false, 'assembly_mark' => 'A1',
+        'quantity_is_zero' => false, 'assembly_mark' => 'A'.$index,
         'generalProductMatches' => $classifier->findGeneralProductMatchesFromText('250 PFC', $user),
         'customProductMatches' => $classifier->findCustomProductMatches('250 PFC', $user),
     ];
 
+    //Distinct marks: the same line twice under one assembly is its own warning
     //A bare 25 is 25mm; a cell that says 25mm meant it
     (new CsvService)->saveRawMaterialQuoteData([$make(25.0, null, 5), $make(25.0, 'mm', 6)], $project, $business);
 

@@ -1,4 +1,5 @@
 <script setup>
+    import shared from "@/Shared/shared.js";
     //General Imports
     import {router} from '@inertiajs/vue3';
     import {ref} from 'vue';
@@ -22,10 +23,6 @@
     const restoring = ref(null);
 
     //Methods
-    function millimetres(length){
-        return Math.round(Number(length) || 0).toLocaleString();
-    }
-
     /*
      * Straight back in, with no confirmation.
      *
@@ -73,7 +70,7 @@
                         </td>
 
                         <td class="px-4 py-3 text-sm text-gray-500 whitespace-nowrap dark:text-gray-400">
-                            {{ millimetres(row.length) }} mm
+                            {{ shared.mm(row.length) }}
                         </td>
 
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-200">

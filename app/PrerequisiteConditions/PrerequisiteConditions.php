@@ -82,6 +82,11 @@ class PrerequisiteConditions
          * 7) RAWMATERIALQUOTE: All materials are assigned to this batch
          * 8) OFFCUT: None of the offcuts this batch produced has been consumed downstream
          * 9) BATCH: Nobody has recorded buying any of it off the application
+         * 10) BATCH: The saw has not been through it
+         * 11) OFFCUT: None of the offcuts it produced has been taken out of inventory by hand
+         * 12) CUT: No other batch's cut was recorded against its steel
+         *
+         * There is no 7: it was true by construction and is explained below. The numbers are kept.
          */
 
         /*
@@ -212,8 +217,8 @@ class PrerequisiteConditions
          * The quoted mark is deliberately not here: prices coming in changes nothing about whether
          * the nest can be thrown away, which is why a QUOTED card still offers the way back.
          */
-        $condition_9 = $batch->ordered_at === null
-            && ($batch->ordered_supplier_groups ?? []) === [];
+        //Delivered counts too: "All delivered" needs no ordered mark first, and that steel is in the rack
+        $condition_9 = ! $batch->isCommittedByMarks();
 
         /*
          * 12) CUT: No other batch's cut was recorded against this batch's steel.

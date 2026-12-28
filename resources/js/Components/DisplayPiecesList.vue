@@ -8,7 +8,6 @@
     //Props
     const props = defineProps({
         nestingAlgo: String,
-        measurementUnit: String,
         pieces: Object,
         lettersProjectArray: Object,
     });
@@ -23,12 +22,12 @@
     //...
 
     //Shared Methods
-    //...
+    import shared from "@/Shared/shared.js";
 
     //Methods
     function displayMeterage(piece){
-        //"1 off 9 METERS"
-        return piece.quantity + " off " + parseInt(piece.length).toLocaleString() + " mm";
+        //"1 off 9,000 mm"
+        return piece.quantity + " off " + shared.mm(piece.length);
     }
 
     function displayArea(piece){

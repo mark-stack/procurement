@@ -349,12 +349,12 @@
                             <th>Efficiency</th>
                         </tr>
                         <tr>
-                            <td>{{ (meterageUsage.totalPurchasedMaterial/1000).toLocaleString() }}m</td>
-                            <td>{{ (meterageUsage.totalOffcutMaterial/1000).toLocaleString() }}m</td>
-                            <td>{{ (meterageUsage.totalUsedMaterial/1000).toLocaleString() }}m</td>
-                            <td>{{ (meterageUsage.totalReusable/1000).toLocaleString() }}m</td>
-                            <td>{{ (meterageUsage.totalScrap/1000).toLocaleString() }}m</td>
-                            <td>{{ (meterageUsage.totalKerf/1000).toLocaleString() }}m</td>
+                            <td>{{ shared.metres(meterageUsage.totalPurchasedMaterial) }}</td>
+                            <td>{{ shared.metres(meterageUsage.totalOffcutMaterial) }}</td>
+                            <td>{{ shared.metres(meterageUsage.totalUsedMaterial) }}</td>
+                            <td>{{ shared.metres(meterageUsage.totalReusable) }}</td>
+                            <td>{{ shared.metres(meterageUsage.totalScrap) }}</td>
+                            <td>{{ shared.metres(meterageUsage.totalKerf) }}</td>
                             <td>{{ meterageUsage.efficiency }}%</td>
                         </tr>
                     </table>
@@ -461,7 +461,6 @@
                             <VisualNestingOffcuts
                                 v-for="offcut in entry.page.offcuts"
                                 :offcut="offcut"
-                                :measurementUnit="entry.item.nominal_units"
                                 :batched="batch !== null"
                             />
                         </div>
@@ -471,7 +470,6 @@
                             <h2 class="font-bold text-xl">New stock usage</h2>
                             <VisualNestingWithBars
                                 :utilisedBars="entry.page.newStock"
-                                :measurementUnit="entry.item.nominal_units"
                                 :batched="batch !== null"
                             />
                         </template>

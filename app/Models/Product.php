@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\RecordsChanges;
+use App\Services\ProductRules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,13 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        //Every length is millimetres; see ProductRules::millimetresOnly. A row that says otherwise is not saved
+        static::saving(function (Product $product): void {
+            if ($product->nominal_units !== null) {
+                ProductRules::millimetresOnly($product->nominal_units instanceof \BackedEnum ? $product->nominal_units->value : (string) $product->nominal_units);
+            }
+        });
+
         /*
          * A sign-off is of the row as it was read. Change what it says about mass or description and
          * the sign-off no longer describes it, so the row goes back to awaiting review (only rows a

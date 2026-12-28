@@ -2,9 +2,8 @@
     /**
      * The bill of materials for a whole batch - every project on it, in one table.
      *
-     * The table is read-only on purpose, and so this is not a second BomEditModal: that modal is
-     * where a material list is uploaded, clarified, customised and deleted a row at a time, and every
-     * one of those is a per-project job that only the project's owner may do. This answers a
+     * The table is read-only on purpose: uploading, clarifying, customising and deleting a material
+     * list a row at a time are per-project jobs that only the project's owner may do. This answers a
      * different question - what steel is on this batch - which is why it has a Project column.
      *
      * The one thing it does change is the uploads behind that steel, and for the reason the row-level
@@ -55,6 +54,94 @@
     //null until the person toggles it: up to 3 files show, a long list starts folded away
     const filesToggled = ref(null);
     const filesOpen = computed(() => filesToggled.value ?? files.value.length <= 3);
+    /*
+     * Sorting and filtering are done here, on the rows already fetched: the whole batch arrives in
+     * one payload, so a round trip per keystroke would only be slower.
+     */
+    const search = ref('');
+    const projectFilter = ref('');
+    const managerFilter = ref('');
+    const sourceFilter = ref('');
+    //null sortKey is the server's order, which is how the batch was assembled
+    const sortKey = ref(null);
+    const sortDir = ref('asc');
+
+    //Heading, and the value each column is sorted on. Quantity x Length sorts on the length alone.
+    const columns = [
+        {key: 'project', label: 'Project', value: row => row.project ?? ''},
+        {key: 'description', label: 'Description', value: row => row.description ?? ''},
+        {key: 'length', label: 'Quantity x Length', value: row => row.nesting_algo === 'BUNDLE' ? null : (parseFloat(row.length_required) || 0)},
+        {key: 'manager', label: 'Project Manager', value: row => row.project_manager ?? ''},
+        {key: 'source', label: 'Source', value: row => row.source ?? ''},
+    ];
+
+    //Each dropdown offers only what is on this batch
+    function distinct(pick){
+        return [...new Set(rows.value.map(pick).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    }
+
+    const projectOptions = computed(() => distinct(row => row.project));
+    const managerOptions = computed(() => distinct(row => row.project_manager));
+    const sourceOptions = computed(() => distinct(row => row.source));
+
+    const filtersActive = computed(() =>
+        search.value.trim() !== '' || projectFilter.value || managerFilter.value || sourceFilter.value
+    );
+
+    const visibleRows = computed(() => {
+        const needle = search.value.trim().toLowerCase();
+
+        let result = rows.value.filter(row =>
+            (!projectFilter.value || row.project === projectFilter.value)
+            && (!managerFilter.value || row.project_manager === managerFilter.value)
+            && (!sourceFilter.value || row.source === sourceFilter.value)
+            && (!needle || [row.project, row.client, row.description, row.product_label, row.project_manager, row.source]
+                .some(text => (text ?? '').toLowerCase().includes(needle)))
+        );
+
+        const column = columns.find(candidate => candidate.key === sortKey.value);
+
+        if(column){
+            const direction = sortDir.value === 'asc' ? 1 : -1;
+
+            result = [...result].sort((a, b) => {
+                const left = column.value(a);
+                const right = column.value(b);
+
+                //Rows with no length to show (bundles) go last whichever way it is sorted
+                if(left === null || right === null){
+                    return left === right ? 0 : (left === null ? 1 : -1);
+                }
+
+                return (typeof left === 'number'
+                    ? left - right
+                    : String(left).localeCompare(String(right), undefined, {numeric: true, sensitivity: 'base'})
+                ) * direction;
+            });
+        }
+
+        return result;
+    });
+
+    //First press ascending, second descending, third back to the server's order
+    function sortBy(key){
+        if(sortKey.value !== key){
+            sortKey.value = key;
+            sortDir.value = 'asc';
+        }else if(sortDir.value === 'asc'){
+            sortDir.value = 'desc';
+        }else{
+            sortKey.value = null;
+        }
+    }
+
+    function clearFilters(){
+        search.value = '';
+        projectFilter.value = '';
+        managerFilter.value = '';
+        sourceFilter.value = '';
+    }
+
     //Rows no file accounts for: imported before uploads were kept, or from an example list
     const rowsWithoutFile = computed(() => props.bom?.rowsWithoutFile ?? 0);
 
@@ -67,8 +154,8 @@
 
     //Methods
     /*
-     * The three below are BomEditModal's, to the letter: the same row drawn two different ways on two
-     * screens would read as two different material lists.
+     * A row reads "2x 3,368mm": quantity first, then length in millimetres (lengths are always held
+     * in mm - see shared.mm).
      */
     function displayLength(row){
         //Bundled items are counted, not measured, so they have no length to print
@@ -328,44 +415,69 @@
             </p>
 
             <div v-else class="flex flex-col flex-1 min-h-[160px] mt-5 overflow-hidden bg-white border-2 border-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8]">
+                <div class="flex flex-wrap items-center gap-2 p-2 border-b-2 border-[#0e3b4a] bg-white">
+                    <input
+                        v-model="search"
+                        type="search"
+                        placeholder="Search materials..."
+                        aria-label="Search materials"
+                        class="flex-1 min-w-[10rem] px-2 py-1 text-sm border-2 border-[#0e3b4a]"
+                    >
+                    <select v-model="projectFilter" aria-label="Filter by project" class="px-2 py-1 text-sm bg-white border-2 border-[#0e3b4a] max-w-[11rem]">
+                        <option value="">All projects</option>
+                        <option v-for="option in projectOptions" :key="option" :value="option">{{ option }}</option>
+                    </select>
+                    <select v-model="managerFilter" aria-label="Filter by project manager" class="px-2 py-1 text-sm bg-white border-2 border-[#0e3b4a] max-w-[11rem]">
+                        <option value="">All managers</option>
+                        <option v-for="option in managerOptions" :key="option" :value="option">{{ shared.capitalizeWords(option) }}</option>
+                    </select>
+                    <select v-model="sourceFilter" aria-label="Filter by source file" class="px-2 py-1 text-sm bg-white border-2 border-[#0e3b4a] max-w-[11rem]">
+                        <option value="">All sources</option>
+                        <option v-for="option in sourceOptions" :key="option" :value="option">{{ option }}</option>
+                    </select>
+                    <button
+                        v-if="filtersActive"
+                        type="button"
+                        @click="clearFilters"
+                        class="px-2 py-1 text-sm text-[#e8541e] hover:bg-[#e8541e]/10"
+                    >
+                        Clear
+                    </button>
+                    <span v-if="filtersActive" class="text-xs text-gray-500">
+                        {{ visibleRows.length.toLocaleString() }} of {{ rows.length.toLocaleString() }}
+                    </span>
+                </div>
                 <div class="relative flex-1 min-h-0 overflow-auto">
                     <table class="min-w-full text-left">
                         <thead class="sticky top-0 bg-[#e4efec] border-b-2 border-[#0e3b4a]">
+                            <!--
+                                Project is the column this table exists for: a batch is several jobs
+                                bought as one, so a row nobody can trace back to a project is
+                                unreadable. Project Manager says whose job it is, which the project
+                                name alone does not on a batch carrying four colleagues' work. It
+                                replaced the assembly mark, a drawing reference that is unplaceable
+                                here without first knowing the job; the per-project BOM still prints it.
+                            -->
                             <tr>
-                                <!--
-                                    The column this table exists for: a batch is several jobs bought as
-                                    one, so a row nobody can trace back to a project is unreadable.
-                                -->
-                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
-                                    Project
-                                </th>
-                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
-                                    Description
-                                </th>
-                                <!-- Quantity and length read as one thing: "2x 3,368mm" -->
-                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
-                                    Quantity x Length
-                                </th>
-                                <!--
-                                    And whose job it is. The project name alone does not say that on a
-                                    batch carrying four colleagues' work, and this table is read to
-                                    find out who to go and ask about a row.
-
-                                    It replaced the assembly mark, which is a reference into the
-                                    drawing the material came off - useful while working on one job,
-                                    and unplaceable here without first knowing which job it belongs
-                                    to. The per-project BOM still prints it.
-                                -->
-                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
-                                    Project Manager
-                                </th>
-                                <th scope="col" class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase">
-                                    Source
+                                <th
+                                    v-for="column in columns"
+                                    :key="column.key"
+                                    scope="col"
+                                    :aria-sort="sortKey === column.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
+                                    class="px-4 py-3 text-xs font-bold tracking-widest text-left text-[#0e3b4a] uppercase"
+                                >
+                                    <button type="button" @click="sortBy(column.key)" class="flex items-center gap-2 text-left uppercase tracking-widest hover:text-[#e8541e]">
+                                        {{ column.label }}
+                                        <i
+                                            class="fa-solid"
+                                            :class="sortKey !== column.key ? 'fa-sort opacity-30' : (sortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down')"
+                                        ></i>
+                                    </button>
                                 </th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-[#0e3b4a]/15">
-                            <tr v-for="row in rows" :key="row.id">
+                            <tr v-for="row in visibleRows" :key="row.id">
                                 <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                     <span :title="row.project" class="text-gray-800">
                                         {{ shared.cropText(row.project) }}
@@ -403,6 +515,11 @@
                                 <!-- The file the row came off, cropped for the column; whole name on hover -->
                                 <td class="px-4 py-4 text-sm font-medium text-gray-800 whitespace-nowrap">
                                     <span :title="row.source ?? ''">{{ sourceLabel(row.source) }}</span>
+                                </td>
+                            </tr>
+                            <tr v-if="visibleRows.length === 0">
+                                <td colspan="5" class="px-4 py-10 text-sm text-center text-gray-500">
+                                    No materials match these filters.
                                 </td>
                             </tr>
                         </tbody>

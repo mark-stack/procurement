@@ -49,6 +49,8 @@ class UpdateNestingSettingsRequest extends FormRequest
         'scrap_recovery_rate' => 1,
         'default_kg_per_m' => 2000,
         'offcut_retention_cap' => 1,
+        'offcut_rack_comfortable_count' => 10000,
+        'offcut_age_half_life_days' => 3650,
         'purchase_cost_weight' => 10,
     ];
 

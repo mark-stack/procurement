@@ -9,7 +9,8 @@
     import VisualNestingOffcuts from "@/Components/VisualNestingOffcuts.vue";
     import VisualOrderList from "@/Components/VisualOrderList.vue";
     import VisualBundleNest from "@/Components/VisualBundleNest.vue";
-    import {Link} from "@inertiajs/vue3";
+    import {Link, router} from "@inertiajs/vue3";
+    import shared from "@/Shared/shared.js";
 
     //Props
     const props = defineProps({
@@ -55,6 +56,22 @@
     //...
 
     //Methods
+    //The material rows behind an item's too-long cuts: one row can account for several cuts
+    function tooLongRowIds(item){
+        return [...new Set((item.nested?.tooLong ?? []).map(unfit => unfit.raw_material_quote_id).filter(id => id))];
+    }
+
+    //Takes those rows off their projects - the same delete the Bill of Materials modal uses
+    function removeTooLong(item){
+        const ids = tooLongRowIds(item);
+
+        if(!window.confirm('Remove ' + ids.length + ' material row(s) from your lists? These parts are longer than any stock length, so they would have to be ordered another way.')){
+            return;
+        }
+
+        router.post(route('raw.material.quote.bulk.destroy'), {selectedRawMaterialQuoteIds: ids}, {preserveScroll: true});
+    }
+
     //Bundle and area materials store their purchasable options under a different key to meterage
     function purchasableOptions(item){
         return item.purchasableLengths ?? item.purchasable ?? [];
@@ -121,12 +138,12 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td>{{ (meterageUsage.totalPurchasedMaterial/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalOffcutMaterial/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalUsedMaterial/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalReusable/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalScrap/1000).toLocaleString() }}m</td>
-                                    <td>{{ (meterageUsage.totalKerf/1000).toLocaleString() }}m</td>
+                                    <td>{{ shared.metres(meterageUsage.totalPurchasedMaterial) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalOffcutMaterial) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalUsedMaterial) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalReusable) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalScrap) }}</td>
+                                    <td>{{ shared.metres(meterageUsage.totalKerf) }}</td>
                                     <td>{{ meterageUsage.efficiency }}%</td>
                                 </tr>
                             </tbody>
@@ -197,7 +214,6 @@
                                         <h2 class="font-bold">Pieces</h2>
                                         <DisplayPiecesList
                                             :nestingAlgo="item.algo"
-                                            :measurementUnit="item.nominal_units"
                                             :pieces="item.pieces"
                                             :lettersProjectArray="lettersProjectArray"
                                         />
@@ -207,7 +223,6 @@
                                         <h2 class="font-bold">Purchasable options</h2>
                                         <ListPurchasables
                                             :nestingAlgo="item.algo"
-                                            :measurementUnit="item.nominal_units"
                                             :list="purchasableOptions(item)"
                                         />
                                     </div>
@@ -217,7 +232,6 @@
                                         <template v-for="bar in item.nested.orderList">
                                             <VisualOrderList
                                                 :stockLength="bar.result"
-                                                :measurementUnit="item.nominal_units"
                                                 :qty="bar.count"
                                             />
                                         </template>
@@ -234,7 +248,6 @@
                                                 <VisualNestingOffcuts
                                                     v-for="offcut in item.nested.bestResultOffcuts.utilisedOffcutBars"
                                                     :offcut="offcut"
-                                                    :measurementUnit="item.nominal_units"
                                                     :batched="false"
                                                 />
                                             </div>
@@ -244,16 +257,27 @@
                                                 <!-- new stock nesting -->
                                                 <VisualNestingWithBars
                                                     :utilisedBars="item.nested.utilisedBars"
-                                                    :measurementUnit="item.nominal_units"
                                                     :batched="false"
                                                 />
-                                                <p
-                                                    v-if="item.nested.tooLong.length > 0"
-                                                    class="text-red-500 font-bold mt-2"
-                                                >
-                                                    Pieces too long: <span v-for="unfit in item.nested.tooLong">{{ parseFloat(unfit.length).toLocaleString()}} mm ({{unfit.letter}}), </span>
-                                                </p>
                                             </template>
+
+                                            <!-- A cut longer than any stock length is in no bar, and locking is refused while one exists -->
+                                            <div
+                                                v-if="item.nested.tooLong.length > 0"
+                                                class="text-red-500 font-bold mt-2"
+                                            >
+                                                <p>
+                                                    Pieces too long: <span v-for="unfit in item.nested.tooLong">{{ shared.mm(unfit.length) }} ({{unfit.letter}}), </span>
+                                                </p>
+                                                <button
+                                                    v-if="!batch && tooLongRowIds(item).length > 0"
+                                                    type="button"
+                                                    class="mt-1 border-2 border-red-500 px-2 py-1 text-sm hover:bg-red-50"
+                                                    @click="removeTooLong(item)"
+                                                >
+                                                    Remove {{ tooLongRowIds(item).length === 1 ? 'this material row' : tooLongRowIds(item).length + ' material rows' }} from the list
+                                                </button>
+                                            </div>
                                         </div>
                                         <!-- Nesting algorithm: bundle -->
                                         <div v-if="item.algo === 'BUNDLE'">

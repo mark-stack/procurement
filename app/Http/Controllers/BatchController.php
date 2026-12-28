@@ -6,6 +6,7 @@ use App\Actions\Piece\DetachPiecesFromBatch;
 use App\Models\Batch;
 use App\Models\Offcut;
 use App\Models\Order;
+use App\Models\Scrap;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,9 @@ class BatchController extends Controller
              * These row locks make a concurrent UPDATE on the same rows wait for this commit. Locking
              * the batch row also serialises two people re-nesting the same batch at once.
              */
-            Batch::query()->whereKey($batch->id)->lockForUpdate()->first();
+            Batch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+            //The bound model predates the lock, and conditions 9 and 10 read its marks
+            $batch->refresh();
             $batch->orders()->lockForUpdate()->get();
 
             $offcutsAssignedToThisBatch = Offcut::query()
@@ -104,6 +107,14 @@ class BatchController extends Controller
                     ->all(),
             );
 
+            //order_product.order_id restricts the delete below. Nothing writes it today; this keeps it that way
+            DB::table('order_product')
+                ->whereIn('order_id', Order::query()
+                    ->where('batch_id', $batch->id)
+                    ->orWhereIn('quote_id', $batch->quotes()->pluck('id'))
+                    ->select('id'))
+                ->delete();
+
             Order::query()
                 ->where('batch_id', $batch->id)
                 ->orWhereIn('quote_id', $batch->quotes()->pluck('id'))
@@ -132,7 +143,7 @@ class BatchController extends Controller
             //Un-associate any offcuts ("batch_to_id") - one statement, not one per offcut
             Offcut::query()
                 ->where("batch_to_id",$batch->id)
-                ->update(["batch_to_id" => null]);
+                ->update(["batch_to_id" => null, "piece_to_id" => null]);
 
             /*
              * Delete the offcuts this batch produced ("batch_from_id").
@@ -157,6 +168,9 @@ class BatchController extends Controller
              * utilised bar, every time a batch was unwound.
              */
             $batch->bars()->delete();
+
+            //The scrap this nest dropped. The foreign key cascades too; explicit so it reads in the list
+            Scrap::query()->where('batch_id', $batch->id)->delete();
 
             //Delete batch
             $batch->delete();

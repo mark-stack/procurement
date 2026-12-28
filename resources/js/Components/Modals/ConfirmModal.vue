@@ -36,6 +36,11 @@
          * Reporting something that already happened rather than asking permission, so
          * there is nothing to cancel - the one button just dismisses it.
          */
+        //Lines listed under the message, for a refusal that has to name what it is about
+        items: {
+            type: Array,
+            default: () => [],
+        },
         acknowledgeOnly: {
             type: Boolean,
             default: false,
@@ -104,6 +109,9 @@
                 <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
                     {{ message }}
                 </p>
+                <ul v-if="items.length > 0" class="mt-3 max-h-48 overflow-auto border-l-2 border-red-300 pl-3 text-sm text-gray-800">
+                    <li v-for="item in items" :key="item">{{ item }}</li>
+                </ul>
                 <p
                     v-if="note"
                     class="mt-3 border-l-2 pl-3 text-sm text-gray-600 dark:text-gray-300"

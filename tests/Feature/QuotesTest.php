@@ -246,11 +246,32 @@ it('would be a disaster if a cut no bar can hold were locked into an order', fun
     $piece->update(['actual_length' => 30000] + nestableSpec());
 
     $this->actingAs($user)->post(route('quotes.store'))
-        ->assertInvalid(['batch' => 'longer than the longest stock length']);
+        ->assertInvalid(['batch' => 'longer than the longest stock length'])
+        //So the dialog can offer to remove the row behind the cut
+        ->assertInvalid(['too_long_rows' => '"id":'.$piece->raw_material_quote_id]);
 
     expect(Batch::count())->toBe(0)
         ->and(Offcut::count())->toBe(0)
         ->and($piece->fresh()->batch_id)->toBeNull();
+});
+
+it('names the material row behind a too-long cut so the Nesting page can offer to remove it', function () {
+    $business = createBusiness('biz');
+    $user = createUser(1, $business, false, true);
+
+    $project = createProject($user);
+    seedMasterMaterials();
+    $piece = pieceReadyForBatching($project);
+    $piece->update(['actual_length' => 30000] + nestableSpec());
+
+    $business = $business->fresh();
+    $pieces = (new NestingFormatter)->piecesReadyForBatching($business);
+    $nested = (new NestingFormatter)->piecesNested($pieces, (new NestingFormatter)->getLetterProjectArray($pieces), $business);
+
+    $tooLong = $nested['METERAGE'][0]->nested['tooLong'];
+
+    expect($tooLong)->toHaveCount(1)
+        ->and($tooLong[0]['raw_material_quote_id'])->toBe($piece->raw_material_quote_id);
 });
 
 it('would be a disaster if a fractional or missing quantity ordered fewer parts than asked', function () {

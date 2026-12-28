@@ -699,6 +699,8 @@ class CsvService
                         : null;
                 }
 
+                $description = $this->plainSpaces($description);
+
                 /*
                  * A description of "0" is a description. It used to be tested for truthiness,
                  * so a row whose description column held nothing but a zero was dropped
@@ -759,9 +761,9 @@ class CsvService
                     $tableData[] = [
                         'index' => $index,
                         'description' => $description,
-                        'material' => $material,
-                        'grade' => $grade,
-                        'surface' => $surface,
+                        'material' => $this->plainSpaces($material),
+                        'grade' => $this->plainSpaces($grade),
+                        'surface' => $this->plainSpaces($surface),
                         //0.0 rather than null for a cell with no number in it, as the cast used to give
                         'length_required' => $length === null ? ($lengthRequiredColumnAbsoluteIndex === null ? null : 0.0) : $length->value,
                         'width_required' => $width === null ? ($widthRequiredColumnAbsoluteIndex === null ? null : 0.0) : $width->value,
@@ -808,6 +810,25 @@ class CsvService
     private function withRow(mixed $description, mixed $index): string
     {
         return is_numeric($index) ? trim((string) $description).' (row '.((int) $index + 1).')' : trim((string) $description);
+    }
+
+    /**
+     * A cell's text with the spaces a spreadsheet and a PDF export write put back to ordinary ones.
+     *
+     * "310<NBSP>UB<NBSP>40" looks identical to "310 UB 40" and reads as nothing: the classifier's
+     * patterns see a space, not a no-break space, so the line was listed as unclassified for a
+     * reason nobody could see. Wider spaces become a space; zero-width characters and soft hyphens,
+     * which have no width at all, are dropped.
+     */
+    private function plainSpaces(mixed $text): mixed
+    {
+        if (! is_string($text)) {
+            return $text;
+        }
+
+        $text = preg_replace('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]/u', '', $text) ?? $text;
+
+        return preg_replace('/[\x{00A0}\x{1680}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]/u', ' ', $text) ?? $text;
     }
 
     /** A note on the line withdrawing it. Narrow on purpose: a false hit costs a line the customer must add back. */
@@ -904,6 +925,7 @@ class CsvService
         $crashed = 0;
         $lastCrash = null;
         $repeated = 0;
+        $seenThisFile = [];
 
         /*
          * What the project already holds from OTHER uploads, as description + length + width + quantity.
@@ -1047,6 +1069,20 @@ class CsvService
                     continue; //don't save this row
                 }
 
+                /*
+                 * 1e12 millimetres is a cell that held a part number or a pasted total, not a length. The
+                 * plausibility check below only warns, and a warned row still reaches the nest at that
+                 * size; this ceiling is far above any real bar or plate so nothing true is refused.
+                 */
+                $maxPossible = (int) config('templates.import.max_possible_length_mm');
+
+                if ($maxPossible > 0 && $algo !== NestingEnums::BUNDLE->value
+                    && ($lengthRequired > $maxPossible || ($widthRequired ?? 0) > $maxPossible)) {
+                    $couldNotBeRead[] = $this->withRow($row['description'], $row['index'] ?? null);
+
+                    continue; //don't save this row
+                }
+
                 //"4+2", "3 m 500", "6000-6500": one figure was read and the rest dropped; ordering that is a guess
                 if ($row['figures_ambiguous'] ?? false) {
                     $couldNotBeRead[] = $this->withRow($row['description'], $row['index'] ?? null);
@@ -1090,6 +1126,24 @@ class CsvService
                 if ($maxLength > 0 && $algo !== NestingEnums::BUNDLE->value && ($lengthRequired > $maxLength || ($widthRequired ?? 0) > $maxLength)) {
                     $implausible[] = $row['description'].' (length '.$lengthRequired.($widthRequired ? ' by width '.$widthRequired : '').' mm)';
                 }
+
+                //"To be confirmed" is a note, not a quantity: the line is kept, and said, so it is not ordered unseen
+                if (preg_match('/\b(?:tbc|tbd|tba)\b|\bto\s+be\s+(?:confirmed|determined|advised)\b/i', (string) $row['description']) === 1) {
+                    $implausible[] = $this->withRow($row['description'], $row['index'] ?? null).' (marked to be confirmed - check it before ordering)';
+                }
+
+                /*
+                 * The same line twice in one file under the same assembly. Two assemblies may honestly
+                 * share a part, so it is said and never refused; the held-from-other-uploads count
+                 * below cannot see it, because both rows are from this file.
+                 */
+                $thisFile = $this->rowFingerprint($row['description'], $lengthRequired, $widthRequired, $subQty).'|'.($row['assembly_mark'] ?? '');
+
+                if (isset($seenThisFile[$thisFile])) {
+                    $implausible[] = $this->withRow($row['description'], $row['index'] ?? null).' (identical to an earlier line in this file - if it is a repeat, delete one)';
+                }
+
+                $seenThisFile[$thisFile] = true;
 
                 $rawMaterialQuote = RawMaterialQuote::create([
                     'csv_index' => $row['index'],
