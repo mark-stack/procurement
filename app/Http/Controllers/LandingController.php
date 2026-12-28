@@ -15,9 +15,8 @@ class LandingController extends Controller
      *
      * It looked up the SAMPLE business and called NestingFormatter::nestingViewData() on every hit, so
      * that the "Example nesting 200PFC across 2 projects" section could show the real algorithm
-     * working. That section has gone; the same example is NestingExampleController's whole job, at
-     * /try-nesting, where it is drawn for somebody who asked to see it rather than for everybody who
-     * found the front page. A thousand-combination search is not page furniture.
+     * working. That section has gone, and so has the /try-nesting page it moved to. A
+     * thousand-combination search is not page furniture.
      */
     public function __invoke(Request $request): Response
     {

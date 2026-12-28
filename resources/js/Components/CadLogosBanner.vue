@@ -2,6 +2,12 @@
     //General imports
     import { ref } from 'vue'
 
+    //Props
+    // bare: no card, spread across the full width, white logo backgrounds blended away (for sitting on the page)
+    defineProps({
+        bare: { type: Boolean, default: false },
+    })
+
     //Variables
     const logos = ref([
         {
@@ -32,7 +38,11 @@
 </script>
 
 <template>
-    <div class="grid grid-cols-3 md:grid-cols-6 justify-center gap-8 p-4 bg-white shadow-md rounded-2xl">
+    <div
+        :class="bare
+            ? 'flex flex-wrap items-center justify-center gap-x-8 gap-y-4 sm:justify-between'
+            : 'grid grid-cols-3 md:grid-cols-6 justify-center gap-8 p-4 bg-white shadow-md rounded-2xl'"
+    >
         <div
             v-for="logo in logos"
             :key="logo.name"
@@ -41,7 +51,8 @@
             <img
                 :src="logo.src"
                 :alt="logo.name"
-                class="h-12 object-contain max-w-[120px] transition-transform duration-300 hover:scale-105"
+                class="object-contain transition-transform duration-300 hover:scale-105"
+                :class="bare ? 'h-10 max-w-[150px] mix-blend-multiply' : 'h-12 max-w-[120px]'"
             />
         </div>
     </div>
