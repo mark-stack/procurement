@@ -1,4 +1,5 @@
 <script setup>
+    import BrandMark from "@/Components/Nav/BrandMark.vue";
     //General Imports
     import {Link, usePage} from '@inertiajs/vue3';
     import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
@@ -143,7 +144,7 @@
                     title="SteelNesting.com.au"
                     class="inline-flex items-center gap-2 text-lg font-display font-bold tracking-tight text-[#0e3b4a] truncate transition-colors duration-200 hover:text-[#e8541e] sm:text-xl"
                 >
-                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2V18H18" fill="none" stroke="#0e3b4a" stroke-width="2"/><path d="M2 17C8 17 13 12 18 3" fill="none" stroke="#e8541e" stroke-width="2"/></svg>SteelNesting.com.au
+                    <BrandMark class="w-5 h-5 shrink-0"/>SteelNesting.com.au
                 </Link>
 
                 <nav class="items-center hidden gap-1 lg:flex">
