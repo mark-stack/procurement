@@ -21,7 +21,8 @@ export default function reNestDialog(batchId, projects, onConfirmed){
 
     return {
         title: "Re-nest this batch?",
-        message: `Batch ${batchId} (${projectNames}) goes back to Nesting. Its quotes, draft orders`
+        message: `Batch ${batchId} (${projectNames}) goes back to Nesting. Its quotes, draft orders,`
+            + ` order approvals, bars, scrap records, nesting measurement, uploaded material certificates`
             + ` and the offcuts it produced are deleted. This cannot be undone.`,
         confirmLabel: "Re-nest",
         tone: "danger",
