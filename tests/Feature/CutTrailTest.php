@@ -158,3 +158,37 @@ it('refuses to move a cut onto an offcut another batch has consumed, and claims 
     expect($cut->fresh()->offcut_id)->toBe($offcut->id)
         ->and($offcut->fresh()->batch_to_id)->toBe($a->id);
 });
+
+it('would be a disaster if another business could move a cut on your batch', function () {
+    [, , $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+    $cut = Cut::query()->where('batch_id', $batch->id)->first();
+    $bar = Bar::query()->where('batch_id', $batch->id)->where('id', '!=', $cut->bar_id)->first();
+    $planned = $cut->bar_id;
+
+    $stranger = createUser(9, createBusiness('stranger'), false, true);
+
+    $this->actingAs($stranger)
+        ->post(route('cut.deviate', $cut), ['bar_id' => $bar->id, 'reason' => 'Not your batch'])
+        ->assertForbidden();
+
+    expect($cut->fresh()->bar_id)->toBe($planned)
+        ->and(DB::table('cut_deviation_events')->where('cut_id', $cut->id)->count())->toBe(0);
+});
+
+it('would be a disaster if a deviation was accepted with no reason or no steel named', function () {
+    [, $user, $batch] = nestedBatch([[2500, 5], [1500, 2]]);
+    $cut = Cut::query()->where('batch_id', $batch->id)->first();
+    $other = Bar::query()->where('batch_id', $batch->id)->where('id', '!=', $cut->bar_id)->first();
+
+    //No reason, a throwaway reason, neither bar nor offcut, and both at once
+    $this->actingAs($user)->post(route('cut.deviate', $cut), ['bar_id' => $other->id])
+        ->assertSessionHasErrors('reason');
+    $this->actingAs($user)->post(route('cut.deviate', $cut), ['bar_id' => $other->id, 'reason' => 'no'])
+        ->assertSessionHasErrors('reason');
+    $this->actingAs($user)->post(route('cut.deviate', $cut), ['reason' => 'A perfectly good reason'])
+        ->assertSessionHasErrors(['bar_id', 'offcut_id']);
+    $this->actingAs($user)->post(route('cut.deviate', $cut), ['bar_id' => $other->id, 'offcut_id' => 1, 'reason' => 'A perfectly good reason'])
+        ->assertSessionHasErrors();
+
+    expect(DB::table('cut_deviation_events')->where('cut_id', $cut->id)->count())->toBe(0);
+});

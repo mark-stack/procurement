@@ -80,3 +80,28 @@ it('prices an old batch against the supplier groups and 12m cap it was nested un
 
     expect($batch->nesting_settings)->toHaveKeys([NestingSettings::SUPPLIER_GROUPS_KEY, 'cap_12m_stock']);
 });
+
+it('would be a disaster if a stale plan wrote anything before it was refused', function () {
+    [, $user] = nestedBatch([[7000, 2], [1700, 7]]);
+
+    $project = createProject($user);
+    $bom = sampleBOM($project, new App\Services\DataClassificationService, [[3000, 3]]);
+    createPieces($bom, $project, new App\Services\DataClassificationService);
+
+    $business = $user->fresh()->business;
+    $pieces = (new App\Formatters\NestingFormatter)->piecesReadyForBatching($business);
+
+    $batches = Batch::query()->count();
+    $bars = App\Models\Bar::query()->count();
+    $cuts = App\Models\Cut::query()->count();
+
+    //A plan fingerprint that is not the one the rack would produce
+    expect(fn () => App\Actions\Batch\StartQuoting::run($user, $business, $pieces, str_repeat('0', 64)))
+        ->toThrow(App\Exceptions\StaleNestingPlanException::class);
+
+    expect(Batch::query()->count())->toBe($batches)
+        ->and(App\Models\Bar::query()->count())->toBe($bars)
+        ->and(App\Models\Cut::query()->count())->toBe($cuts)
+        //The waiting pieces are still waiting
+        ->and(Piece::query()->whereIn('id', $pieces->pluck('id'))->whereNull('batch_id')->count())->toBe($pieces->count());
+});

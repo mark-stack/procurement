@@ -6,10 +6,13 @@
  *
  *   claim <offcutId> <batchId> <syncDir>   plan a nest that consumes the offcut, then sit on the transaction
  *   hold  <offcutId> <syncDir>             lock the offcut, then remove it by hand a moment later
+ *   quote <userId> <name> <syncDir>        press "Start quoting" once both presses hold the same waiting list
  *   scrap <userId> <offcutId> <syncDir>    press "scrap" on the cleanout list
  */
 
 use App\Actions\Bar\CreateBarsAndOffcuts;
+use App\Actions\Batch\StartQuoting;
+use App\Formatters\NestingFormatter;
 use App\Enums\OffcutRemovalEnums;
 use App\Exceptions\UnorderableNestException;
 use App\Http\Controllers\OffcutScrapController;
@@ -85,4 +88,19 @@ if ($mode === 'claim') {
 
     $session = $app->make('session.store');
     $out($session->has('success') ? 'scrapped' : 'nothing');
+} elseif ($mode === 'quote') {
+    [, , $userId, $name, $sync] = $argv;
+    $user = User::findOrFail($userId);
+
+    //Both presses read the waiting list before either one claims it: that is the race
+    $pieces = (new NestingFormatter)->piecesReadyForBatching($user->business);
+    touch($sync.'/read-'.$name);
+
+    $deadline = microtime(true) + 20;
+    while (count(glob($sync.'/read-*')) < 2 && microtime(true) < $deadline) {
+        usleep(10_000);
+    }
+
+    $batch = StartQuoting::run($user, $user->business, $pieces);
+    $out($batch === null ? 'nothing' : 'batch');
 }
