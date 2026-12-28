@@ -68,64 +68,33 @@
         </div>
 
         <!--
-            What the shop wastes on the saw today, as a share of what it buys.
+            How many points of yield nesting adds - the headline claim, left open to the reader.
 
-            This is the reader's own number, not ours: they know what their yield runs at, and the
-            default sits a little under what the trade does, not over it - see Welcome.vue.
-
-            Range 5-15. Below five nobody is nesting anything by hand that well; above fifteen the
-            reader is describing a shop working off a whiteboard, where the saving stops being
-            credible because it is too large rather than too small.
-        -->
-        <div class="flex flex-col items-center p-4">
-            <!-- Slider -->
-            <input
-                id="calculator-current-waste"
-                v-model.number="inputs.currentWastePct"
-                type="range"
-                min="5"
-                max="15"
-                step="1"
-                :aria-valuetext="inputs.currentWastePct + '% of steel wasted today'"
-                class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
-            />
-
-            <!-- Value Display -->
-            <label for="calculator-current-waste" class="mt-2 text-gray-800 font-semibold">
-                Steel you waste today: {{inputs.currentWastePct}}% of what you buy
-            </label>
-        </div>
-
-        <!--
-            How much of that waste nesting takes away - the headline claim, left open to the reader.
-
-            Defaults to 30%, centred in a 20-40 range: a cautious reading, so the headline is one a
-            shop can beat. A shop already nesting carefully is at the bottom of the range and a shop
-            working off a whiteboard is at the top, and either of them should be able to find their own case on the
-            page rather than be told ours.
+            Defaults to 4, centred in a 2-6 range: a cautious reading, so the headline is one a shop
+            can beat. A shop already nesting carefully is at the bottom of the range and a shop working
+            off a whiteboard is at the top, and either of them should be able to find their own case
+            on the page rather than be told ours.
 
             The hero headline reads this slider too, so the claim and the dollar figure under it can
-            never be two different assumptions on one screen. What this does to the waste in figures -
-            10% becoming 5% at the defaults - is drawn on the page itself rather than here, under
-            "Where the 50% comes from", which is why nestedWastePct and materialRecoveredPct are not
-            read in this component.
+            never be two different assumptions on one screen. What it does to yield in figures - 90%
+            becoming 94% at the default - is drawn on the page itself.
         -->
         <div class="flex flex-col items-center p-4">
             <!-- Slider -->
             <input
-                id="calculator-waste-reduction"
-                v-model.number="inputs.wasteReductionPct"
+                id="calculator-yield-increase"
+                v-model.number="inputs.yieldIncreasePct"
                 type="range"
-                min="20"
-                max="40"
-                step="5"
-                :aria-valuetext="inputs.wasteReductionPct + '% less cutting waste'"
+                min="2"
+                max="6"
+                step="1"
+                :aria-valuetext="inputs.yieldIncreasePct + '% yield increase'"
                 class="w-full max-w-sm appearance-none bg-gray-200 rounded-lg focus:outline-none focus:ring-2 accent-orange-500 focus:ring-orange-500"
             />
 
             <!-- Value Display -->
-            <label for="calculator-waste-reduction" class="mt-2 text-gray-800 font-semibold">
-                Waste reduction: {{inputs.wasteReductionPct}}%
+            <label for="calculator-yield-increase" class="mt-2 text-gray-800 font-semibold">
+                Yield increase: {{inputs.yieldIncreasePct}}%
             </label>
         </div>
 

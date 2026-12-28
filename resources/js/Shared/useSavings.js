@@ -8,7 +8,7 @@ import {computed} from "vue";
  * left the others quietly disagreeing on the same screen. Everything now derives from
  * here instead.
  *
- * @param {{annualRevenueMillions: number, currentWastePct: number, wasteReductionPct: number}} inputs reactive, driven by the sliders
+ * @param {{annualRevenueMillions: number, yieldIncreasePct: number}} inputs reactive, driven by the sliders
  * @param {{years: number, whichPlan: string, fullPriceMultiYear: number, multiYearTermYears: ?number, fullPriceAnnual: number, fullPriceMonthly: number, fullPriceWeekly: number, firstYearDiscount: number}} plan fixed for the page
  */
 export default function useSavings(inputs, plan){
@@ -42,21 +42,26 @@ export default function useSavings(inputs, plan){
     //What is left after the first year discount, e.g. 10% off = 0.9
     const fractionalPrice = (100-plan.firstYearDiscount)/100;
 
-    /**
-     * What the saw still wastes once the cut list is nested here, e.g. 10% of spend at a 50%
-     * reduction becomes 5%.
+    /*
+     * Yield by hand-nesting a cut list today, as a share of what is bought. A constant, no longer a
+     * slider: the reader is asked how much YIELD they expect to gain, and the "where it comes from"
+     * band needs a starting point to draw that against. Ninety is a little kinder to the trade than it
+     * deserves (manual nesting on sections runs nearer 88%), so the page understates rather than
+     * overstates.
      */
-    const nestedWastePct = computed(() => round1(inputs.currentWastePct * (1 - (inputs.wasteReductionPct/100))));
+    const handNestedYieldPct = 90;
 
     /**
-     * The share of annual spend that stops being waste and becomes structure - the part of today's
-     * waste the nest wins back, and the only thing the saving is struck on.
-     *
-     * Derived from the two figures the reader sets rather than entered beside them. The slider used to
-     * ask for this directly, as "extra material yield", which left them to work backwards to what it
-     * meant about their own waste.
+     * Yield once the same list is nested here: today's yield plus the gain the reader has set.
      */
-    const materialRecoveredPct = computed(() => round1(inputs.currentWastePct - nestedWastePct.value));
+    const nestedYieldPct = computed(() => round1(handNestedYieldPct + inputs.yieldIncreasePct));
+
+    /**
+     * The share of annual spend that stops being waste and becomes structure - the only thing the
+     * saving is struck on. It IS the yield increase: each point of yield gained is a point of what
+     * is bought that no longer needs buying.
+     */
+    const materialRecoveredPct = computed(() => round1(inputs.yieldIncreasePct));
 
     /**
      * Material no longer bought, less the scrap value those offcuts would have been sold
@@ -146,20 +151,20 @@ export default function useSavings(inputs, plan){
     });
 
     /**
-     * "$65K", matching the period termDisplay names.
+     * The saving as a weekly figure, e.g. "$750". The ROI still compares the full savings period
+     * against the full cost over that period; only the headline is quoted per week.
      */
-    const savingsDisplay = computed(() => formatMoney(savings.value));
+    const savingsPerWeek = computed(() => savings.value/(plan.years*weeksPerYear));
+
+    const savingsDisplay = computed(() => {
+        //Nearest $10, so the figure does not claim precision the inputs do not have
+        return (Math.round(savingsPerWeek.value/10)*10).toLocaleString("en-US");
+    });
 
     /**
-     * "per year" / "over 3 years", so no figure is ever shown without its period.
+     * Every figure shown carries its period.
      */
-    const termDisplay = computed(() => {
-        if(plan.years === 1){
-            return "per year";
-        }
-
-        return "over " + plan.years + " years";
-    });
+    const termDisplay = computed(() => "per week");
 
     /**
      * First year cost per month, for comparing against competitors who all quote monthly.
@@ -242,9 +247,11 @@ export default function useSavings(inputs, plan){
     return {
         scrapRefundPct,
         steelSectionsPctOfRevenue,
-        nestedWastePct,
+        handNestedYieldPct,
+        nestedYieldPct,
         materialRecoveredPct,
         savings,
+        savingsPerWeek,
         savingsDisplay,
         termDisplay,
         priceOverSavingsPeriod,
