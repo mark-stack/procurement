@@ -1,4 +1,5 @@
 <script setup>
+    import BrandMark from "@/Components/Nav/BrandMark.vue";
     //General Imports
     import {Link, usePage} from "@inertiajs/vue3";
     import {computed, ref} from "vue";
@@ -36,7 +37,7 @@
             <div class="relative flex items-center justify-between">
                 <div class="flex items-center">
                     <Link href="/" aria-label="Company" title="Company" class="inline-flex items-center mr-8">
-                        <svg class="w-5 h-5" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2V18H18" fill="none" stroke="#0e3b4a" stroke-width="2"/><path d="M2 17C8 17 13 12 18 3" fill="none" stroke="#e8541e" stroke-width="2"/></svg><span class="ml-2 text-base font-display font-bold tracking-tight text-[#0e3b4a]">SteelNesting.com.au</span>
+                        <BrandMark class="w-5 h-5"/><span class="ml-2 text-base font-display font-bold tracking-tight text-[#0e3b4a]">SteelNesting.com.au</span>
                     </Link>
                     <ul class="flex items-center hidden space-x-8 lg:flex">
                         <li>
