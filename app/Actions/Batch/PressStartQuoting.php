@@ -153,7 +153,12 @@ class PressStartQuoting
             $batch = StartQuoting::run($user, $business, $piecesReadyForBatching, $plan);
         } catch (StaleNestingPlanException|UnorderableNestException $e) {
             //Rolled back like any other throw, but the reason is the user's to act on
-            return ['allowed' => true, 'batch' => null, 'refusal' => $e->getMessage()];
+            return [
+                'allowed' => true,
+                'batch' => null,
+                'refusal' => $e->getMessage(),
+                'too_long_rows' => $e instanceof UnorderableNestException ? $e->tooLongRows : [],
+            ];
         } catch (Throwable $e) {
             /*
              * The transaction rolled back, so no batch exists. Said out loud: a silent redirect made

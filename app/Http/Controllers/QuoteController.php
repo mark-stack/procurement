@@ -42,7 +42,11 @@ class QuoteController extends Controller
         abort_if(! $press['allowed'], 403);
 
         if ($press['refusal'] !== null) {
-            return back()->withErrors(['batch' => $press['refusal']]);
+            //The rows to list and offer to remove when a cut is too long for any stock - JSON, as errors are strings
+            return back()->withErrors([
+                'batch' => $press['refusal'],
+                'too_long_rows' => empty($press['too_long_rows']) ? '' : json_encode($press['too_long_rows']),
+            ]);
         }
 
         //The order list is the next thing anybody does with a batch they have just locked - see NestingIndex.vue

@@ -3139,6 +3139,18 @@ class NestingFormatter
             $newPieceSpec,
         );
 
+        /*
+         * Which material row each too-long cut came from, so the Nesting page can offer to take that
+         * row off the list. One piece per material row (see the one_piece_per_material_row migration),
+         * so the piece names its row exactly. Added here and not carried on every cut: only these
+         * entries are ever acted on, and the cuts placed in bars are fingerprinted and consolidated.
+         */
+        $rowByPiece = $pieces->pluck('raw_material_quote_id', 'id');
+        $newPieceSpec->nested['tooLong'] = array_map(
+            fn (array $cut) => $cut + ['raw_material_quote_id' => $rowByPiece[$cut['piece_id'] ?? null] ?? null],
+            $newPieceSpec->nested['tooLong'],
+        );
+
         return $newPieceSpec;
     }
 

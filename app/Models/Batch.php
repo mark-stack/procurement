@@ -489,6 +489,39 @@ class Batch extends Model
     }
 
     /**
+     * The material rows behind the cuts unmadeCuts() counts, described so a refusal can list them: what
+     * to take off the list to make the nest orderable. A cut with no row on it (a nest saved before the
+     * row was recorded) is left out.
+     *
+     * @return list<array{id: int, label: string, project: string, lengths: list<int|float>}>
+     */
+    public function unmadeCutRows(): array
+    {
+        $rows = [];
+
+        foreach ($this->nested_state[NestingEnums::METERAGE->value] ?? [] as $product) {
+            foreach ($product->nested['tooLong'] ?? [] as $cut) {
+                $id = (int) ($cut['raw_material_quote_id'] ?? 0);
+
+                if ($id === 0) {
+                    continue;
+                }
+
+                $rows[$id] ??= ['id' => $id, 'label' => (string) ($product->product_derived_label ?? ''), 'project' => '', 'lengths' => []];
+                $rows[$id]['lengths'][] = $cut['length'];
+            }
+        }
+
+        $projects = RawMaterialQuote::query()->with('project:id,name')->whereIn('id', array_keys($rows))->get()->keyBy('id');
+
+        foreach ($rows as $id => &$row) {
+            $row['project'] = (string) data_get($projects[$id], 'project.name', '');
+        }
+
+        return array_values($rows);
+    }
+
+    /**
      * The certificates behind the new steel this batch bought.
      *
      * Shape matches offcutOrdersWithCertificates() below: {supplier_group, material_cert_numbers,

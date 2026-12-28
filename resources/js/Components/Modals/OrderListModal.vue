@@ -20,7 +20,7 @@
      */
     //General Imports
     import {computed, onBeforeUnmount, ref} from "vue";
-    import {useForm} from "@inertiajs/vue3";
+    import {router, useForm} from "@inertiajs/vue3";
     import axios from "axios";
 
     //Component Imports
@@ -60,10 +60,34 @@
                 ...group,
                 lines,
                 warnings: shared.orderListWarnings(group.batchGroup),
+                tooLongRowIds: tooLongRowIds(group.batchGroup),
                 tabs: tabsFor(group),
             };
         })
         .filter(group => group.lines.length > 0 || group.warnings.length > 0));
+
+    /*
+     * The material rows behind this block's too-long cuts. Only the open batch offers to remove them:
+     * once steel is on a batch its rows are locked, and the way back is not a delete.
+     */
+    function tooLongRowIds(batchGroup) {
+        const ids = Object.values(batchGroup ?? {}).flatMap(item => (item.nested?.tooLong ?? []).map(unfit => unfit.raw_material_quote_id));
+
+        return [...new Set(ids.filter(id => id))];
+    }
+
+    function removeTooLongRows(group) {
+        const count = group.tooLongRowIds.length;
+
+        if (!window.confirm('Remove ' + count + ' material row(s) from your lists? These parts are longer than any stock length, so they would have to be ordered another way.')) {
+            return;
+        }
+
+        router.post(route('raw.material.quote.bulk.destroy'), {selectedRawMaterialQuoteIds: group.tooLongRowIds}, {
+            preserveScroll: true,
+            onSuccess: () => emit('refresh'),
+        });
+    }
 
     //Material in no supplier group: in no block above, so in no order unless somebody buys it another way
     const unassigned = computed(() => props.orderList?.unassigned ?? []);
@@ -734,6 +758,15 @@
 
                             <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
                                 <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>
+                                <li v-if="isOpenBatch && group.tooLongRowIds.length > 0" class="list-none mt-2">
+                                    <button
+                                        type="button"
+                                        class="border-2 border-amber-500 bg-white px-2 py-1 font-bold hover:bg-amber-100"
+                                        @click="removeTooLongRows(group)"
+                                    >
+                                        Remove {{ group.tooLongRowIds.length === 1 ? 'the too-long row' : group.tooLongRowIds.length + ' too-long rows' }} from the list
+                                    </button>
+                                </li>
                             </ul>
 
                             <label v-if="group.lines.length > 0 && !isOpenBatch" class="flex items-center gap-2 mt-2 text-xs text-gray-600 cursor-pointer select-none">
