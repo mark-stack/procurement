@@ -221,8 +221,6 @@
 
     <!-- Hero -->
     <div class="relative border-b-2 border-[#0e3b4a]">
-        <!-- A plotted curve on the hero: decorative, the page is graph paper -->
-        <svg class="absolute inset-0 w-full h-full" viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true"><line x1="6" y1="0" x2="6" y2="100" stroke="#0e3b4a" stroke-width=".3" vector-effect="non-scaling-stroke" opacity=".35"/><line x1="0" y1="92" x2="160" y2="92" stroke="#0e3b4a" stroke-width=".3" vector-effect="non-scaling-stroke" opacity=".35"/><path d="M6 92 C60 92 105 70 158 8" fill="none" stroke="#e8541e" stroke-width="2" vector-effect="non-scaling-stroke" opacity=".45"/></svg>
         <div class="relative px-5 py-14 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl lg:px-8 lg:py-20">
             <div class="flex flex-col items-center justify-between gap-12 lg:flex-row">
                 <div class="lg:max-w-xl lg:pr-5">
@@ -1098,10 +1096,10 @@
     .graph-paper{
         background-color:#f3f8f3;
         background-image:
-            linear-gradient(rgba(90,166,184,.16) 1px,transparent 1px),
-            linear-gradient(90deg,rgba(90,166,184,.16) 1px,transparent 1px),
-            linear-gradient(rgba(90,166,184,.32) 1.5px,transparent 1.5px),
-            linear-gradient(90deg,rgba(90,166,184,.32) 1.5px,transparent 1.5px);
+            linear-gradient(rgba(90,166,184,.08) 1px,transparent 1px),
+            linear-gradient(90deg,rgba(90,166,184,.08) 1px,transparent 1px),
+            linear-gradient(rgba(90,166,184,.16) 1.5px,transparent 1.5px),
+            linear-gradient(90deg,rgba(90,166,184,.16) 1.5px,transparent 1.5px);
         background-size:24px 24px,24px 24px,120px 120px,120px 120px;
     }
     h1,h2{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:700;letter-spacing:-.02em;text-wrap:balance;}
