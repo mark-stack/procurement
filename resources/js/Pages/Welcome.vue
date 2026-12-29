@@ -212,25 +212,18 @@
             <div class="flex flex-col items-center justify-between gap-10 lg:flex-row lg:gap-16">
                 <div class="lg:max-w-2xl">
                     <h1 class="mb-5 text-4xl leading-tight tracking-tight text-[#0e3b4a] sm:text-5xl sm:leading-tight lg:text-[3.25rem] lg:leading-[1.15]">
-                        Fixing nesting inefficiency can save you <span class="inline-block text-[#e8541e]">${{savingsDisplay}}/week</span>
+                        Increase nesting efficiency to save <span class="inline-block text-[#e8541e]">${{savingsDisplay}}/wk</span>
                     </h1>
                     <div class="w-32 h-1 mb-5 bg-[#e8541e]" aria-hidden="true"></div>
-                    <ul class="grid grid-cols-1 mb-7 text-base font-semibold text-gray-700 gap-x-6 gap-y-2 sm:grid-cols-2">
+                    <ul class="grid grid-cols-1 mb-7 text-base font-semibold text-gray-700 gap-y-2">
                         <li class="flex items-start gap-3">
-                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                            <span>Single project nesting</span>
+                            <span>Single project nesting <span class="text-[#e8541e]">&rarr;</span> Multi-project nesting</span>
                         </li>
                         <li class="flex items-start gap-3">
-                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                            <span>Excessive deliveries</span>
+                            <span>No off-cut tracking <span class="text-[#e8541e]">&rarr;</span> Comprehensive offcut tracking</span>
                         </li>
                         <li class="flex items-start gap-3">
-                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                            <span>No off-cut tracking</span>
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <svg class="w-6 h-6 mt-0.5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                            <span>Offcuts without mill certs not being used</span>
+                            <span>Excessive deliveries <span class="text-[#e8541e]">&rarr;</span> Fewer, consolidated deliveries</span>
                         </li>
                     </ul>
                     <div class="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
