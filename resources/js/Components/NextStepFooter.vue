@@ -20,7 +20,7 @@
         QUOTED: 'Every supplier has priced it. Place the orders',
         ORDERING: 'Finish ordering the outstanding material',
         ORDERED: 'Waiting for materials to arrive',
-        DELIVERED: 'Materials have arrived. Cutting can commence',
+        DELIVERED: 'Materials have arrived. Cut them, then move this batch to done',
         CUT: 'Cutting is done. Move this batch to done when the job is finished',
     };
 </script>
@@ -28,9 +28,9 @@
 <template>
     <div
         v-if="next[stage]"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 min-h-[3rem] text-xs text-gray-700 border-t-2 border-[#0e3b4a]/20 bg-gray-50"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 min-h-[3rem] text-sm text-[#0e3b4a] border-t-2 border-[#0e3b4a]/20 bg-gray-50"
     >
-        <i class="fa-solid fa-arrow-right text-[11px] opacity-70"></i>
+        <i class="fa-solid fa-arrow-right text-xs opacity-70"></i>
         <span class="font-semibold">Next: {{ next[stage] }}</span>
         <!-- The card's one action, at the right-hand end -->
         <div class="ml-auto"><slot /></div>

@@ -35,7 +35,7 @@
                 ? 'cursor-not-allowed border-gray-300 bg-gray-50 text-gray-400'
                 : (highlight
                     ? 'bg-[#0e3b4a] border-[#0e3b4a] text-white hover:shadow-[2px_2px_0_#e8541e] cursor-pointer shadow-[3px_3px_0_#e8541e]'
-                    : 'bg-white border-[#0e3b4a] text-[#0e3b4a] hover:bg-[#e4efec] cursor-pointer shadow-[3px_3px_0_#5aa6b8] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]'),
+                    : 'bg-white border-[#0e3b4a] text-[#0e3b4a] hover:bg-[#e4efec] cursor-pointer !border-[#0e3b4a]/40 hover:!border-[#0e3b4a]'),
             //A second line needs the room; a single one keeps the row height the board sets
             sublabel ? 'py-1' : 'h-8',
         ]"
@@ -53,6 +53,6 @@
                 {{sublabel}}
             </span>
         </span>
-        <i v-if="sublabel && !disabled" class="text-[9px] opacity-40 fa-solid fa-chevron-right"></i>
+        <i v-if="sublabel && !disabled" class="text-[10px] opacity-60 fa-solid fa-chevron-right"></i>
     </div>
 </template>

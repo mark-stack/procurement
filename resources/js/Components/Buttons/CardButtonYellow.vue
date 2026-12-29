@@ -48,7 +48,7 @@
             getClass = getClass + " cursor-not-allowed border-gray-200 bg-gray-50 text-gray-400";
         }
         else{
-            getClass = getClass + " border-[#0e3b4a] bg-white text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-orange-50 hover:text-[#e8541e] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px] focus-visible:ring-orange-400";
+            getClass = getClass + " border-[#0e3b4a]/40 bg-white text-[#0e3b4a] hover:border-[#0e3b4a] hover:bg-[#e4efec] focus-visible:ring-orange-400";
 
             /*
              * The glow, over the resting border above it rather than instead of it: the animation
@@ -80,6 +80,6 @@
             </span>
         </span>
         <!-- Says the tile opens something, which a bare outlined box does not -->
-        <i v-if="sublabel && !disabled" class="ml-1.5 text-[9px] opacity-40 fa-solid fa-chevron-right"></i>
+        <i v-if="sublabel && !disabled" class="ml-1.5 text-[10px] opacity-60 fa-solid fa-chevron-right"></i>
     </button>
 </template>

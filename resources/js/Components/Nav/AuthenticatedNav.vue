@@ -165,10 +165,10 @@
                     <Link
                         v-if="hasPastBatches"
                         :href="route('past.batches.index')"
-                        title="Past Batches"
+                        title="Past batches"
                         :class="[barLink, isActive(route('past.batches.index')) ? 'bg-[#0e3b4a] text-white' : 'text-[#0e3b4a] hover:text-[#e8541e]']"
                     >
-                        Past Batches
+                        Past batches
                     </Link>
                 </nav>
             </div>
@@ -472,7 +472,7 @@
                                 :class="[panelLink, isActive(route('past.batches.index')) ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-700']"
                             >
                                 <i class="w-4 text-center fa-solid fa-clock-rotate-left"></i>
-                                <span>Past Batches</span>
+                                <span>Past batches</span>
                             </Link>
                         </div>
                     </Transition>
