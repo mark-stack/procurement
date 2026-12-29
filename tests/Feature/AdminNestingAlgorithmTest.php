@@ -564,3 +564,66 @@ it('would be a disaster if an old batch picked up a platform default added after
     expect(App\Services\SupplierGroupCosts::effectiveFor($retained, 'ALUMINIUM_MERCHANT'))->toBe([])
         ->and(App\Services\SupplierGroupCosts::effective($retained))->toBe([]);
 });
+
+it('lists every economic factor on the economics page, with the settings of the business being viewed', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $business->labour_rate_per_hour = 72.50;
+    $business->save();
+
+    $response = $this->actingAs($admin)->get(route('admin.economics', $business->id));
+
+    $response->assertInertia(fn ($page) => $page
+        ->component('AdminEconomics')
+        ->where('business.name', 'Business A')
+        ->has('sections', 2)
+        ->where('sections.0.title', 'Nesting economics')
+        ->where('sections.1.title', 'Remnant storage economics')
+    );
+
+    $sections = $response->viewData('page')['props']['sections'];
+
+    foreach ($sections as $section) {
+        expect($section['factors'])->not->toBeEmpty();
+
+        foreach ($section['factors'] as $factor) {
+            expect($factor['sign'])->toBeIn(['cost', 'credit'])
+                ->and($factor['title'])->not->toBeEmpty()
+                ->and($factor['body'])->not->toBeEmpty();
+        }
+    }
+
+    //A setting a factor names is read off the business, and a key that matches no setting is dropped
+    //quietly - so this is what guards a typo in the lists
+    $labour = collect($sections[0]['factors'])->last()['settings'][0];
+
+    expect($labour['key'])->toBe('labour_rate_per_hour')
+        ->and((float) $labour['value'])->toBe(72.50);
+});
+
+it('would be a disaster if the economics page named a setting that does not exist', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $known = collect(app(App\Http\Controllers\AdminNestingAlgorithmController::class)->settings($business))->pluck('key');
+
+    $source = file_get_contents(app_path('Http/Controllers/AdminEconomicsController.php'));
+    preg_match_all("/'settings' => \[([^\]]*)\]/", $source, $matches);
+
+    $named = collect($matches[1])
+        ->flatMap(fn (string $list) => preg_match_all("/'([a-z0-9_]+)'/", $list, $keys) ? $keys[1] : [])
+        ->unique();
+
+    expect($named)->not->toBeEmpty()
+        ->and($named->diff($known)->values()->all())->toBe([]);
+
+    $this->actingAs($admin)->get(route('admin.economics'))->assertOk();
+});
+
+it('keeps the economics page away from anyone who is not an admin', function () {
+    $business = createBusiness('Business A');
+    $user = createUser(1, $business, false, true);
+
+    $this->actingAs($user)->get(route('admin.economics'))->assertRedirect('/');
+});

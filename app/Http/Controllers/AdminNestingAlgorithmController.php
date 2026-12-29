@@ -213,7 +213,7 @@ class AdminNestingAlgorithmController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function settings(Business $business): array
+    public function settings(Business $business): array
     {
         return [
             [

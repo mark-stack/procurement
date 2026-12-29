@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminBusinessPaidDestroyController;
 use App\Http\Controllers\AdminBusinessPaidStoreController;
 use App\Http\Controllers\AdminCatalogueProposalController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminEconomicsController;
 use App\Http\Controllers\AdminDomainReviewController;
 use App\Http\Controllers\AdminDomainReviewQueueController;
 use App\Http\Controllers\AdminCatalogueReviewController;
@@ -246,6 +247,9 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, 'ver
     //{business?}: the cost settings are per business, so an admin can inspect any of them, but the
     //page explains the algorithm either way and defaults to the admin's own
     Route::get('nesting-algorithm/{business?}', AdminNestingAlgorithmController::class)->name('nesting.algorithm');
+
+    //Economics: every factor the nest weighs, as two checklists. Same optional business as the page above
+    Route::get('economics/{business?}', AdminEconomicsController::class)->name('economics');
 
     /*
      * And writing them, which until now nothing could do. Every coefficient had a column and an
