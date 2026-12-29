@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Business;
-use App\Services\NestingCostModel;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,45 +25,6 @@ class LandingController extends Controller
              * what keeps it.
              */
             "trialDays" => (int) config('billing.trial_days'),
-            'keepVsBuy' => $this->keepVsBuy(),
         ]);
-    }
-
-    /**
-     * The curve the economics section draws: what a remnant is worth against what it costs to keep,
-     * on an empty rack and on a crowded one.
-     *
-     * Taken off the cost model on the platform's default figures rather than typed into the page, so
-     * the picture cannot disagree with the nest. A 20 kg/m section stands in for ordinary structural
-     * steel; the shape is the same for any section and only the dollar scale moves.
-     *
-     * @return array<string, mixed>
-     */
-    private function keepVsBuy(): array
-    {
-        $business = new Business();
-        $reference = 12000;
-        $crowded = 500;
-
-        $empty = new NestingCostModel($business, 20.0, $reference);
-        $full = new NestingCostModel($business, 20.0, $reference, null, $crowded);
-
-        $points = [];
-        for ($length = 1000; $length <= $reference; $length += 250) {
-            $points[] = [
-                'length' => $length,
-                'worth' => round($empty->mmToCost($empty->inventoryValueMm($length)), 2),
-                'keep' => round($empty->minutesToCost($empty->offcutRackMinutes($length)), 2),
-                'keepCrowded' => round($full->minutesToCost($full->offcutRackMinutes($length)), 2),
-            ];
-        }
-
-        return [
-            'points' => $points,
-            'breakEven' => $empty->worthRackingFromMm(),
-            'breakEvenCrowded' => $full->worthRackingFromMm(),
-            'crowded' => $crowded,
-            'comfortable' => (int) $business->offcut_rack_comfortable_count,
-        ];
     }
 }

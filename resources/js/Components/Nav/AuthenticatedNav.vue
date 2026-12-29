@@ -375,6 +375,12 @@
                                     label="Nesting Algorithm"
                                     icon="fa-solid fa-calculator"
                                 />
+                                <!-- Economics: every factor the nest weighs, as checklists -->
+                                <NavButton
+                                    :route="route('admin.economics')"
+                                    label="Economics"
+                                    icon="fa-solid fa-scale-balanced"
+                                />
                                 <!--
                                     Proof
                                     The algorithm page explains what the model charges for; this one runs

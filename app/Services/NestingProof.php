@@ -168,7 +168,7 @@ class NestingProof
                 'title' => 'One bar, four generations',
                 'claim' => 'A single 12,000mm bar covers four separate jobs. Each job cuts into what the one before it left on the rack, so the bar becomes an offcut, then an offcut of that offcut, then an offcut of THAT - and the chain stops itself when the last remnant falls under the scrap threshold.',
                 'watch' => 'The mark in the "banked" block of one step is the piece drawn off the rack in the next.',
-                'section' => ['label' => '150PFC', 'kgPerM' => 17.7],
+                'section' => ['label' => '310UB46', 'kgPerM' => 46.2],
                 'projects' => [
                     1 => ['letter' => 'A', 'name' => 'Mezzanine beams'],
                     2 => ['letter' => 'B', 'name' => 'Handrail posts'],
@@ -212,7 +212,7 @@ class NestingProof
                 'title' => 'Two on the rack, and the right one opens',
                 'claim' => 'With two remnants available and one cut that fits either, the algorithm does not take the first that fits, or the tightest. It prices both and opens the one that leaves the yard better off - then does it again a job later with what that left behind.',
                 'watch' => 'Step 3 has a genuine choice. Both pieces on the rack hold a 700mm cut; only one of them is still worth something afterwards.',
-                'section' => ['label' => '65x65x6 EA', 'kgPerM' => 5.93],
+                'section' => ['label' => '460UB74', 'kgPerM' => 74.6],
                 'projects' => [
                     1 => ['letter' => 'A', 'name' => 'Platform framing'],
                     2 => ['letter' => 'B', 'name' => 'Gantry rail'],
@@ -263,7 +263,7 @@ class NestingProof
                 'title' => 'Four projects, one rack, heavy steel',
                 'claim' => 'A real week: several projects nested together, remnants inherited from jobs that are long finished, and a section where steel is expensive enough that the model works hard to avoid destroying any. Every cut still comes back out of the nest tagged with the project that asked for it.',
                 'watch' => 'Step 1 puts three projects through one bar and empties the inherited rack in the same pass. Follow the letters.',
-                'section' => ['label' => '310UB46', 'kgPerM' => 46.2],
+                'section' => ['label' => '530UB82', 'kgPerM' => 82.0],
                 'projects' => [
                     1 => ['letter' => 'A', 'name' => 'Warehouse portal'],
                     2 => ['letter' => 'B', 'name' => 'Mezzanine floor'],
@@ -321,7 +321,7 @@ class NestingProof
                 'title' => 'A bulk order, then the leftovers',
                 'claim' => 'A job big enough to need several identical bars. Each bar is cut for real and each leaves its own remnant under its own mark - nothing is shared, and nothing is counted once for the lot. Later jobs then draw those remnants, one of which is cut a second time.',
                 'watch' => 'Step 1 orders several bars of the same length. The order is one row but two bars, and the drop of each bar gets its own mark (AAA and AAB) - not one mark for the pair.',
-                'section' => ['label' => '100x100x6 SHS', 'kgPerM' => 16.4],
+                'section' => ['label' => '200x200x9 SHS', 'kgPerM' => 52.3],
                 'projects' => [
                     1 => ['letter' => 'A', 'name' => 'Racking uprights'],
                     2 => ['letter' => 'B', 'name' => 'Bracing struts'],
@@ -348,43 +348,89 @@ class NestingProof
             ],
 
             /*
-             * The threshold itself: a remnant of exactly 1,000mm, and one of 999mm.
+             * The line itself: a remnant of exactly the length a nest racks from, and one a millimetre under.
              *
              * Every other scenario lands comfortably on one side of the line, so a ">" where a ">=" belongs
              * - or the reverse, on either side of the nest/page boundary - could pass all of them. The
-             * rule is "at or over", so the 1,000mm piece is marked and racked and the 999mm piece is
-             * binned. This scenario does not claim a chain: a 1,000mm remnant has nothing to give a
-             * second generation to, and saying so is the point.
+             * rule is "at or over", so the piece on the line is marked and racked and the one a millimetre
+             * under it is binned. This scenario does not claim a chain: a remnant this short has nothing to
+             * give a second generation to, and saying so is the point.
+             *
+             * The line is a section's own, not a constant - the business's threshold or what a remnant
+             * costs to keep, whichever is longer - and it moves with how full the rack is. So the two
+             * cuts are sized from the same cost model the nest uses, one for an empty rack and one for a
+             * rack holding the first remnant, rather than typed in and left to drift.
              */
-            [
-                'key' => 'threshold',
-                'title' => 'On the line: 1,000mm kept, 999mm binned',
-                'chain' => false,
-                'claim' => 'Two bars, one cut so that exactly 1,000mm is left and one so that 999mm is. The first is marked and racked, the second goes in the bin - the rule is "at or over the threshold", and this is the only place it is tested to the millimetre.',
-                'watch' => 'The two drops differ by one millimetre and are treated differently. The last job draws the 1,000mm piece in full.',
-                'section' => ['label' => '75x75x6 EA', 'kgPerM' => 6.85],
-                'projects' => [
-                    1 => ['letter' => 'A', 'name' => 'Frame legs'],
-                    2 => ['letter' => 'B', 'name' => 'Frame rails'],
-                    3 => ['letter' => 'C', 'name' => 'Spacer'],
+            $this->boundaryScenario(),
+        ];
+    }
+
+    /**
+     * Where a nest starts racking a remnant of this section, for a rack already holding this many of it.
+     *
+     * Asked of the cost model with the arguments the nest builds it with - see NestingFormatter::costModel() -
+     * so it is the line the nest will apply and not a second opinion about it.
+     */
+    private function lineFor(float $kgPerM, int $rackCount): int
+    {
+        return (new NestingCostModel(
+            $this->business,
+            $kgPerM,
+            max(self::STOCK_LENGTHS),
+            SupplierGroupCosts::forProduct(null, null),
+            $rackCount,
+        ))->effectiveScrapThresholdMm();
+    }
+
+    /**
+     * The scenario that tests the rack-or-bin line to the millimetre.
+     *
+     * @return array<string, mixed>
+     */
+    private function boundaryScenario(): array
+    {
+        $kgPerM = 82.0;
+        $emptyLine = $this->lineFor($kgPerM, 0);
+        $oneOnRack = $this->lineFor($kgPerM, 1);
+
+        //Two equal legs on a 6,000mm bar, 3mm of kerf each, leave exactly the line
+        $leg = intdiv(6000 - 6 - $emptyLine, 2);
+        //Two rails that leave one millimetre under the line the second job will be judged against
+        $rails = 6000 - 6 - ($oneOnRack - 1);
+        $railA = intdiv($rails, 2);
+        $railB = $rails - $railA;
+
+        $kept = number_format($emptyLine);
+        $binned = number_format($oneOnRack - 1);
+
+        return [
+            'key' => 'threshold',
+            'title' => 'On the line: '.$kept.'mm kept, one millimetre under binned',
+            'chain' => false,
+            'claim' => 'Two bars, one cut so that exactly '.$kept.'mm is left and one so that '.$binned.'mm is. The first is marked and racked, the second goes in the bin - the rule is "at or over the line", and this is the only place it is tested to the millimetre.',
+            'watch' => 'The two drops sit either side of the line and are treated differently. The last job draws the '.$kept.'mm piece in full.',
+            'section' => ['label' => '530UB82', 'kgPerM' => $kgPerM],
+            'projects' => [
+                1 => ['letter' => 'A', 'name' => 'Frame legs'],
+                2 => ['letter' => 'B', 'name' => 'Frame rails'],
+                3 => ['letter' => 'C', 'name' => 'Spacer'],
+            ],
+            'openingRack' => [],
+            'jobs' => [
+                [
+                    'name' => 'Leaves exactly '.$kept.'mm',
+                    'note' => 'Two '.number_format($leg).'mm legs on a 6,000mm bar: '.number_format($leg * 2).'mm of parts and 6mm of kerf leave exactly '.$kept.'mm, which is the shortest piece of this section a nest will rack with the rack empty.',
+                    'lines' => [['project' => 1, 'length' => $leg, 'qty' => 2]],
                 ],
-                'openingRack' => [],
-                'jobs' => [
-                    [
-                        'name' => 'Leaves exactly 1,000mm',
-                        'note' => 'Two 2,497mm legs on a 6,000mm bar: 4,994mm of parts and 6mm of kerf leave exactly 1,000mm.',
-                        'lines' => [['project' => 1, 'length' => 2497, 'qty' => 2]],
-                    ],
-                    [
-                        'name' => 'Leaves 999mm',
-                        'note' => 'A 2,497mm rail and a 2,498mm one: one millimetre more of parts than the first bar, so one millimetre less is left, and the offcut is now under the threshold.',
-                        'lines' => [['project' => 2, 'length' => 2497, 'qty' => 1], ['project' => 2, 'length' => 2498, 'qty' => 1]],
-                    ],
-                    [
-                        'name' => 'Using the 1,000mm piece',
-                        'note' => 'A 997mm spacer fits the racked piece exactly once the saw has taken its 3mm, so nothing is left to mark or bin at all.',
-                        'lines' => [['project' => 3, 'length' => 997, 'qty' => 1]],
-                    ],
+                [
+                    'name' => 'Leaves '.$binned.'mm',
+                    'note' => 'A '.number_format($railA).'mm rail and a '.number_format($railB).'mm one leave '.$binned.'mm. With the first piece on the rack the line is '.number_format($oneOnRack).'mm (every piece on the rack makes the next a little dearer to keep), and this offcut is one millimetre under it.',
+                    'lines' => [['project' => 2, 'length' => $railA, 'qty' => 1], ['project' => 2, 'length' => $railB, 'qty' => 1]],
+                ],
+                [
+                    'name' => 'Using the '.$kept.'mm piece',
+                    'note' => 'A '.number_format($emptyLine - 3).'mm spacer fits the racked piece exactly once the saw has taken its 3mm, so nothing is left to mark or bin at all.',
+                    'lines' => [['project' => 3, 'length' => $emptyLine - 3, 'qty' => 1]],
                 ],
             ],
         ];
@@ -511,7 +557,12 @@ class NestingProof
             for ($i = 0; $i < $consolidated['count']; $i++) {
                 $bar = $consolidated['result'];
                 $drop = (int) $bar['unused'];
-                $banked = $drop >= self::SCRAP_THRESHOLD_MM;
+                /*
+                 * The line the nest recorded on this bar: the business's threshold or what a remnant of this
+                 * section costs to keep, whichever is longer. Read back off the result, not re-derived here.
+                 */
+                $thresholdMm = (int) ($bar['scrap_threshold_mm'] ?? self::SCRAP_THRESHOLD_MM);
+                $banked = $drop >= $thresholdMm;
 
                 $mark = null;
                 if ($banked) {
@@ -530,6 +581,7 @@ class NestingProof
                     drop: $drop,
                     banked: $banked,
                     bankedMark: $mark,
+                    thresholdMm: $thresholdMm,
                 );
             }
         }
@@ -569,6 +621,7 @@ class NestingProof
                 drop: $reusable > 0 ? $reusable : (int) $drawn['scrap']['scrapLength'],
                 banked: $banked,
                 bankedMark: $childMark,
+                thresholdMm: (int) ($source['scrap_threshold_mm'] ?? self::SCRAP_THRESHOLD_MM),
             ) + [
                 'mark' => $sourceMark,
                 'generation' => $generation,
@@ -589,7 +642,7 @@ class NestingProof
      * @param  array<int, array{length: int, letter: string}>  $cuts
      * @return array<string, mixed>
      */
-    private function piece(int $length, array $cuts, int $kerf, int $drop, bool $banked, ?string $bankedMark): array
+    private function piece(int $length, array $cuts, int $kerf, int $drop, bool $banked, ?string $bankedMark, int $thresholdMm = self::SCRAP_THRESHOLD_MM): array
     {
         $segments = [];
 
@@ -620,6 +673,8 @@ class NestingProof
             'kerfMm' => $kerf,
             'dropMm' => $drop,
             'banked' => $banked,
+            //The line this piece's leftover was judged against, as the nest recorded it on the bar
+            'thresholdMm' => $thresholdMm,
             'bankedMark' => $bankedMark,
             'segments' => $segments,
             //Stated so a reader can add it up without reaching for a calculator
@@ -826,9 +881,9 @@ class NestingProof
                     .number_format($scrapMm).'mm binned + '.number_format($closingRackMm).'mm still racked.',
             ],
             [
-                'label' => 'The scrap threshold was applied to every remnant',
+                'label' => 'The rack-or-bin line was applied to every remnant',
                 'passed' => $misthresholded === 0,
-                'detail' => 'Nothing under '.number_format(self::SCRAP_THRESHOLD_MM).'mm was marked and racked; nothing at or over it was binned.',
+                'detail' => 'Nothing under its section\'s line was marked and racked; nothing at or over it was binned. The line is never under '.number_format(self::SCRAP_THRESHOLD_MM).'mm, and rises past it where a remnant would cost more to keep than it is worth.',
             ],
             [
                 /*
@@ -866,8 +921,13 @@ class NestingProof
         $drop = max(0, (int) $piece['dropMm']);
         $banked = (bool) $piece['banked'];
 
-        //Banked under the threshold, or binned at or over it: either way the threshold was not applied
-        $misthresholded = $drop > 0 && $banked === ($drop < self::SCRAP_THRESHOLD_MM);
+        /*
+         * Banked under its line, or binned at or over it: either way the line was not applied. And a line
+         * under the business's own threshold is wrong whatever was done with it, because the threshold is
+         * the minimum - the economics can only raise it.
+         */
+        $thresholdMm = (int) ($piece['thresholdMm'] ?? self::SCRAP_THRESHOLD_MM);
+        $misthresholded = $drop > 0 && ($banked === ($drop < $thresholdMm) || $thresholdMm < self::SCRAP_THRESHOLD_MM);
 
         return [
             'made' => array_map(fn (array $cut) => (int) $cut['length'], $piece['cuts']),

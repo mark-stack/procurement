@@ -14,7 +14,7 @@
              server-rendered description covering the product is right for all of them. If a second
              public page ever wants its own, it belongs in the controller, not duplicated here - two
              descriptions on one document is worse than this one. --}}
-        <meta name="description" content="Steel nesting software that halves cutting waste, so you spend less on steel. Cross-project nesting and offcut tracking, built for Australian fabricators.">
+        <meta name="description" content="Steel nesting software that halves cutting waste, so you spend less on steel. Multi-project nesting and offcut tracking, built for Australian fabricators.">
         <meta property="og:title" content="{{ config('app.name', 'Laravel') }}">
         <meta property="og:description" content="Steel nesting software that halves cutting waste, so you spend less on steel.">
         <meta property="og:type" content="website">

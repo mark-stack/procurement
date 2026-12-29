@@ -99,6 +99,8 @@ it('would be a disaster if an offcut was spent on a cut a smaller one covered', 
         [nestingOffcut(1, 9000), nestingOffcut(2, 2000)],
         [1 => 'A'],
         $business,
+        //Heavy enough that the business's threshold, not the cost of racking it, is what banks a leftover
+        nestingSection(90.0),
     );
 
     expect($result['totals']['oldStock']['total'])->toBe(2000);
@@ -175,6 +177,7 @@ it('would be a disaster if the offcut nesting was not searched along with the pa
         [nestingOffcut(1, 4700), nestingOffcut(2, 4400)],
         [1 => 'A'],
         $business,
+        nestingSection(90.0),
     );
 
     $totals = $result['totals'];
@@ -231,20 +234,24 @@ it('would be a disaster if two offcuts of the same length nested differently by 
  */
 it('would be a disaster if using an offcut you already own scored worse than buying new', function () {
     /**
-     * One 5,000mm cut. Buying a 6,000mm bar leaves 1,000mm; cutting it from an 11,000mm offcut already
-     * in the yard leaves 6,000mm. Both offcuts are banked as offcuts, so neither nest destroys a
-     * millimetre - and counting the whole offcut as "purchased material" reported 45.5% against 83.3%,
+     * One 4,800mm cut. Buying a 6,000mm bar leaves 1,200mm; cutting it from an 11,000mm offcut already
+     * in the yard leaves 6,200mm. Both offcuts are banked as offcuts, so neither nest destroys a
+     * millimetre - and counting the whole offcut as "purchased material" reported 43.6% against 80.0%,
      * failing the 70% check for reusing your own steel.
      *
      * Reuse now scores the better of the two outright, because the offcut is charged only for the
-     * 5,000mm it gave up while the bought bar is charged for all 6,000mm of itself.
+     * 4,800mm it gave up while the bought bar is charged for all 6,000mm of itself.
+     *
+     * The cut is 4,800mm rather than the 5,000mm it once was so the bought bar's leftover is 1,200mm: a
+     * leftover has to clear what it costs to rack as well as the scrap threshold, and 1,000mm of anything
+     * is binned. Heavy section for the same reason.
      */
     $business = nestingBusiness();
     $formatter = new NestingFormatter();
-    $cuts = nestingCuts([[5000, 1]]);
+    $cuts = nestingCuts([[4800, 1]]);
 
-    $withOffcut = $formatter->meterageAlgorithm($cuts, [6000, 9000, 12000], [nestingOffcut(1, 11000)], [1 => 'A'], $business);
-    $without = $formatter->meterageAlgorithm($cuts, [6000, 9000, 12000], [], [1 => 'A'], $business);
+    $withOffcut = $formatter->meterageAlgorithm($cuts, [6000, 9000, 12000], [nestingOffcut(1, 11000)], [1 => 'A'], $business, nestingSection(90.0));
+    $without = $formatter->meterageAlgorithm($cuts, [6000, 9000, 12000], [], [1 => 'A'], $business, nestingSection(90.0));
 
     $statsWith = $formatter->usageStats(['METERAGE' => [(object) ['nested' => $withOffcut]]]);
     $statsWithout = $formatter->usageStats(['METERAGE' => [(object) ['nested' => $without]]]);
@@ -254,12 +261,12 @@ it('would be a disaster if using an offcut you already own scored worse than buy
         ->and($statsWithout['METERAGE']['effectiveEfficiency'])->toBe(100.0);
 
     /*
-     * And the headline figure now says so too. The offcut is charged for the 5,000mm it gave up, not
+     * And the headline figure now says so too. The offcut is charged for the 4,800mm it gave up, not
      * for all 11,000mm of itself, so reuse scores the better of the two outright rather than reading
-     * 45.5% against 83.3% for buying new.
+     * 43.6% against 80.0% for buying new.
      */
     expect($statsWith['METERAGE']['efficiency'])->toBe(100.0)
-        ->and($statsWithout['METERAGE']['efficiency'])->toBe(83.3)
+        ->and($statsWithout['METERAGE']['efficiency'])->toBe(80.0)
         ->and($statsWith['METERAGE']['efficiency'])->toBeGreaterThan($statsWithout['METERAGE']['efficiency']);
 
     //Nothing was bought for the offcut nest, and the offcut is reported apart from purchases
@@ -650,4 +657,72 @@ it("would be a disaster if a nest was built on another business's stock lengths"
     $lengths = (new NestingFormatter())->getPurchasableVariations($spec, 'METERAGE', $business);
 
     expect($lengths)->toBe([9000]);
+});
+
+/**
+ * Not worth racking
+ */
+it('would be a disaster if a leftover that costs more to rack than it is worth was racked anyway', function () {
+    /**
+     * 10,500mm out of a 12,000mm bar leaves 1,500mm. On 50x50x3 angle (2.31kg/m) that is $6.93 of steel
+     * that would be worth $0.89 on the rack, for $5.04 of labour to mark, shift and find it: over the
+     * business's 1,000mm threshold, and still not worth keeping. It goes in the bin.
+     *
+     * The same 1,500mm of 530UB82 is worth $31.47 for $6.54 of labour, so it is racked. Same length,
+     * opposite verdicts - which is the whole reason the line is per section.
+     */
+    $business = nestingBusiness();
+    $formatter = new NestingFormatter();
+    $cuts = nestingCuts([[10500, 1]]);
+
+    $angle = $formatter->meterageAlgorithm($cuts, [12000], [], [1 => 'A'], $business, nestingSection(2.31));
+    $beam = $formatter->meterageAlgorithm($cuts, [12000], [], [1 => 'A'], $business, nestingSection(82.0));
+
+    expect($angle['totals']['newStock']['scrap'])->toBe(1500)
+        ->and($angle['totals']['newStock']['reusable'])->toBe(0)
+        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(3720)
+        ->and($beam['totals']['newStock']['scrap'])->toBe(0)
+        ->and($beam['totals']['newStock']['reusable'])->toBe(1500);
+});
+
+it('would be a disaster if the economics could rack a leftover the business said to bin', function () {
+    /**
+     * The business's threshold is the minimum. A 530UB82 leftover of 1,500mm is worth racking on the
+     * economics alone, but a business that bins anything under 2,000mm has said it does not want one.
+     */
+    $business = nestingBusiness(2000);
+
+    $result = (new NestingFormatter())->meterageAlgorithm(
+        nestingCuts([[10500, 1]]),
+        [12000],
+        [],
+        [1 => 'A'],
+        $business,
+        nestingSection(82.0),
+    );
+
+    expect($result['totals']['newStock']['scrap'])->toBe(1500)
+        ->and($result['totals']['newStock']['reusable'])->toBe(0)
+        ->and($result['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBeGreaterThanOrEqual(2000);
+});
+
+it('would be a disaster if a leftover of an offcut was racked when it was not worth keeping', function () {
+    /**
+     * The same rule for a leftover off a piece already on the rack: 2,000mm of angle cut from a 3,500mm
+     * offcut leaves 1,500mm, which is binned, while the same nest on a beam banks it.
+     */
+    $business = nestingBusiness();
+    $formatter = new NestingFormatter();
+    $cuts = nestingCuts([[2000, 1]]);
+
+    $angle = $formatter->meterageAlgorithm($cuts, [12000], [nestingOffcut(1, 3500)], [1 => 'A'], $business, nestingSection(2.31));
+    $beam = $formatter->meterageAlgorithm($cuts, [12000], [nestingOffcut(1, 3500)], [1 => 'A'], $business, nestingSection(82.0));
+
+    $angleBar = $angle['bestResultOffcuts']['utilisedOffcutBars'][0];
+    $beamBar = $beam['bestResultOffcuts']['utilisedOffcutBars'][0];
+
+    expect($angleBar['offcutFromOffcut']['reusableLength'])->toBe(0)
+        ->and($angleBar['scrap']['scrapLength'])->toBe(1500)
+        ->and($beamBar['offcutFromOffcut']['reusableLength'])->toBe(1500)
+        ->and($beamBar['scrap']['scrapLength'])->toBe(0);
 });

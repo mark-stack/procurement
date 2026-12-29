@@ -161,6 +161,11 @@ class NestingCostModel
     private float $kgPerM;
 
     /**
+     * Memo for effectiveScrapThresholdMm(), which is asked about in the hot loops of the search.
+     */
+    private ?int $effectiveScrapThresholdMm = null;
+
+    /**
      * The length at which an offcut is treated as being as good as stock - the longest bar this nest could
      * have bought. Steel that long is not really an offcut; it is a stock length that happens to be on
      * the rack.
@@ -537,7 +542,46 @@ class NestingCostModel
      */
     public function isBanked(int $dropLengthMm): bool
     {
-        return $dropLengthMm >= $this->scrapThresholdMm;
+        return $dropLengthMm >= $this->effectiveScrapThresholdMm();
+    }
+
+    /**
+     * The length below which a NEW leftover of this section goes in the bin instead of onto the rack.
+     *
+     * The larger of two lines. The business's own scrap_threshold_mm is the minimum: nothing shorter is
+     * ever racked, whatever the economics say. Above it, worthRackingFromMm() is the length at which a
+     * remnant of this section stops costing more to keep than it will ever be worth - marking it,
+     * recording it and shifting it past on every future job, against the share of its steel value it
+     * retains. Racking something this model has already priced as a loss is a labour cost for nothing, and
+     * one more piece for the boilermaker to search through (see crowding()).
+     *
+     * A section nothing pays for at any length (worthRackingFromMm() is null) never banks anything: the
+     * line sits one millimetre past the longest piece this nest could leave.
+     *
+     * Only decides what happens to a leftover being made now. A piece already on the rack is valued by
+     * inventoryValueMm() on the business's own threshold, because it is there whatever this nest thinks of
+     * it - getting it off the rack is the cleanout list's job (Services\OffcutCleanout).
+     */
+    public function effectiveScrapThresholdMm(): int
+    {
+        if ($this->effectiveScrapThresholdMm !== null) {
+            return $this->effectiveScrapThresholdMm;
+        }
+
+        $floor = $this->worthRackingFromMm();
+
+        return $this->effectiveScrapThresholdMm = $floor === null
+            ? $this->referenceLengthMm + 1
+            : max($this->scrapThresholdMm, $floor);
+    }
+
+    /**
+     * What a NEW leftover of this length adds to the rack: its value if it will be racked, nothing if it
+     * goes in the bin.
+     */
+    private function bankedValueMm(int $dropLengthMm): float
+    {
+        return $this->isBanked($dropLengthMm) ? $this->inventoryValueMm($dropLengthMm) : 0.0;
     }
 
     /**
@@ -555,7 +599,8 @@ class NestingCostModel
      */
     public function inventoryValueMm(int $lengthMm): float
     {
-        if (! $this->isBanked($lengthMm)) {
+        //The business's own line, not the effective one: this also values pieces already on the rack
+        if ($lengthMm < $this->scrapThresholdMm) {
             return 0.0;
         }
 
@@ -625,7 +670,7 @@ class NestingCostModel
          */
         $scrapped = $banked ? 0 : $drop;
 
-        return $this->mmToCost($this->inventoryValueMm($offcutLengthMm) * $this->ageFactor($ageDays) - $this->inventoryValueMm($drop))
+        return $this->mmToCost($this->inventoryValueMm($offcutLengthMm) * $this->ageFactor($ageDays) - $this->bankedValueMm($drop))
             + $this->netScrapCost($scrapped)
             + $this->mmToCost($kerfMm)
             + $this->minutesToCost($this->offcutDrawMinutes($offcutLengthMm))
@@ -712,12 +757,12 @@ class NestingCostModel
         foreach ($offcutDraws as $draw) {
             $cost += $this->mmToCost(
                 $this->inventoryValueMm((int) $draw['source']) * $this->ageFactor((int) ($draw['age_days'] ?? 0))
-                - $this->inventoryValueMm((int) $draw['drop']),
+                - $this->bankedValueMm((int) $draw['drop']),
             );
         }
 
         foreach ($barsOpened as $bar) {
-            $cost -= $this->mmToCost($this->inventoryValueMm((int) $bar['drop']));
+            $cost -= $this->mmToCost($this->bankedValueMm((int) $bar['drop']));
         }
 
         /*

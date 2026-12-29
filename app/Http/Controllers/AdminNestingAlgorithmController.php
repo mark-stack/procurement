@@ -213,7 +213,7 @@ class AdminNestingAlgorithmController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function settings(Business $business): array
+    public function settings(Business $business): array
     {
         return [
             [
@@ -221,7 +221,7 @@ class AdminNestingAlgorithmController extends Controller
                 'label' => 'Scrap threshold',
                 'value' => (int) $business->scrap_threshold_mm,
                 'unit' => 'mm',
-                'blurb' => 'An offcut shorter than this is destroyed. At or over it, the offcut is banked and gets a mark. This is the only setting that changes what physically happens in the yard - everything below only changes which plan is chosen.',
+                'blurb' => 'The shortest offcut ever banked: anything shorter is destroyed. It is a minimum, not the whole rule - a leftover is also binned when it would cost more to mark, shift and find than the steel is worth, which for light sections is well over this length (see the floors below). Over both lines the offcut is banked and gets a mark. This setting and the labour figures change what physically happens in the yard; everything else only changes which plan is chosen.',
             ],
             [
                 'key' => 'kerf_mm',
@@ -499,7 +499,9 @@ class AdminNestingAlgorithmController extends Controller
             $points = [];
             for ($i = 0; $i <= $steps; $i++) {
                 $length = (int) round($from + ($span * $i / $steps));
-                $banked = $model->isBanked($length);
+                //Over the business's own threshold: the explainer shows what the curve is worth either side of the
+                //line a nest bins at, so it reads the threshold itself and not NestingCostModel::isBanked()
+                $banked = $length >= (int) $business->scrap_threshold_mm;
 
                 $points[] = [
                     'lengthMm' => $length,
@@ -569,11 +571,13 @@ class AdminNestingAlgorithmController extends Controller
              */
             $rows[] = [
                 'lengthMm' => $length,
-                'banked' => $model->isBanked($length),
+                'banked' => $length >= (int) $business->scrap_threshold_mm,
+                //What a nest does with a leftover this long: racks it only once it pays for its keep
+                'racked' => $model->isBanked($length),
                 'retentionPct' => round($model->retention($length) * 100, 1),
                 'valueMm' => round($model->inventoryValueMm($length)),
                 'worth' => round($model->mmToCost($model->inventoryValueMm($length)), 2),
-                'keepCost' => $model->isBanked($length)
+                'keepCost' => $length >= (int) $business->scrap_threshold_mm
                     ? round($model->minutesToCost($model->offcutRackMinutes($length)), 2)
                     : null,
                 //What binning it instead would cost, after the scrap bin pays its share back

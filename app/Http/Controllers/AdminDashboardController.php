@@ -115,6 +115,7 @@ class AdminDashboardController extends Controller
                 ['label' => 'Users', 'href' => route('admin.users.index')],
                 ['label' => 'Master materials', 'href' => route('admin.materials.index')],
                 ['label' => 'Nesting algorithm', 'href' => route('admin.nesting.algorithm')],
+                ['label' => 'Economics', 'href' => route('admin.economics')],
                 ['label' => 'Notifications log', 'href' => route('admin.notifications.index')],
                 ['label' => 'Measures', 'href' => route('measures.index')],
                 ['label' => 'Proof', 'href' => route('proof')],

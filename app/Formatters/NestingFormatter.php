@@ -1507,6 +1507,7 @@ class NestingFormatter
             $newPieceSpec,
             $packingRandomizer,
             $openStockLength,
+            $costModel->effectiveScrapThresholdMm(),
         );
 
         /*
@@ -1517,7 +1518,7 @@ class NestingFormatter
          * on the rack than the steel saved by not buying it. So both are costed and the cheaper taken.
          */
         $nest = $this->nestFromParts($bestResultOffcuts, $newStock, $costModel);
-        $shrunk = $this->shrinkBars($newStock, $purchasableStockLengths, $business);
+        $shrunk = $this->shrinkBars($newStock, $purchasableStockLengths, $business, $costModel->effectiveScrapThresholdMm());
 
         if ($shrunk !== null) {
             $shrunkNest = $this->nestFromParts($bestResultOffcuts, $shrunk, $costModel);
@@ -1672,6 +1673,14 @@ class NestingFormatter
         //Required cuts from biggest to smallest
         $cutLengthsRequired = $this->sortCutLengthsDescending($cutLengthsRequired);
 
+        /*
+         * Where a leftover stops being worth racking for THIS section - the business's threshold or the
+         * length at which a remnant pays for its keep, whichever is longer. See
+         * NestingCostModel::effectiveScrapThresholdMm().
+         */
+        $costModel ??= new NestingCostModel($business);
+        $scrapThreshold = $costModel->effectiveScrapThresholdMm();
+
         //Nesting
         $nestRequiredCutsIntoOffcuts = $this->nestRequiredCutsIntoOffcuts(
             $offcutInventory,
@@ -1680,7 +1689,7 @@ class NestingFormatter
             $business,
             $random,
             $randomizer,
-            $costModel ?? new NestingCostModel($business),
+            $costModel,
             $fill,
         );
 
@@ -1703,16 +1712,16 @@ class NestingFormatter
                     "offcutId" => $originalOffcut["offcut_id"],
                     "unique_mark" => $originalOffcut["unique_mark"],
                     "batchFromId" => $originalOffcut["batch_from_id"],
-                    "scrap_threshold_mm" => $business->scrap_threshold_mm,
+                    "scrap_threshold_mm" => $scrapThreshold,
                     "cuts" => $originalOffcut["cuts"], //length, projectId, piece_id, letter
                 ],
                 //">=" to match the per-bar test in Actions/Bar/CreateBarsAndOffcuts, which decides
                 //which offcuts actually become records
                 "offcutFromOffcut" => [
-                    "reusableLength" => ($drop >= $business->scrap_threshold_mm) ? $drop : 0,
+                    "reusableLength" => ($drop >= $scrapThreshold) ? $drop : 0,
                 ],
                 "scrap" => [
-                    "scrapLength" => ($drop >= $business->scrap_threshold_mm) ? 0 : $drop,
+                    "scrapLength" => ($drop >= $scrapThreshold) ? 0 : $drop,
                 ],
             ];
         }
@@ -2187,8 +2196,11 @@ class NestingFormatter
         Object|null $newPieceSpec,
         Randomizer $randomizer,
         ?int $openStockLength = null,
+        ?int $scrapThresholdMm = null,
     ): array
     {
+        $scrapThresholdMm ??= (int) $business->scrap_threshold_mm;
+
         // 2C) Start with an empty list of bins
         $utilisedBars = [];
         $tooLong = []; // Cuts that cannot be placed in any stock bar
@@ -2268,6 +2280,7 @@ class NestingFormatter
                         $lettersProjectArray,
                         $business,
                         $newPieceSpec,
+                        $scrapThresholdMm,
                     );
                 }
 
@@ -2288,7 +2301,7 @@ class NestingFormatter
         return [
             "utilisedBars" => $utilisedBars,
             "tooLong" => $tooLong,
-            "sums" => $this->summariseBars($utilisedBars, $business),
+            "sums" => $this->summariseBars($utilisedBars, $business, $scrapThresholdMm),
         ];
     }
 
@@ -2298,8 +2311,9 @@ class NestingFormatter
      * @param  array<int, array<string, mixed>>  $utilisedBars
      * @return array<string, mixed>
      */
-    private function summariseBars(array $utilisedBars, Business $business): array
+    private function summariseBars(array $utilisedBars, Business $business, ?int $scrapThresholdMm = null): array
     {
+        $scrapThresholdMm ??= (int) $business->scrap_threshold_mm;
         $totalPurchasedMaterial = 0;
         $totalUnused = 0;
         $totalReusable = 0;
@@ -2324,7 +2338,7 @@ class NestingFormatter
              * This has to match the per-bar test in Actions/Bar/CreateBarsAndOffcuts, which decides
              * which offcuts actually become records.
              */
-            if($utilisedBar["unused"] >= $business->scrap_threshold_mm){
+            if($utilisedBar["unused"] >= $scrapThresholdMm){
                 $totalReusable = $totalReusable + $utilisedBar["unused"];
             }
             else{
@@ -2370,7 +2384,7 @@ class NestingFormatter
      * @param  array{utilisedBars: array<int, array<string, mixed>>, tooLong: array<int, mixed>, sums: array<string, mixed>}  $newStock
      * @param  array<int, int>  $purchasableStockLengths  ascending
      */
-    private function shrinkBars(array $newStock, array $purchasableStockLengths, Business $business): ?array
+    private function shrinkBars(array $newStock, array $purchasableStockLengths, Business $business, ?int $scrapThresholdMm = null): ?array
     {
         $shrank = false;
 
@@ -2401,7 +2415,7 @@ class NestingFormatter
             return null;
         }
 
-        $newStock['sums'] = $this->summariseBars($newStock['utilisedBars'], $business);
+        $newStock['sums'] = $this->summariseBars($newStock['utilisedBars'], $business, $scrapThresholdMm);
 
         return $newStock;
     }
@@ -2541,6 +2555,7 @@ class NestingFormatter
         array $lettersProjectArray,
         Business $business,
         object|null $newPieceSpec,
+        ?int $scrapThresholdMm = null,
     ): array
     {
         /*
@@ -2554,7 +2569,8 @@ class NestingFormatter
             'bar_length' => $barLength,
             'unused' => $barLength - $cutLength - $kerf,
             'kerf' => $kerf,
-            "scrap_threshold_mm" => $business->scrap_threshold_mm,
+            //The line this bar's leftover is judged against, kept on the bar so it is never re-judged later
+            "scrap_threshold_mm" => $scrapThresholdMm ?? $business->scrap_threshold_mm,
             'pieces' => [[
                 'cutLength' => $cutLength,
                 'projectId' => $projectId,

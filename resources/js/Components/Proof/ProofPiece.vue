@@ -51,7 +51,7 @@
             return 'bg-sky-100 text-sky-900';
         }
 
-        //">=" the scrap threshold, so this is the block that becomes an Offcut row with a mark on it
+        //">=" the line recorded on the bar, so this is the block that becomes an Offcut row with a mark on it
         if(segment.kind === 'banked'){
             return 'bg-emerald-100 text-emerald-900';
         }
