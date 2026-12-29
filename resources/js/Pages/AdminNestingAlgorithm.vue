@@ -510,9 +510,9 @@
                     </div>
 
                     <p class="mb-3 max-w-3xl text-sm leading-relaxed text-gray-700">
-                        An offcut that clears the scrap threshold by a millimetre is banked, but it retains
+                        An offcut that clears the scrap threshold by a millimetre retains
                         <strong class="font-semibold text-gray-900">almost nothing</strong> &mdash; so producing one
-                        is not a win. Value climbs steeply as the offcut gets genuinely usable and flattens towards
+                        is not a win, and the nest bins it instead of racking it (see below). Value climbs steeply as the offcut gets genuinely usable and flattens towards
                         {{ retentionCapPct }}% of the steel, which it never exceeds: an offcut is deferred value on a
                         rack, not steel in a bar.
                     </p>
@@ -520,7 +520,8 @@
                     <p class="mb-4 max-w-3xl rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm leading-relaxed text-gray-700">
                         <strong class="font-semibold text-gray-900">Where the two lines cross is the answer.</strong>
                         Left of it, a remnant of {{ section.label }} costs more in marking, recording and shifting
-                        than it will ever give back. Right of it, it pays for its keep.
+                        than it will ever give back, and a nest bins it rather than racking it. Right of it, it pays for its keep
+                        and is racked.
                         <template v-if="section.worthRackingFromMm !== null">
                             On this section that is
                             <strong class="font-semibold text-gray-900">{{ formatMm(section.worthRackingFromMm) }}</strong>
@@ -800,6 +801,8 @@
                         shorter costs more in marking, recording and shifting than the steel will ever give back. On
                         a heavy beam almost anything over the scrap threshold is worth having, because a metre of it
                         is worth far more than the quarter hour it takes to move.
+                        A nest applies this line to every leftover it makes: the scrap threshold is the minimum, and
+                        a section's own floor is the larger of the two.
                     </p>
 
                     <div class="overflow-x-auto">

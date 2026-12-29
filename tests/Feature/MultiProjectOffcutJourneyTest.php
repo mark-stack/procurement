@@ -278,16 +278,19 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
     /*
      * Stage 5: two more projects, nested against that inventory.
      *
-     *   Project D: 1 of 3,000  ->  cut out of the banked 4,000mm offcut, leaving 1,000mm
-     *   Project E: 1 of 8,000  ->  longer than anything on the shelf, so a 9m bar is bought
+     *   Project D: 1 of 2,500  ->  cut out of the banked 4,000mm offcut, leaving 1,500mm
+     *   Project E: 1 of 7,500  ->  longer than anything on the shelf, so a 9m bar is bought, leaving 1,500mm
+     *
+     * 1,500mm because a leftover has to clear what it costs to rack as well as the scrap threshold: for
+     * 200PFC that is about 1,280mm, and the 1,000mm these used to leave is binned.
      *
      * The projects from round 1 are on a batch now, so none of their pieces may be nested again.
      */
     $projectD = createProject($user);
     $projectE = createProject($user);
 
-    createPieces(sampleBOM($projectD, $dataClassificationService, [[3000, 1]]), $projectD, $dataClassificationService);
-    createPieces(sampleBOM($projectE, $dataClassificationService, [[8000, 1]]), $projectE, $dataClassificationService);
+    createPieces(sampleBOM($projectD, $dataClassificationService, [[2500, 1]]), $projectD, $dataClassificationService);
+    createPieces(sampleBOM($projectE, $dataClassificationService, [[7500, 1]]), $projectE, $dataClassificationService);
 
     $suggestedTwo = $this->get(route('suggested.nesting'));
     $suggestedTwo->assertStatus(200);
@@ -302,8 +305,8 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
     $suggestedCutsTwo = everyCutInNest($suggestedNestTwo);
 
     $requiredTwo = [
-        $projectD->id.' x 3000' => 1,
-        $projectE->id.' x 8000' => 1,
+        $projectD->id.' x 2500' => 1,
+        $projectE->id.' x 7500' => 1,
     ];
     ksort($requiredTwo);
 
@@ -324,13 +327,13 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
         ->and($offcutBar['sourceOffcut']['unique_mark'])->toBe($drop->unique_mark)
         ->and($offcutBar['sourceOffcut']['batchFromId'])->toEqual($batchOne->id)
         ->and($offcutBar['sourceOffcut']['offcutLength'])->toEqual(4000)
-        ->and($offcutBar['sourceOffcut']['cutLength'])->toBe(3000)
+        ->and($offcutBar['sourceOffcut']['cutLength'])->toBe(2500)
         ->and($offcutBar['sourceOffcut']['cuts'])->toHaveCount(1)
         ->and($offcutBar['sourceOffcut']['cuts'][0]['projectId'])->toBe($projectD->id)
         ->and($offcutBar['sourceOffcut']['cuts'][0]['letter'])->toBe($lettersTwo[$projectD->id])
         ->and($offcutBar['sourceOffcut']['cutLength'] + $offcutBar['sourceOffcut']['kerfLength'])
         ->toBeLessThanOrEqual($offcutBar['sourceOffcut']['offcutLength'])
-        ->and($offcutBar['offcutFromOffcut']['reusableLength'])->toBe(1000)
+        ->and($offcutBar['offcutFromOffcut']['reusableLength'])->toBe(1500)
         ->and($offcutBar['scrap']['scrapLength'])->toBe(0);
 
     //Project E's piece comes out of new stock, because no offcut in the yard could hold it
@@ -343,8 +346,8 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
         ->toMatchArray([
             'totalPurchasedMaterial' => 9000,
             'totalOffcutMaterial' => 4000,
-            'totalUsedMaterial' => 11000,
-            'totalReusable' => 2000,
+            'totalUsedMaterial' => 10000,
+            'totalReusable' => 3000,
             'totalKerf' => 0,
             'totalScrap' => 0,
         ]);
@@ -371,7 +374,7 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
     //What was left of it: cut from an offcut, so it has no bar and its provenance is the chain
     $offcutOfOffcut = Offcut::query()->where('offcut_from_id', $drop->id)->sole();
 
-    expect($offcutOfOffcut->length)->toEqual(1000)
+    expect($offcutOfOffcut->length)->toEqual(1500)
         ->and($offcutOfOffcut->bar_id)->toBeNull()
         ->and($offcutOfOffcut->batch_from_id)->toEqual($batchTwo->id)
         ->and($offcutOfOffcut->batch_to_id)->toBeNull()
@@ -386,7 +389,7 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
         ->whereNull('offcut_from_id')
         ->sole();
 
-    expect($offcutFromNewBar->length)->toEqual(1000)
+    expect($offcutFromNewBar->length)->toEqual(1500)
         ->and($offcutFromNewBar->bar_id)->not->toBeNull();
 
     /*
@@ -398,8 +401,8 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
         ->and(Offcut::find($rivalOffcut->id)->batch_to_id)->toBeNull();
 
     /*
-     * The steel balances end to end: three 9m bars bought, 25,000mm of it cut into finished pieces
-     * for five projects, and 2,000mm still on the shelf. Nothing was destroyed and nothing appeared.
+     * The steel balances end to end: three 9m bars bought, 24,000mm of it cut into finished pieces
+     * for five projects, and 3,000mm still on the shelf. Nothing was destroyed and nothing appeared.
      */
     $bars = Bar::query()->whereIn('batch_id', [$batchOne->id, $batchTwo->id]);
     $boughtMm = (int) $bars->sum('length');
@@ -418,8 +421,8 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
 
     expect($bars->count())->toBe(3)
         ->and($boughtMm)->toBe(27000)
-        ->and($cutMm)->toBe(25000)
-        ->and($onTheShelfMm)->toBe(2000)
+        ->and($cutMm)->toBe(24000)
+        ->and($onTheShelfMm)->toBe(3000)
         ->and($cutMm + $onTheShelfMm)->toBe($boughtMm);
 
     /*

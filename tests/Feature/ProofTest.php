@@ -127,14 +127,16 @@ it('gives every bar in a consolidated order its own mark', function () {
         ->and($bars[0]['bankedMark'])->not->toBe($bars[1]['bankedMark']);
 });
 
-it('racks a remnant of exactly the threshold and bins one a millimetre under it', function () {
+it('racks a remnant of exactly the line and bins one a millimetre under it', function () {
     $threshold = collect((new NestingProof)->scenarios())->firstWhere('key', 'threshold');
 
     $kept = $threshold['steps'][0]['bars'][0];
     $binned = $threshold['steps'][1]['bars'][0];
 
-    expect($kept['dropMm'])->toBe(NestingProof::SCRAP_THRESHOLD_MM)
+    //The line is the section's own, and never under the business's threshold
+    expect($kept['thresholdMm'])->toBeGreaterThanOrEqual(NestingProof::SCRAP_THRESHOLD_MM)
+        ->and($kept['dropMm'])->toBe($kept['thresholdMm'])
         ->and($kept['banked'])->toBeTrue()
-        ->and($binned['dropMm'])->toBe(NestingProof::SCRAP_THRESHOLD_MM - 1)
+        ->and($binned['dropMm'])->toBe($binned['thresholdMm'] - 1)
         ->and($binned['banked'])->toBeFalse();
 });

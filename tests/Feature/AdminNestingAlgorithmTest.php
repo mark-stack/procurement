@@ -201,7 +201,8 @@ it('would be a disaster if the curve drawn was not the curve the nest is scored 
         //Every point on every curve sampled from the model itself
         foreach ($curve['points'] as $point) {
             expect($point['retention'])->toBe(round($model->retention($point['lengthMm']), 4))
-                ->and($point['banked'])->toBe($model->isBanked($point['lengthMm']))
+                //Over the business's own threshold: the curve is drawn either side of the line a nest bins at
+                ->and($point['banked'])->toBe($point['lengthMm'] >= (int) $business->scrap_threshold_mm)
                 ->and($point['worth'])->toBe(round($model->mmToCost($model->inventoryValueMm($point['lengthMm'])), 2));
         }
 

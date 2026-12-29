@@ -10,11 +10,14 @@ use Illuminate\Support\Collection;
 /**
  * The offcuts that have stopped earning their place on the rack, for a human to weigh in.
  *
- * Nesting will not do this. The cost model prices a remnant honestly - what it retains against the
- * labour of keeping it - but once a drop has cleared the scrap threshold, banking it is always
- * cheaper than binning it: the bin pays back about 13% and destroys the rest, so binning a 1.2m
- * angle stub writes off $11.90 of steel to dodge $5 of handling. That arithmetic never changes, so
- * the nest can never be the thing that clears the rack.
+ * Nesting no longer racks a stub that is under its own section's floor - a new leftover shorter than
+ * NestingCostModel::effectiveScrapThresholdMm() goes in the bin at the saw, so nothing below the line
+ * is added to the rack from now on. What reaches this list is what that rule did not touch: stubs
+ * racked before it, stubs racked on settings that have since moved (a dearer labour rate or a cheaper
+ * steel price raises the floor), and the rest below.
+ *
+ * Nesting still cannot clear what is already on the rack. Drawing on a stub is the only thing it does
+ * to one, and it only draws on a stub when a cut fits.
  *
  * What changes is time. A stub that a nest draws on next month cost nobody anything; the identical
  * stub still sitting there four quarters later has been marked, shifted and looked past enough

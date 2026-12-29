@@ -141,7 +141,7 @@
                     <p class="mt-1">
                         <template v-if="allChecksPass">
                             Every cut asked for was made, every bar and offcut balances to the millimetre, no steel
-                            appeared or vanished across any run, the scrap threshold was applied to every remnant,
+                            appeared or vanished across any run, the rack-or-bin line was applied to every remnant,
                             and wherever a chain was claimed, an offcut cut from an offcut came back and was cut again.
                         </template>
                         <template v-else>
@@ -157,8 +157,9 @@
                 <p>
                     <strong class="font-semibold text-gray-800">What is real here.</strong>
                     Each plan comes out of the nesting algorithm itself, and the rule deciding which remnants get a
-                    mark is the one the application applies when it writes them: at or over the scrap threshold it is
-                    banked, under it goes in the bin.
+                    mark is the one the application applies when it writes them: at or over its section's line it is
+                    banked, under it goes in the bin. The line is the scrap threshold or what a remnant of that
+                    section costs to keep, whichever is longer.
                 </p>
                 <p class="mt-2">
                     <strong class="font-semibold text-gray-800">What is not.</strong>
@@ -170,7 +171,7 @@
 
                 <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
                     <div>
-                        <dt class="inline font-semibold text-gray-700">Scrap threshold</dt>
+                        <dt class="inline font-semibold text-gray-700">Scrap threshold (minimum)</dt>
                         <dd class="inline tabular-nums"> {{ formatMm(settings.scrapThresholdMm) }}</dd>
                     </div>
                     <div>
@@ -265,7 +266,7 @@
                     </span>
                     <span class="inline-flex items-center gap-1.5">
                         <span class="inline-block h-3 w-6 rounded-sm border border-gray-900 bg-rose-100"></span>
-                        Binned: under the scrap threshold
+                        Binned: under the rack-or-bin line
                     </span>
                     <span class="inline-flex items-center gap-1.5">
                         <span class="inline-block h-4 w-0.5 bg-gray-900"></span>
