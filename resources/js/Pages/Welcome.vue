@@ -175,8 +175,13 @@
             label: "1,500mm of 50x3 EA",
             decision: "Scrap",
             tilt: -9,
-            deductions: [{label: "Keeping it on the rack", amount: "$5.04"}],
-            credits: [{label: "Offcut value banked", amount: "$0.89"}],
+            deductions: [
+                {label: "Marking it", amount: "$5.00"},
+                {label: "Handling (3.5kg)", amount: "$0.04"},
+            ],
+            credits: [{label: "Offcut value banked", detail: "$6.93 of steel × 12.8% kept", amount: "$0.89"}],
+            deductionTotal: "$5.04",
+            creditTotal: "$0.89",
             note: "1,500mm of 50x50x3 angle is 3.5kg, $6.93 of steel. Banked it is worth $0.89, which doesn't cover the $5.04 of labour to mark, shift and find it. Binned, $0.90 comes back and the rack stays clear.",
         },
         {
@@ -184,8 +189,13 @@
             label: "1,500mm of 530UB82",
             decision: "Keep",
             tilt: 9,
-            deductions: [{label: "Keeping it on the rack", amount: "$6.54"}],
-            credits: [{label: "Offcut value banked", amount: "$31.47"}],
+            deductions: [
+                {label: "Marking it", amount: "$5.00"},
+                {label: "Handling (123kg)", amount: "$1.54"},
+            ],
+            credits: [{label: "Offcut value banked", detail: "$246.00 of steel × 12.8% kept", amount: "$31.47"}],
+            deductionTotal: "$6.54",
+            creditTotal: "$31.47",
             note: "1,500mm of 530UB82 is 123kg, $246.00 of steel. Banked, it is worth $31.47 on the rack for $6.54 of labour to look after it, so it stays. The same length of light angle goes in the bin.",
         },
     ];
@@ -360,9 +370,9 @@
                     >{{ item.label }}</button>
                 </div>
 
-                <div class="relative mx-auto h-[17rem] max-w-2xl" :style="{ '--tilt': scaleTilt + 'deg' }">
+                <div class="relative mx-auto h-[21rem] max-w-2xl" :style="{ '--tilt': scaleTilt + 'deg' }">
                     <!-- Pivot post and base -->
-                    <div class="absolute left-1/2 top-8 w-2 h-[14.25rem] -translate-x-1/2 bg-[#0e3b4a]"></div>
+                    <div class="absolute left-1/2 top-8 w-2 h-[18.25rem] -translate-x-1/2 bg-[#0e3b4a]"></div>
                     <div class="absolute left-1/2 bottom-0 w-32 h-3 -translate-x-1/2 rounded bg-[#0e3b4a]"></div>
 
                     <!-- The decision, sat on top of the pivot -->
@@ -378,7 +388,7 @@
                         <div class="absolute left-0 top-1 w-36 sm:w-52 scale-pan">
                             <div class="mx-auto w-24 h-10 border-x-2 border-t-2 border-[#0e3b4a] rounded-t-full opacity-60"></div>
                             <div class="p-3 text-left bg-white border-2 border-[#0e3b4a] rounded-b-2xl">
-                                <div class="mb-2 text-xs font-bold tracking-wide text-center uppercase text-[#e8541e]">Deductions</div>
+                                <div class="mb-2 text-xs font-bold tracking-wide text-center uppercase text-[#e8541e]">Cost to keep</div>
                                 <ul class="space-y-2">
                                     <li v-for="item in scaleCase.deductions" :key="item.label" class="flex items-start gap-2 text-xs text-[#0e3b4a]">
                                         <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white rounded-full bg-[#e8541e] shrink-0" aria-hidden="true">&minus;</span>
@@ -386,20 +396,22 @@
                                         <strong class="whitespace-nowrap">&minus;{{ item.amount }}</strong>
                                     </li>
                                 </ul>
+                                <div class="flex justify-between pt-2 mt-2 text-xs font-bold border-t border-[#0e3b4a]/30 text-[#e8541e]"><span>Total</span><span>&minus;{{ scaleCase.deductionTotal }}</span></div>
                             </div>
                         </div>
                         <!-- Right pan: credits -->
                         <div class="absolute right-0 top-1 w-36 sm:w-52 scale-pan scale-pan-right">
                             <div class="mx-auto w-24 h-10 border-x-2 border-t-2 border-[#0e3b4a] rounded-t-full opacity-60"></div>
                             <div class="p-3 text-left bg-white border-2 border-[#0e3b4a] rounded-b-2xl">
-                                <div class="mb-2 text-xs font-bold tracking-wide text-center uppercase text-[#0e3b4a]">Credits</div>
+                                <div class="mb-2 text-xs font-bold tracking-wide text-center uppercase text-[#0e3b4a]">Value of keeping</div>
                                 <ul class="space-y-2">
                                     <li v-for="item in scaleCase.credits" :key="item.label" class="flex items-start gap-2 text-xs text-[#0e3b4a]">
                                         <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white rounded-full bg-[#0e3b4a] shrink-0" aria-hidden="true">+</span>
-                                        <span class="grow">{{ item.label }}</span>
+                                        <span class="grow">{{ item.label }}<span v-if="item.detail" class="block text-[0.7rem] text-gray-500">{{ item.detail }}</span></span>
                                         <strong class="whitespace-nowrap">+{{ item.amount }}</strong>
                                     </li>
                                 </ul>
+                                <div class="flex justify-between pt-2 mt-2 text-xs font-bold border-t border-[#0e3b4a]/30 text-[#0e3b4a]"><span>Total</span><span>+{{ scaleCase.creditTotal }}</span></div>
                             </div>
                         </div>
                     </div>
