@@ -186,11 +186,3 @@ it('would be a disaster if a stale offcut was drawn at the same price as a fresh
 
     expect($model->openOffcutCost(5000, 2000, 0, 720))->toBeLessThan($model->openOffcutCost(5000, 2000, 0, 0));
 });
-
-it('would be a disaster if the landing page drew a keep-versus-buy curve the cost model would not', function () {
-    $this->get('/')->assertInertia(fn ($page) => $page
-        ->has('keepVsBuy.points')
-        ->where('keepVsBuy.breakEven', fn ($length) => $length > 0)
-        ->where('keepVsBuy.breakEvenCrowded', fn ($crowded) => $crowded > 1320)
-    );
-});

@@ -1,7 +1,7 @@
 <script setup>
     //General Imports
     import {Head, Link, usePage} from '@inertiajs/vue3';
-    import {computed, reactive} from "vue";
+    import {computed, onMounted, reactive, ref} from "vue";
 
     //Component Imports
     import SavingsCalculator from "@/Components/SavingsCalculator.vue";
@@ -15,50 +15,6 @@
     const props = defineProps({
         //config('billing.trial_days') - what a signup will actually be granted
         trialDays: Number,
-        //The keep-versus-buy curve, off the cost model - see LandingController::keepVsBuy()
-        keepVsBuy: Object,
-    });
-
-    /*
-     * Chart geometry, in viewBox units; the svg scales to its container. Left and bottom margins hold
-     * the axis labels, the right margin holds the direct line labels so there is no legend to decode.
-     */
-    const chart = { width: 640, height: 320, left: 52, right: 150, top: 16, bottom: 44 };
-
-    const keepChart = computed(() => {
-        const data = props.keepVsBuy;
-
-        if (!data?.points?.length) {
-            return null;
-        }
-
-        const plotWidth = chart.width - chart.left - chart.right;
-        const plotHeight = chart.height - chart.top - chart.bottom;
-        const minX = data.points[0].length;
-        const maxX = data.points[data.points.length - 1].length;
-        const rawMax = Math.max(...data.points.map(point => point.worth));
-        //A round top to the axis, so the ticks fall on tidy dollar figures
-        const step = rawMax > 200 ? 100 : 50;
-        const maxY = Math.ceil(rawMax / step) * step;
-
-        const x = length => chart.left + ((length - minX) / (maxX - minX)) * plotWidth;
-        const y = dollars => chart.top + plotHeight - (dollars / maxY) * plotHeight;
-        const line = key => data.points
-            .map((point, index) => `${index === 0 ? 'M' : 'L'}${x(point.length).toFixed(1)},${y(point[key]).toFixed(1)}`)
-            .join(' ');
-        const last = data.points[data.points.length - 1];
-
-        return {
-            x, y,
-            worthPath: line('worth'),
-            keepPath: line('keep'),
-            crowdedPath: line('keepCrowded'),
-            xTicks: [2000, 4000, 6000, 8000, 10000, 12000],
-            yTicks: Array.from({length: maxY / step + 1}, (_, index) => index * step),
-            plotBottom: chart.top + plotHeight,
-            plotRight: chart.width - chart.right,
-            ends: {worth: y(last.worth), keep: y(last.keep), crowded: y(last.keepCrowded)},
-        };
     });
 
     //Form
@@ -142,43 +98,105 @@
         grow - every figure here is a real coefficient out of App\Services\NestingCostModel, and the
         defaults quoted are that class's DEFAULTS, which are also the businesses table column defaults.
     */
-    const materialFactors = [
+    const economicFactors = [
         {
+            sign: "-",
             title: "Steel bought",
             body: "Millimetres become kilograms through the section's mass per metre, then dollars through your steel price. The only line you actually pay money out on.",
         },
         {
+            sign: "-",
             title: "Steel destroyed",
-            body: "Any offcut shorter than your scrap threshold goes in the bin, wherever it came from. Credited back at your scrap recovery rate, because the merchant weighs it in — so binning a bad remnant costs about seven eighths of the steel, not all of it.",
+            body: "Any offcut shorter than your scrap threshold goes in the bin, wherever it came from. The steel is gone, so it is counted against the plan.",
         },
         {
+            sign: "+",
+            title: "Scrap recovered",
+            body: "The merchant weighs the binned steel in, so it is credited back at your scrap recovery rate. Binning a bad remnant costs about seven eighths of the steel, not all of it.",
+        },
+        {
+            sign: "-",
             title: "Saw kerf",
             body: "Costed as material, with no scrap credit. Swarf mixed with coolant is not something anyone buys back.",
         },
         {
+            sign: "-",
             title: "Offcut value given up",
-            body: "Drawing a length off the rack spends what it was worth and earns back whatever the new offcut is worth. Cutting a 2,000mm stub down to 1,500mm gives up very little; taking the same 500mm off a 9,000mm length gives up a great deal.",
+            body: "Drawing a length off the rack spends what it was worth. Cutting a 2,000mm stub down to 1,500mm gives up very little; taking the same 500mm off a 9,000mm length gives up a great deal.",
         },
-    ];
-
-    const labourFactors = [
         {
+            sign: "+",
+            title: "Offcut value banked",
+            body: "Whatever the new offcut is worth goes back on the rack and is credited to the plan, which is why leaving a long, useful length behind can beat binning it.",
+        },
+        {
+            sign: "-",
             title: "Every saw cut",
-            body: "A base time plus time that scales with mass per metre — how much section the blade has to get through. A cut is a cut whatever the length of the piece.",
+            body: "A base time plus time that scales with mass per metre, how much section the blade has to get through. A cut is a cut whatever the length of the piece.",
         },
         {
+            sign: "-",
             title: "Fetching an offcut",
             body: "Finding it in the rack, reading its mark and getting it to the saw. Scales with the weight of the piece being moved.",
         },
         {
+            sign: "-",
             title: "Handling a new bar",
             body: "Off the lift and over to the saw. A 6m angle is carried; a 12m 500UB at over a tonne is a crane, slings and a second person.",
         },
         {
-            title: "The rack, for the life of the piece",
-            body: "Every offcut you keep has to be marked, recorded and shifted out of the way on every future job. Charged when an offcut goes on the rack, and credited when you consume a stub outright and retire the mark for good.",
+            sign: "-",
+            title: "Keeping an offcut on the rack",
+            body: "Every offcut you keep has to be marked, recorded and shifted out of the way on every future job. Charged when an offcut goes on the rack.",
+        },
+        {
+            sign: "+",
+            title: "Retiring a stub for good",
+            body: "Consuming a stub outright retires its mark, and the rack labour it would have cost on every future job is credited back.",
         },
     ];
+
+    /*
+     * The balance: the same 1,500mm length of a light angle and of a heavy beam, at the platform defaults
+     * ($2,000/t steel, $50/h labour, 13% scrap recovery, 1,000mm scrap threshold, an empty rack). Every
+     * dollar figure is read off Services\NestingCostModel - mmToCost(), inventoryValueMm() and
+     * offcutRackMinutes() - with kg/m from the catalogue, not typed from memory, so if a default or a
+     * catalogue mass moves these have to be re-read:
+     *
+     *   50x50x3 EA (2.31kg/m)  1,500mm  steel $6.93    banked $0.89   rack labour $5.04   floor 3,720mm
+     *   530UB82 (82kg/m)       1,500mm  steel $246.00  banked $31.47  rack labour $6.54   floor 1,040mm
+     *
+     * The floor is worthRackingFromMm(): the shortest piece of that section worth racking. 1,500mm is under
+     * the angle's and over the beam's, which is the whole point - same length, opposite verdicts.
+     */
+    const scaleCases = [
+        {
+            key: "scrap",
+            label: "1,500mm of 50x3 EA",
+            decision: "Scrap",
+            tilt: -9,
+            deductions: [{label: "Keeping it on the rack", amount: "$5.04"}],
+            credits: [{label: "Offcut value banked", amount: "$0.89"}],
+            note: "1,500mm of 50x50x3 angle is 3.5kg, $6.93 of steel. Banked it is worth $0.89, which doesn't cover the $5.04 of labour to mark, shift and find it. Binned, $0.90 comes back and the rack stays clear.",
+        },
+        {
+            key: "keep",
+            label: "1,500mm of 530UB82",
+            decision: "Keep",
+            tilt: 9,
+            deductions: [{label: "Keeping it on the rack", amount: "$6.54"}],
+            credits: [{label: "Offcut value banked", amount: "$31.47"}],
+            note: "1,500mm of 530UB82 is 123kg, $246.00 of steel. Banked, it is worth $31.47 on the rack for $6.54 of labour to look after it, so it stays. The same length of light angle goes in the bin.",
+        },
+    ];
+
+    const activeScale = ref("scrap");
+    const scaleSettled = ref(false);
+    const scaleCase = computed(() => scaleCases.find(item => item.key === activeScale.value));
+    //Starts level and tips once mounted, so the beam visibly settles rather than arriving already tilted
+    const scaleTilt = computed(() => scaleSettled.value ? scaleCase.value.tilt : 0);
+
+    onMounted(() => requestAnimationFrame(() => { scaleSettled.value = true; }));
 
     const costModelRules = [
         {
@@ -312,7 +330,7 @@
         <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
             <div class="max-w-4xl mb-12 md:mx-auto sm:text-center">
                 <h2 class="max-w-4xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
-                    Cutting the waste means cutting the dollars
+                    Keep vs scrap economics
                 </h2>
                 <p class="text-base text-gray-700 md:text-lg">
                     Waste is not millimetres, it is money, and the two do not move together. Saving 500mm of
@@ -322,57 +340,95 @@
                     full of metre-long stubs nobody will ever cut, and no less steel going out the door.
                 </p>
                 <p class="mt-4 text-base text-gray-700 md:text-lg">
-                    So every candidate nest here is scored in <strong>dollars</strong>. Material converts through the
-                    section's mass and your steel price; labour converts through a duration and your hourly rate.
-                    Best of a thousand combinations means the cheapest to actually produce — which is what makes
-                    what comes off your waste the part that was costing you something.
+                    So every candidate nest here is scored in <strong>dollars</strong>. Each factor below either
+                    <strong>deducts</strong> from a plan or <strong>credits</strong> it, and the best of a thousand
+                    combinations is the cheapest to actually produce.
                 </p>
             </div>
 
-            <div class="grid max-w-screen-lg gap-8 mx-auto lg:grid-cols-2">
-                <!-- Material -->
-                <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#0e3b4a] sm:p-8">
-                    <h3 class="pb-4 mb-6 text-2xl font-extrabold text-[#0e3b4a] border-b">
-                        Material it consumes
-                    </h3>
-                    <ul class="space-y-6">
-                        <li v-for="factor in materialFactors" :key="factor.title" class="flex">
-                            <div class="mt-1 mr-4 shrink-0">
-                                <div class="flex items-center justify-center w-8 h-8 rounded-full bg-white border-2 border-[#0e3b4a]">
-                                    <svg class="w-5 h-5 text-[#0e3b4a]" stroke="currentColor" viewBox="0 0 52 52">
-                                        <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
-                                    </svg>
-                                </div>
-                            </div>
-                            <div>
-                                <h6 class="mb-1 text-lg font-bold leading-6">{{ factor.title }}</h6>
-                                <p class="text-sm text-gray-700">{{ factor.body }}</p>
-                            </div>
-                        </li>
-                    </ul>
+            <!-- The balance: deductions weigh down the left pan, credits the right, and the beam shows the verdict -->
+            <div class="max-w-screen-lg mx-auto mb-12 text-center">
+                <div class="flex flex-wrap justify-center gap-2 mb-6" role="group" aria-label="Example offcut">
+                    <button
+                        v-for="item in scaleCases"
+                        :key="item.key"
+                        type="button"
+                        class="px-4 py-2 text-sm font-semibold border-2 border-[#0e3b4a] rounded-full"
+                        :class="activeScale === item.key ? 'bg-[#0e3b4a] text-white' : 'bg-white text-[#0e3b4a]'"
+                        :aria-pressed="activeScale === item.key"
+                        @click="activeScale = item.key"
+                    >{{ item.label }}</button>
                 </div>
 
-                <!-- Labour -->
-                <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#0e3b4a] sm:p-8">
-                    <h3 class="pb-4 mb-6 text-2xl font-extrabold text-[#0e3b4a] border-b">
-                        Time it takes
-                    </h3>
-                    <ul class="space-y-6">
-                        <li v-for="factor in labourFactors" :key="factor.title" class="flex">
-                            <div class="mt-1 mr-4 shrink-0">
-                                <div class="flex items-center justify-center w-8 h-8 rounded-full bg-white border-2 border-[#0e3b4a]">
-                                    <svg class="w-5 h-5 text-[#0e3b4a]" stroke="currentColor" viewBox="0 0 52 52">
-                                        <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
-                                    </svg>
-                                </div>
+                <div class="relative mx-auto h-[17rem] max-w-2xl" :style="{ '--tilt': scaleTilt + 'deg' }">
+                    <!-- Pivot post and base -->
+                    <div class="absolute left-1/2 top-8 w-2 h-[14.25rem] -translate-x-1/2 bg-[#0e3b4a]"></div>
+                    <div class="absolute left-1/2 bottom-0 w-32 h-3 -translate-x-1/2 rounded bg-[#0e3b4a]"></div>
+
+                    <!-- The decision, sat on top of the pivot -->
+                    <div
+                        class="absolute left-1/2 top-0 z-10 px-5 py-1 text-lg font-extrabold text-white -translate-x-1/2 rounded-full whitespace-nowrap scale-decision"
+                        :class="activeScale === 'keep' ? 'bg-[#0e3b4a]' : 'bg-[#e8541e]'"
+                        aria-live="polite"
+                    >{{ scaleCase.decision }}</div>
+
+                    <!-- Beam -->
+                    <div class="absolute top-[3.25rem] left-[22%] right-[22%] h-2 rounded bg-[#0e3b4a] scale-beam">
+                        <!-- Left pan: deductions -->
+                        <div class="absolute left-0 top-1 w-36 sm:w-52 scale-pan">
+                            <div class="mx-auto w-24 h-10 border-x-2 border-t-2 border-[#0e3b4a] rounded-t-full opacity-60"></div>
+                            <div class="p-3 text-left bg-white border-2 border-[#0e3b4a] rounded-b-2xl">
+                                <div class="mb-2 text-xs font-bold tracking-wide text-center uppercase text-[#e8541e]">Deductions</div>
+                                <ul class="space-y-2">
+                                    <li v-for="item in scaleCase.deductions" :key="item.label" class="flex items-start gap-2 text-xs text-[#0e3b4a]">
+                                        <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white rounded-full bg-[#e8541e] shrink-0" aria-hidden="true">&minus;</span>
+                                        <span class="grow">{{ item.label }}</span>
+                                        <strong class="whitespace-nowrap">&minus;{{ item.amount }}</strong>
+                                    </li>
+                                </ul>
                             </div>
-                            <div>
-                                <h6 class="mb-1 text-lg font-bold leading-6">{{ factor.title }}</h6>
-                                <p class="text-sm text-gray-700">{{ factor.body }}</p>
+                        </div>
+                        <!-- Right pan: credits -->
+                        <div class="absolute right-0 top-1 w-36 sm:w-52 scale-pan scale-pan-right">
+                            <div class="mx-auto w-24 h-10 border-x-2 border-t-2 border-[#0e3b4a] rounded-t-full opacity-60"></div>
+                            <div class="p-3 text-left bg-white border-2 border-[#0e3b4a] rounded-b-2xl">
+                                <div class="mb-2 text-xs font-bold tracking-wide text-center uppercase text-[#0e3b4a]">Credits</div>
+                                <ul class="space-y-2">
+                                    <li v-for="item in scaleCase.credits" :key="item.label" class="flex items-start gap-2 text-xs text-[#0e3b4a]">
+                                        <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white rounded-full bg-[#0e3b4a] shrink-0" aria-hidden="true">+</span>
+                                        <span class="grow">{{ item.label }}</span>
+                                        <strong class="whitespace-nowrap">+{{ item.amount }}</strong>
+                                    </li>
+                                </ul>
                             </div>
-                        </li>
-                    </ul>
+                        </div>
+                    </div>
                 </div>
+
+                <p class="max-w-xl mx-auto mt-2 text-sm text-gray-700 min-h-[5rem]">{{ scaleCase.note }}</p>
+                <p class="mt-1 text-xs text-gray-500">Empty rack, default settings: $2,000/t steel, $50/h labour, 1,000mm scrap threshold. Every figure is yours to set.</p>
+            </div>
+
+            <div class="max-w-screen-lg mx-auto p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#0e3b4a] sm:p-8">
+                <div class="flex justify-end gap-6 pb-4 mb-2 text-sm font-semibold text-[#0e3b4a] border-b">
+                    <span class="flex items-center gap-2"><span class="flex items-center justify-center w-6 h-6 rounded-full bg-[#e8541e] text-white" aria-hidden="true">&minus;</span>Deduction</span>
+                    <span class="flex items-center gap-2"><span class="flex items-center justify-center w-6 h-6 rounded-full bg-[#0e3b4a] text-white" aria-hidden="true">+</span>Credit</span>
+                </div>
+                <ul class="divide-y">
+                    <li v-for="factor in economicFactors" :key="factor.title" class="flex py-4">
+                        <span
+                            class="flex items-center justify-center w-8 h-8 mr-4 text-xl font-bold leading-none text-white rounded-full shrink-0"
+                            :class="factor.sign === '+' ? 'bg-[#0e3b4a]' : 'bg-[#e8541e]'"
+                            aria-hidden="true"
+                        >{{ factor.sign === '+' ? '+' : '\u2212' }}</span>
+                        <div>
+                            <h6 class="mb-1 text-lg font-bold leading-6">
+                                <span class="sr-only">{{ factor.sign === '+' ? 'Credit: ' : 'Deduction: ' }}</span>{{ factor.title }}
+                            </h6>
+                            <p class="text-sm text-gray-700">{{ factor.body }}</p>
+                        </div>
+                    </li>
+                </ul>
             </div>
 
             <p class="max-w-screen-lg mx-auto mt-6 text-sm text-center text-gray-600">
@@ -639,114 +695,76 @@
     </div>
 
     <!--
-        The nesting economics. Every claim here has to stay true of Services\NestingCostModel: it is
-        priced in dollars, a remnant is only kept while it is worth more than the labour of keeping it,
-        and a fuller rack makes keeping one more dearer. Change the model and this goes with it.
+        How offcut tracking works and what it prioritises. Every claim has to stay true of the code:
+        marks come from Formatters\UniqueLetterIDGenerator, value decays by NestingCostModel::ageFactor()
+        (half-life, 30-day blocks), the shelf life is config/offcuts.php, and nothing is ever removed
+        without a person's say-so - see Services\OffcutCleanout and OffcutRemovalEnums.
     -->
     <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="mb-12 md:mx-auto sm:text-center">
             <h2 class="text-center max-w-4xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
-                Nesting that counts dollars, not just offcuts
+                Offcut tracking that keeps the rack minimal, young, valuable, and traceable
             </h2>
             <p class="max-w-3xl mx-auto text-base text-[#0e3b4a] md:text-lg">
-                The tightest cut isn't always the cheapest job. Chasing a perfect fit fills the yard with stubs
-                nobody can find. So every plan is priced the way your workshop pays for it, and the cheapest plan wins.
+                Every leftover is recorded the moment it is cut and followed until it is used or weighed in. Two things
+                decide what the nest does with it: don't let offcuts pile up, and don't let any of them sit for years.
             </p>
         </div>
-        <div class="grid max-w-screen-lg gap-6 mx-auto md:grid-cols-2">
-            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
-                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">Steel is priced by what it weighs</h3>
+
+        <div class="grid max-w-screen-lg gap-8 mx-auto mb-14 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b">Minimal</h3>
                 <p class="text-sm text-[#0e3b4a]">
-                    A metre of 500UB isn't a metre of light angle. Your price per tonne, freight and the section's mass turn every
-                    millimetre bought, binned or banked into dollars, so a few hundred millimetres of scrap on a heavy beam is
-                    treated as the real money it is.
+                    Offcuts don't accumulate. The nest uses up what's on the rack before adding to it, and stubs that
+                    wouldn't repay the effort of keeping them are never stocked in the first place.
                 </p>
             </div>
-            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
-                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">Your time is a cost too</h3>
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b">Young</h3>
                 <p class="text-sm text-[#0e3b4a]">
-                    Fetching a bar, finding an offcut, receiving a delivery, raising an order and every saw cut all take minutes,
-                    and bigger sections take longer to move and cut. A plan that saves a little steel by tripling the handling
-                    doesn't win.
+                    The oldest stock is used first. Value fades the longer a piece sits, so the nest gives up least by
+                    reaching for the old offcuts, and nothing gets walked past for years.
                 </p>
             </div>
-            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
-                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">A remnant is kept only while it pays its way</h3>
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b">Valuable</h3>
                 <p class="text-sm text-[#0e3b4a]">
-                    An offcut on the rack is worth something, but less than new steel, because it has to be found, checked and trusted again.
-                    Anything that wouldn't repay the labour of storing it is binned, and long, useful lengths are protected
-                    rather than nibbled away.
+                    Every offcut is valued in dollars: the steel and its freight, less the labour of marking, finding and moving it.
+                    What you keep is worth more than it costs to keep, and what isn't is weighed in.
                 </p>
             </div>
-            <div class="p-6 border-2 border-[#0e3b4a] rounded-lg">
-                <h3 class="mb-2 text-xl font-bold text-[#0e3b4a]">A full rack costs more to keep</h3>
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b">Traceable</h3>
                 <p class="text-sm text-[#0e3b4a]">
-                    Searching 500 remnants for one piece is not the same job as searching 20. The fuller your rack gets, the more
-                    each extra piece costs, so the nest uses up what you have and stops stocking stubs. Old stock loses value
-                    with age too, so remnants that have sat for a year get used instead of hoarded.
+                    An offcut carries the mill certificate of the bar it came from, however many times it has been re-cut.
+                    So it can always be used on certified work, and nobody buys a new bar "to be safe".
                 </p>
             </div>
         </div>
-        <figure v-if="keepChart" class="max-w-3xl mx-auto mt-12">
-            <figcaption class="mb-3 text-center">
-                <span class="block text-lg font-bold text-[#0e3b4a]">Keep it or buy new?</span>
-                <span class="block text-sm text-[#0e3b4a]">
-                    What a leftover is worth against what it costs to keep, by its length. Ordinary 20&nbsp;kg/m structural section, default settings.
-                </span>
-            </figcaption>
-            <svg
-                :viewBox="`0 0 ${chart.width} ${chart.height}`"
-                class="w-full h-auto"
-                role="img"
-                :aria-label="`A leftover is worth keeping once it is longer than ${(keepVsBuy.breakEven / 1000).toFixed(1)} metres on an empty rack, but only once it is longer than ${(keepVsBuy.breakEvenCrowded / 1000).toFixed(1)} metres when the rack already holds ${keepVsBuy.crowded} pieces.`"
-            >
-                <!-- Gridlines and the dollar axis -->
-                <g font-size="11" fill="#0e3b4a">
-                    <g v-for="tick in keepChart.yTicks" :key="`y${tick}`">
-                        <line :x1="chart.left" :x2="keepChart.plotRight" :y1="keepChart.y(tick)" :y2="keepChart.y(tick)" stroke="#0e3b4a" stroke-opacity="0.12" />
-                        <text :x="chart.left - 8" :y="keepChart.y(tick) + 4" text-anchor="end">${{ tick }}</text>
-                    </g>
-                    <g v-for="tick in keepChart.xTicks" :key="`x${tick}`">
-                        <text :x="keepChart.x(tick)" :y="keepChart.plotBottom + 18" text-anchor="middle">{{ tick / 1000 }}m</text>
-                    </g>
-                    <text :x="(chart.left + keepChart.plotRight) / 2" :y="chart.height - 6" text-anchor="middle" font-size="12">Length of the leftover</text>
-                </g>
 
-                <!-- Where each rack tips from "bin it" to "keep it" -->
-                <g stroke-width="1.5" stroke-dasharray="2 3">
-                    <line :x1="keepChart.x(keepVsBuy.breakEven)" :x2="keepChart.x(keepVsBuy.breakEven)" :y1="chart.top" :y2="keepChart.plotBottom" stroke="#b45309" />
-                    <line :x1="keepChart.x(keepVsBuy.breakEvenCrowded)" :x2="keepChart.x(keepVsBuy.breakEvenCrowded)" :y1="chart.top" :y2="keepChart.plotBottom" stroke="#7c2d12" />
-                </g>
-                <g font-size="11" font-weight="600">
-                    <text :x="keepChart.x(keepVsBuy.breakEven) + 5" :y="chart.top + 12" fill="#b45309">Worth keeping from {{ (keepVsBuy.breakEven / 1000).toFixed(1) }}m</text>
-                    <text :x="keepChart.x(keepVsBuy.breakEvenCrowded) + 5" :y="chart.top + 28" fill="#7c2d12">Crowded rack: from {{ (keepVsBuy.breakEvenCrowded / 1000).toFixed(1) }}m</text>
-                </g>
-
-                <!-- The three lines: value solid teal; keeping cost amber, solid empty and dashed crowded -->
-                <path :d="keepChart.worthPath" fill="none" stroke="#0e3b4a" stroke-width="3" />
-                <path :d="keepChart.keepPath" fill="none" stroke="#b45309" stroke-width="3" />
-                <path :d="keepChart.crowdedPath" fill="none" stroke="#7c2d12" stroke-width="3" stroke-dasharray="7 5" />
-
-                <!-- Direct labels, not a legend -->
-                <g font-size="12" font-weight="600">
-                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.worth + 4" fill="#0e3b4a">What it's worth</text>
-                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.crowded - 2" fill="#7c2d12">Cost to keep,</text>
-                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.crowded + 12" fill="#7c2d12">{{ keepVsBuy.crowded }}-piece rack</text>
-                    <text :x="keepChart.plotRight + 8" :y="keepChart.ends.keep + 4" fill="#b45309">Cost to keep, empty rack</text>
-                </g>
-            </svg>
-            <p class="mt-3 text-sm text-center text-[#0e3b4a]">
-                Where the worth line is above a cost line, keep the leftover and use it on the next job. Below it, the leftover costs
-                more to store and find than the steel is worth, so it is binned. On an empty rack that happens under
-                {{ (keepVsBuy.breakEven / 1000).toFixed(1) }}m. Once the rack holds {{ keepVsBuy.crowded }} pieces, only leftovers
-                over {{ (keepVsBuy.breakEvenCrowded / 1000).toFixed(1) }}m earn their place, and the rest get used up.
-            </p>
-        </figure>
-
-        <p class="max-w-3xl mx-auto mt-8 text-sm text-center text-[#0e3b4a]">
-            Every figure, from your labour rate to how big a rack you can comfortably hold, is yours to set, and each nest
-            keeps the settings it was costed on, so last month's numbers don't shift when you change a price.
-        </p>
+        <h3 class="max-w-screen-lg mx-auto mb-6 text-2xl font-extrabold text-center text-[#0e3b4a]">How it's managed</h3>
+        <div class="grid max-w-screen-lg gap-8 mx-auto mb-12 md:grid-cols-3">
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="flex items-center gap-3 pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b"><span class="flex items-center justify-center w-8 h-8 shrink-0 rounded-full bg-[#0e3b4a] text-sm text-white">1</span>Marking offcuts</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    Mark each offcut with the 3-letter reference shown on the nesting diagram, like "XYZ".
+                </p>
+            </div>
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="flex items-center gap-3 pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b"><span class="flex items-center justify-center w-8 h-8 shrink-0 rounded-full bg-[#0e3b4a] text-sm text-white">2</span>Retrieve offcut</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    When a nest uses an offcut, the nesting diagram shows its section type, length and 3-letter reference, so you can pick
+                    it off the rack without a search or a stocktake.
+                </p>
+            </div>
+            <div class="p-6 bg-white border-2 border-[#0e3b4a] shadow-[6px_6px_0_#e8541e]">
+                <h3 class="flex items-center gap-3 pb-3 mb-3 text-xl font-bold text-[#0e3b4a] border-b"><span class="flex items-center justify-center w-8 h-8 shrink-0 rounded-full bg-[#0e3b4a] text-sm text-white">3</span>Making exceptions</h3>
+                <p class="text-sm text-[#0e3b4a]">
+                    When someone takes a length, cuts it up off the books, damages it or can't find it, say so and give the reason.
+                    The nest stops promising steel nobody can put a hand on, and you can see which of those keeps happening.
+                </p>
+            </div>
+        </div>
     </div>
 
     <div class="mb-5 mt-12 mx-auto text-center">
@@ -1012,8 +1030,12 @@
         background-size:24px 24px,24px 24px,120px 120px,120px 120px;
     }
     h1,h2{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:700;letter-spacing:-.02em;text-wrap:balance;}
-    /* Section headings are boxed labels, as on a drawn sheet */
-    h2:not(.text-white){display:inline-block;background:#f3f8f3;border:2px solid #0e3b4a;padding:.35em .7em;}
+    h2:not(.text-white){display:inline-block;background:#f3f8f3;padding:.35em .7em;}
+    /* The balance. The beam turns about its middle; each pan turns back by the same angle so it hangs level. */
+    .scale-beam{transform:rotate(var(--tilt,0deg));transform-origin:center;transition:transform 1.1s cubic-bezier(.34,1.4,.5,1);}
+    .scale-pan{transform:translateX(-50%) rotate(calc(var(--tilt,0deg) * -1));transform-origin:top center;transition:transform 1.1s cubic-bezier(.34,1.4,.5,1);}
+    .scale-pan-right{transform:translateX(50%) rotate(calc(var(--tilt,0deg) * -1));}
+    @media (prefers-reduced-motion:reduce){.scale-beam,.scale-pan{transition:none;}}
     s, strike{text-decoration:none;position:relative;}
     s::before, strike::before {
         top: 50%; /*tweak this to adjust the vertical position if it's off a bit due to your font family */
