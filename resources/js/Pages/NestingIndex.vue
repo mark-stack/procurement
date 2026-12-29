@@ -494,6 +494,8 @@
     }
 
     const footerBtn = 'inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold transition-all duration-150 bg-white border-2 border-[#0e3b4a] text-[#0e3b4a] shadow-[3px_3px_0_#5aa6b8] hover:bg-[#e4efec] hover:shadow-[1px_1px_0_#5aa6b8] hover:translate-x-[2px] hover:translate-y-[2px]';
+    //The batch's recommended next step: filled, so it is not read as one more outlined box
+    const footerBtnPrimary = 'inline-flex items-center gap-1.5 px-3 h-8 text-xs font-bold transition-all duration-150 bg-[#0e3b4a] border-2 border-[#0e3b4a] text-white shadow-[3px_3px_0_#e8541e] hover:shadow-[1px_1px_0_#e8541e] hover:translate-x-[2px] hover:translate-y-[2px] focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-1';
     const footerBtnOff = 'inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold bg-white border-2 border-gray-300 text-gray-400 cursor-not-allowed';
 
     /**
@@ -1188,11 +1190,17 @@
                         right of the words so the label reads as a line drawn across the page rather than as
                         another card.
                     -->
-                    <div v-if="dividerAbove(index) === 'OPEN'" class="flex items-center gap-2">
+                    <!--
+                        A short label, with what it means said once in plain sentence case beside it: the
+                        whole sentence in tracked capitals was slow to read and as loud as the page title.
+                        mr-1.5 matches the card's, so the rule and the button end where the cards end.
+                    -->
+                    <div v-if="dividerAbove(index) === 'OPEN'" class="flex items-center gap-2 mr-1.5">
                         <i class="fa-solid fa-lock-open text-[11px] text-[#e8541e]"></i>
                         <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
-                            Open: new materials lists join this batch
+                            Open batch
                         </span>
+                        <span class="hidden text-xs text-gray-600 sm:inline">New materials lists join this batch</span>
                         <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
 
                         <!--
@@ -1213,11 +1221,12 @@
                         </button>
                     </div>
 
-                    <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2 pt-6">
+                    <div v-if="dividerAbove(index) === 'CLOSED'" class="flex items-center gap-2 pt-6 mr-1.5">
                         <i class="fa-solid fa-lock text-[11px] text-[#5aa6b8]"></i>
                         <span class="text-xs font-bold tracking-widest text-[#0e3b4a] uppercase">
-                            Closed: sent for quoting, no more materials can be added
+                            In progress
                         </span>
+                        <span class="hidden text-xs text-gray-600 sm:inline">Closed to new materials once sent for quoting</span>
                         <span class="flex-1 h-0.5 bg-[#0e3b4a]/15"></span>
                     </div>
 
@@ -1318,13 +1327,13 @@
                                     heading with nothing under it reads as a card that failed to
                                     load rather than as a batch waiting to be filled.
                                 -->
-<div v-if="isEmptyOpenBatch(batch)" class="flex items-center gap-4 py-2">
-                                    <i class="fa-solid fa-inbox text-4xl text-[#0e3b4a]/70 empty-bob"></i>
+<div v-if="isEmptyOpenBatch(batch)" class="flex items-center gap-3">
+                                    <i class="fa-solid fa-inbox text-2xl text-[#0e3b4a]/70 empty-bob"></i>
                                     <div>
-                                        <div class="text-base font-semibold text-[#0e3b4a]">
+                                        <div class="text-sm font-semibold text-[#0e3b4a]">
                                             Empty: upload a materials list to start this batch
                                         </div>
-                                        <div class="text-sm text-gray-500">
+                                        <div class="text-xs text-gray-600">
                                             Jobs nested together share bars and offcuts, so each costs less in material.
                                         </div>
                                     </div>
@@ -1339,8 +1348,13 @@
                                     v-if="otherProjects(batch).length"
                                     class="relative block w-fit group"
                                 >
-                                    <span class="text-sm font-semibold text-[#0e3b4a] underline cursor-help decoration-dotted">
+                                    <!--
+                                        A chevron rather than the dotted underline, which read as a
+                                        spellcheck squiggle. Focusable, so the list is reachable by keyboard.
+                                    -->
+                                    <span tabindex="0" class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0e3b4a] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400">
                                         {{ otherProjectsLabel(batch) }}
+                                        <i class="text-[9px] opacity-60 fa-solid fa-chevron-down"></i>
                                     </span>
 
                                     <!--
@@ -1350,7 +1364,7 @@
                                         than margined off the label, so the pointer crosses into it
                                         without passing over a gap that would close it.
                                     -->
-                                    <span class="absolute left-0 z-20 hidden pt-1 top-full w-max max-w-xs group-hover:block">
+                                    <span class="absolute left-0 z-20 hidden pt-1 top-full w-max max-w-xs group-hover:block group-focus-within:block">
                                         <span class="block p-2 bg-white border border-gray-200 shadow-lg rounded-lg">
                                             <span
                                                 v-for="project in otherProjects(batch)"
@@ -1425,9 +1439,9 @@
                                     -->
                                     <span
                                         v-if="batch.id !== null && batch.closesOn"
-                                        class="text-xs text-gray-500"
-                                        title="A delivered batch closes itself 30 days after its last delivery or cut"
-                                    >Closes {{ batch.closesOn }}</span>
+                                        class="text-xs text-gray-600"
+                                        title="A delivered batch moves to Past Batches by itself on this date, unless you move it first"
+                                    >Auto-closes {{ moment(batch.closesOn).format('D MMM YYYY') }}</span>
                                     <span
                                         v-else-if="batch.id !== null && batch.daysOnPage >= 21"
                                         class="text-xs font-medium text-amber-700"
@@ -1712,7 +1726,7 @@
                                 </button>
                             </template>
                             <template v-else-if="footerAction(batch) === 'done'">
-                                <button type="button" :disabled="!batch.prerequisiteMarkDone" :title="markDoneTitle(batch)" @click="confirmMarkDone(batch)" :class="batch.prerequisiteMarkDone ? footerBtn : footerBtnOff">
+                                <button type="button" :disabled="!batch.prerequisiteMarkDone" :title="markDoneTitle(batch)" @click="confirmMarkDone(batch)" :class="batch.prerequisiteMarkDone ? footerBtnPrimary : footerBtnOff">
                                     <i class="fa-solid fa-circle-check text-[11px]"></i>
                                     Move to done
                                 </button>
@@ -1792,7 +1806,7 @@
 <style scoped>
 .empty-slot {
     background-color: #fbfdfb;
-    background-image: repeating-linear-gradient(135deg, rgba(14, 59, 74, 0.05) 0 10px, transparent 10px 20px);
+    background-image: repeating-linear-gradient(135deg, rgba(14, 59, 74, 0.025) 0 10px, transparent 10px 20px);
 }
 .upload-pulse { animation: upload-ring 2.2s ease-out infinite; }
 .empty-bob { animation: empty-bob 1.6s ease-in-out infinite; }
