@@ -255,7 +255,7 @@
     <div class="px-4 py-16 mx-auto sm:max-w-xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="mb-16 md:mx-auto sm:text-center">
             <h2 class="text-center max-w-3xl mb-6 font-sans text-3xl sm:text-4xl leading-tight tracking-tight text-[#0e3b4a] md:mx-auto">
-                The solution to boosting yield
+                How to boost nesting efficiency
             </h2>
         </div>
         <div class="grid gap-8 row-gap-0 lg:grid-cols-3">
@@ -265,7 +265,7 @@
                         <polygon stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" points="29 13 14 29 25 29 23 39 38 23 27 23"></polygon>
                     </svg>
                 </div>
-                <h6 class="mb-2 text-2xl font-extrabold">Cross-project nesting</h6>
+                <h6 class="mb-2 text-2xl font-extrabold">Multi-project nesting</h6>
                 <p class="max-w-md mb-3 text-sm text-gray-700 sm:mx-auto">
                     Multiple concurrent projects drive up material yield with no extra effort. The tool manages crystal clear distinction between cuts.
                 </p>
@@ -426,7 +426,7 @@
                 -->
                 <tbody class="divide-y divide-gray-200 [&_td+td]:border-l [&_td+td]:border-gray-200/70 [&_td:nth-child(2)]:bg-[#0e3b4a]/10 [&_td:nth-child(2)]:border-x-2 [&_td:nth-child(2)]:border-x-[#0e3b4a]/40 [&_td:nth-child(2)]:font-bold [&_tr:last-child_td:nth-child(2)]:border-b-2 [&_tr:last-child_td:nth-child(2)]:border-b-[#0e3b4a]/40">
                     <tr class="bg-white">
-                        <td class="py-3 pl-4 font-medium text-gray-800">Cross-project nesting</td>
+                        <td class="py-3 pl-4 font-medium text-gray-800">Multi-project nesting</td>
                         <td class="text-center">✅</td><!--SteelNesting.com.au-->
                         <td class="text-center">✅</td><!--StruMIS-->
                         <td class="text-center">✅</td><!--Tekla PowerFab-->

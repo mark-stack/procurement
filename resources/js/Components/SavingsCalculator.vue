@@ -94,7 +94,7 @@
 
             <!-- Value Display -->
             <label for="calculator-yield-increase" class="mt-2 text-gray-800 font-semibold">
-                Yield increase: {{inputs.yieldIncreasePct}}%
+                Nesting efficiency improvement: {{inputs.yieldIncreasePct}}%
             </label>
         </div>
 
