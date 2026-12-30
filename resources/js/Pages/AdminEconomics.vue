@@ -11,17 +11,36 @@
         business: Object,
         //$/hour, which every duration is priced at
         labourRate: Number,
-        //[{key, title, intro, factors: [{sign: 'cost'|'credit', title, body, settings: [{key, label, value, unit}]}]}]
+        //{racks: [{label, count}], rows: [{section, kgPerM, cells: [{economic, line, never, value, cost}]}]}
+        binLine: Object,
+        //[{key, title, intro, groupTitles, factors: [{sign: 'cost'|'credit', title, body, settings: [{key, label, value, unit}]}]}]
         sections: Array,
     });
 
     //Variables
     //Opens on the tab named in the url hash, so a link can point at one list
-    const initial = typeof window !== 'undefined' ? window.location.hash.slice(1) : '';
+    //#remnants was the one remnant tab before it was split into two decisions
+    const hash = typeof window !== 'undefined' ? window.location.hash.slice(1) : '';
+    const initial = hash === 'remnants' ? 'scrap-or-store' : hash;
     const activeKey = ref(props.sections.some(section => section.key === initial) ? initial : props.sections[0].key);
     const activeSection = computed(() => props.sections.find(section => section.key === activeKey.value));
 
     //Methods
+    //Remnant factors come in groups, titled by the section; the nesting list has none, so it shows no headings
+    function groupHeading(section, index){
+        const group = section.factors[index].group;
+
+        return group && group !== section.factors[index - 1]?.group ? section.groupTitles?.[group] : null;
+    }
+
+    function money(amount){
+        return '$' + Number(amount).toFixed(2);
+    }
+
+    function mm(length){
+        return Number(length).toLocaleString() + 'mm';
+    }
+
     function formatRate(rate){
         return '$' + (Number.isInteger(rate) ? rate : rate.toFixed(2)) + '/hr';
     }
@@ -102,6 +121,46 @@
             <section v-if="activeSection" :id="'panel-' + activeSection.key" role="tabpanel" :aria-labelledby="'tab-' + activeSection.key" tabindex="0">
                 <p class="mt-4 mb-4 max-w-3xl text-sm leading-relaxed text-gray-600">{{ activeSection.intro }}</p>
 
+                <div v-if="activeSection.key === 'scrap-or-store'" class="mb-8">
+                    <h2 class="text-lg font-semibold text-gray-900">How the line is worked out</h2>
+                    <ol class="mt-2 max-w-3xl space-y-1 text-sm leading-relaxed text-gray-700 list-decimal list-inside">
+                        <li>Take a section and a rack state, and try lengths upward from the scrap threshold in 10mm steps.</li>
+                        <li>At each length, compare its <strong>keeping value</strong> (steel value at the steel price, times the length utility factor, the share a remnant of that length keeps) with <strong>cost to keep</strong> (marking, storing and later retrieving it, multiplied by how crowded the rack is).</li>
+                        <li>The first length where keeping value is higher is the line. Anything shorter goes in the bin.</li>
+                        <li>The line a nest applies is that length, or the scrap threshold if the threshold is higher.</li>
+                    </ol>
+                    <p class="mt-2 max-w-3xl text-sm leading-relaxed text-gray-600">
+                        Heavier steel is worth more per metre but takes longer to shift, and a fuller rack makes every piece dearer to keep, so the line rises with the rack. Each cell is the line a nest applies; the second row shows the two dollar figures at the point they cross.
+                    </p>
+
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="w-full text-sm text-left border border-gray-200">
+                            <thead class="bg-gray-50 text-gray-700">
+                                <tr>
+                                    <th class="px-3 py-2 font-semibold">Section</th>
+                                    <th v-for="rack in binLine.racks" :key="rack.label" class="px-3 py-2 font-semibold">{{ rack.label }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y">
+                                <tr v-for="row in binLine.rows" :key="row.section" class="align-top">
+                                    <th class="px-3 py-2 font-semibold text-gray-900">{{ row.section }}<span class="block text-xs font-normal text-gray-500">{{ row.kgPerM }} kg/m</span></th>
+                                    <td v-for="(cell, index) in row.cells" :key="index" class="px-3 py-2">
+                                        <template v-if="cell.never">
+                                            <strong class="text-gray-900">Never racked</strong>
+                                            <span class="block text-xs text-gray-500">No length pays for its keep</span>
+                                        </template>
+                                        <template v-else>
+                                            <strong class="text-gray-900">{{ mm(cell.line) }}</strong>
+                                            <span v-if="cell.line > cell.economic" class="block text-xs text-gray-500">Held up by the scrap threshold; the economics alone say {{ mm(cell.economic) }}</span>
+                                            <span class="block text-xs text-gray-500">keeping value {{ money(cell.value) }} vs {{ money(cell.cost) }} cost to keep</span>
+                                        </template>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div class="flex gap-6 pb-3 mb-1 text-sm font-semibold text-gray-700 border-b">
                     <span class="flex items-center gap-2">
                         <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white bg-rose-600 rounded-full" aria-hidden="true">&minus;</span>
@@ -111,15 +170,21 @@
                         <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white bg-emerald-700 rounded-full" aria-hidden="true">+</span>
                         Counts for
                     </span>
+                    <span v-if="activeSection.groupTitles" class="flex items-center gap-2">
+                        <span class="w-5 h-5 bg-gray-300 rounded-full" aria-hidden="true"></span>
+                        Rule or context, not a term in the formula
+                    </span>
                 </div>
 
                 <ul class="divide-y">
-                    <li v-for="factor in activeSection.factors" :key="factor.title" class="flex gap-4 py-4">
+                    <template v-for="(factor, index) in activeSection.factors" :key="factor.title">
+                    <li v-if="groupHeading(activeSection, index)" class="pt-5 pb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{{ groupHeading(activeSection, index) }}</li>
+                    <li class="flex gap-4 py-4">
                         <span
                             class="flex items-center justify-center w-7 h-7 mt-0.5 text-lg font-bold leading-none text-white rounded-full shrink-0"
-                            :class="factor.sign === 'credit' ? 'bg-emerald-700' : 'bg-rose-600'"
-                            :aria-label="factor.sign === 'credit' ? 'Counts for' : 'Counts against'"
-                        >{{ factor.sign === 'credit' ? '+' : '\u2212' }}</span>
+                            :class="factor.sign === 'credit' ? 'bg-emerald-700' : factor.sign === 'none' ? 'bg-gray-300' : 'bg-rose-600'"
+                            :aria-label="factor.sign === 'credit' ? 'Counts for' : factor.sign === 'none' ? 'Not a direct input' : 'Counts against'"
+                        >{{ factor.sign === 'credit' ? '+' : factor.sign === 'none' ? '' : '\u2212' }}</span>
 
                         <div class="min-w-0">
                             <h3 class="font-semibold text-gray-900">{{ factor.title }}</h3>
@@ -136,6 +201,7 @@
                             </ul>
                         </div>
                     </li>
+                    </template>
                 </ul>
             </section>
         </div>

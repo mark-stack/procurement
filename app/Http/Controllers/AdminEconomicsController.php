@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Business;
+use App\Services\NestingCostModel;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,11 +20,11 @@ class AdminEconomicsController extends Controller
      * the value, label and unit come from AdminNestingAlgorithmController::settings(), so a retuned
      * coefficient moves here with it.
      *
-     * Two lists because they are two different decisions made with the same money. The first scores a
-     * whole nest, which is what the search minimises. The second is the narrower question inside it:
-     * is this one leftover worth putting on the rack at all?
+     * Three lists because there are two different remnant decisions made with the same money, on top of the
+     * whole-nest score the search minimises: is this leftover worth putting on the rack at all (scrap or
+     * store), and where should the next cut come from (use).
      *
-     * 'sign' is 'cost' or 'credit' - what the factor does to a plan or a remnant, not whether it costs
+     * 'sign' is 'cost', 'credit' or 'none' (a rule or context, not a term in the sum) - what the factor does to a plan or a remnant, not whether it costs
      * money out of pocket. Nothing here is computed, so adding a factor to the cost model means adding a
      * line here by hand; the test only guards that every setting named below exists.
      */
@@ -61,6 +62,7 @@ class AdminEconomicsController extends Controller
             ],
             //What a minute costs, so a duration can be shown beside the money it turns into
             'labourRate' => (float) ($settings['labour_rate_per_hour']['value'] ?? 0),
+            'binLine' => $this->binLine($business, (int) ($settings['offcut_rack_comfortable_count']['value'] ?? 0)),
             'sections' => [
                 [
                     'key' => 'nesting',
@@ -69,13 +71,66 @@ class AdminEconomicsController extends Controller
                     'factors' => $resolve($this->nestingFactors()),
                 ],
                 [
-                    'key' => 'remnants',
-                    'title' => 'Remnant storage economics',
-                    'intro' => 'What decides whether a leftover goes on the rack or in the bin, and what a piece costs while it sits there.',
-                    'factors' => $resolve($this->remnantFactors()),
+                    'key' => 'scrap-or-store',
+                    'title' => 'Decision to scrap or store',
+                    'intro' => 'A leftover has just been made. Does it go on the rack or in the bin? The answer is a length per section and rack state: the shortest leftover whose steel is worth more than the labour of keeping it.',
+                    'groupTitles' => ['formula' => 'Scrap threshold formula', 'rules' => 'Rules', 'context' => 'Also in play'],
+                    'factors' => $resolve($this->scrapOrStoreFactors()),
+                ],
+                [
+                    'key' => 'use',
+                    'title' => 'Decision to use',
+                    'intro' => 'A cut needs making. Is it cheaper from a remnant on the rack, from a different remnant, or from a new bar? Every candidate plan is scored with these, and the lowest total wins. What is left over is judged by the scrap or store line.',
+                    'groupTitles' => ['formula' => 'Cost of using a remnant', 'rules' => 'Rules', 'context' => 'Also in play'],
+                    'factors' => $resolve($this->useFactors()),
                 ],
             ],
         ]);
+    }
+
+    /**
+     * The "shortest leftover worth racking" line, worked out for real sections at three rack states.
+     *
+     * The line is the first length at which the steel a remnant keeps is worth more than the labour of
+     * keeping it, so it moves with the section (heavier steel is worth more per metre but takes longer to
+     * shift) and with the rack (every piece costs more to deal with the more of them there are). Computed
+     * by the same NestingCostModel the nest uses, so the table cannot drift from what nesting does.
+     *
+     * 'line' is what a nest actually applies: the business minimum if the economics land below it.
+     * 'value' and 'cost' are the two sides of the comparison at the economic line, in dollars.
+     *
+     * @return array{racks: array<int, array{label: string, count: int}>, rows: array<int, array<string, mixed>>}
+     */
+    private function binLine(Business $business, int $comfortable): array
+    {
+        $racks = [
+            ['label' => 'Empty rack', 'count' => 0],
+            ['label' => 'Comfortable ('.$comfortable.')', 'count' => $comfortable],
+            ['label' => 'Crowded ('.($comfortable * 3).')', 'count' => $comfortable * 3],
+        ];
+
+        $rows = [];
+
+        foreach (AdminNestingAlgorithmController::SECTIONS as $name => $kgPerM) {
+            $cells = [];
+
+            foreach ($racks as $rack) {
+                $model = new NestingCostModel($business, $kgPerM, AdminNestingAlgorithmController::REFERENCE_LENGTH_MM, null, $rack['count']);
+                $economic = $model->worthRackingFromMm();
+
+                $cells[] = [
+                    'economic' => $economic,
+                    'line' => $model->effectiveScrapThresholdMm(),
+                    'never' => $economic === null,
+                    'value' => $economic === null ? null : round($model->mmToCost($model->inventoryValueMm($economic)), 2),
+                    'cost' => $economic === null ? null : round($model->minutesToCost($model->offcutRackMinutes($economic)), 2),
+                ];
+            }
+
+            $rows[] = ['section' => $name, 'kgPerM' => $kgPerM, 'cells' => $cells];
+        }
+
+        return ['racks' => $racks, 'rows' => $rows];
     }
 
     /**
@@ -87,8 +142,8 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Steel cost',
-                'body' => 'Each bar bought, as kilograms through the section\'s mass per metre, then dollars at the steel price plus freight by weight. The only line the business pays money out on. Scaled by the purchase weight.',
-                'settings' => ['material_cost_per_tonne', 'delivery_cost_per_tonne', 'purchase_cost_weight', 'default_kg_per_m'],
+                'body' => 'Each bar bought, as kilograms through the section\'s mass per metre, then dollars at the steel price. The only line the business pays money out on. Scaled by the purchase weight.',
+                'settings' => ['material_cost_per_tonne', 'purchase_cost_weight', 'default_kg_per_m'],
             ],
             [
                 'sign' => 'cost',
@@ -99,14 +154,14 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Delivery fee',
-                'body' => 'The flat charge for the truck turning up with whatever is on it, whatever its weight. Charged once to a nest that buys anything, on top of freight by weight, which is part of the steel price above.',
+                'body' => 'The flat charge for the truck turning up with whatever is on it, whatever its weight. Charged once to a nest that buys anything. There is no per-tonne freight: a truck costs the same whatever is on it.',
                 'settings' => ['delivery_cost_per_order'],
             ],
             [
                 'sign' => 'cost',
                 'title' => 'Steel destroyed',
                 'body' => 'Any leftover that goes in the bin, wherever it came from. A millimetre in the skip costs the same whether it came off a new bar or a stub that sat on the rack for two years.',
-                'settings' => ['material_cost_per_tonne', 'delivery_cost_per_tonne'],
+                'settings' => ['material_cost_per_tonne'],
             ],
             [
                 'sign' => 'credit',
@@ -135,19 +190,19 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Racking a new leftover',
-                'body' => 'Marking it, recording it and shifting it out of the way on every future job. Charged when a leftover goes on the rack; a leftover that is binned never incurs it.',
-                'settings' => ['offcut_rack_base_minutes', 'move_minutes_per_tonne', 'offcut_rack_comfortable_count'],
+                'body' => 'Marking it, recording it, shifting it out of the way on every future job, and fetching it again when it is finally used or scrapped. Charged when a leftover goes on the rack; a leftover that is binned never incurs it.',
+                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes', 'move_minutes_per_tonne', 'offcut_rack_comfortable_count'],
             ],
             [
                 'sign' => 'credit',
                 'title' => 'Retiring a stub for good',
-                'body' => 'Using a piece up outright retires its mark, so the rack labour it would have cost on every future job is credited back.',
-                'settings' => ['offcut_rack_base_minutes', 'move_minutes_per_tonne'],
+                'body' => 'Using a piece up outright retires its mark, and the marking, storing and retrieval it would have cost is credited back. The fetch of the piece actually drawn was already paid for when it was racked, so drawing one adds no retrieval of its own.',
+                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'move_minutes_per_tonne'],
             ],
             [
                 'sign' => 'cost',
                 'title' => 'Fetching an offcut',
-                'body' => 'Finding it in the rack, reading its mark and getting it to the saw. Grows with the weight of the piece and with how crowded the rack is.',
+                'body' => 'Finding it in the rack, reading its mark and getting it to the saw. Grows with the weight of the piece and with how crowded the rack is. Counted as part of racking it in the first place and credited back when it is drawn, so using a piece off the rack adds no fetch of its own.',
                 'settings' => ['offcut_draw_base_minutes', 'move_minutes_per_tonne', 'offcut_rack_comfortable_count'],
             ],
             [
@@ -177,7 +232,7 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Which merchant the section comes from',
-                'body' => 'Steel price, freight, scrap recovery and fallback mass can each be set per merchant, and a section is costed on its own merchant\'s figures. Timber is not priced as steel.',
+                'body' => 'Steel price, delivery fee, scrap recovery and fallback mass can each be set per merchant, and a section is costed on its own merchant\'s figures. Timber is not priced as steel.',
                 'settings' => [],
             ],
             [
@@ -190,88 +245,149 @@ class AdminEconomicsController extends Controller
     }
 
     /**
-     * @return array<int, array{sign: string, title: string, body: string, settings: array<int, string>}>
+     * Decision 1: is a new leftover worth racking at all? What goes into the line (see binLine()) and what limits it.
+     *
+     * @return array<int, array{sign: string, group: string, title: string, body: string, settings: array<int, string>}>
      */
-    private function remnantFactors(): array
+    private function scrapOrStoreFactors(): array
     {
         return [
             [
                 'sign' => 'credit',
-                'title' => 'What a remnant retains',
-                'body' => 'A share of its steel value that rises with length: nothing under the scrap threshold, steeply just above it, flattening at the cap for a full stock length. A remnant is deferred value that has to be found, verified and trusted again, not steel in a bar.',
-                'settings' => ['offcut_retention_cap', 'scrap_threshold_mm'],
+                'title' => 'Steel value',
+                'body' => 'Retained value is priced at the steel price, so a heavy section\'s remnant is worth far more per metre than a light one\'s.',
+                'group' => 'formula',
+                'settings' => ['material_cost_per_tonne', 'default_kg_per_m'],
             ],
             [
                 'sign' => 'credit',
-                'title' => 'The steel it is made of',
-                'body' => 'Retained value is priced at the landed steel price, so a heavy section\'s remnant is worth far more per metre than a light one\'s. Freight raises it without raising the cost of keeping it.',
-                'settings' => ['material_cost_per_tonne', 'delivery_cost_per_tonne', 'default_kg_per_m'],
+                'title' => 'Length utility factor',
+                'body' => 'A share of its steel value that rises with length: nothing under the scrap threshold, steeply just above it, flattening at the cap for a full stock length. A remnant is deferred value that has to be found, verified and trusted again, not steel in a bar.',
+                'group' => 'formula',
+                'settings' => ['offcut_retention_cap', 'scrap_threshold_mm'],
             ],
             [
                 'sign' => 'cost',
-                'title' => 'Marking and recording it',
+                'title' => 'Marking it',
                 'body' => 'A flat time for every piece that goes on the rack, whatever it weighs: a mark, a record and a place on the shelf.',
-                'settings' => ['offcut_rack_base_minutes'],
+                'group' => 'formula',
+                'settings' => ['offcut_rack_base_minutes', 'labour_rate_per_hour'],
             ],
             [
                 'sign' => 'cost',
-                'title' => 'Moving it',
-                'body' => 'Shifting it out of the way and back, on every future job, scales with its weight. Negligible for a stub of angle, a crane lift for beam.',
-                'settings' => ['move_minutes_per_tonne'],
+                'title' => 'Storing it (additional to scrapping)',
+                'body' => 'Lifting it onto the rack and shifting it out of the way again as other pieces go in and out. Only the effort beyond scrapping it: scrapping a heavy piece still needs the crane, just with less care about where it lands, so this is a lower per-tonne rate than a full move. Negligible for a stub of angle, still real for beam.',
+                'group' => 'formula',
+                'settings' => ['offcut_store_minutes_per_tonne'],
             ],
             [
                 'sign' => 'cost',
-                'title' => 'A crowded rack',
-                'body' => 'Every piece is harder to deal with the more there are: one more among 500 costs every future search. The labour of keeping and fetching is multiplied by this, which is 1.0 on an empty rack and 2.0 at the comfortable count.',
+                'title' => 'Retrieving it',
+                'body' => 'Every piece that goes on the rack comes off it again, to be used or scrapped once it is old, so the fetch is a cost of keeping it: finding it, reading its mark and getting it to the saw. Scales with its weight. Paid when the piece is racked and credited back when it is drawn, so a piece that gets used never pays it twice.',
+                'group' => 'formula',
+                'settings' => ['offcut_draw_base_minutes', 'move_minutes_per_tonne'],
+            ],
+            [
+                'sign' => 'cost',
+                'title' => 'Current rack state',
+                'body' => 'Every piece is harder to deal with the more there are: one more among 500 costs every future search. The labour of marking, storing and retrieving a piece is multiplied by this, which is 1.0 on an empty rack and 2.0 at the comfortable count.',
+                'group' => 'formula',
                 'settings' => ['offcut_rack_comfortable_count'],
             ],
             [
+                'sign' => 'none',
+                'title' => 'The business minimum',
+                'body' => 'Nothing shorter than the scrap threshold is ever racked, whatever the economics say. It can only raise the line a section is judged against, never lower it.',
+                'group' => 'rules',
+                'settings' => ['scrap_threshold_mm'],
+            ],
+            [
+                'sign' => 'none',
+                'title' => 'The shelf life',
+                'body' => 'A remnant that has sat for the shelf life and is also under its section\'s line is offered for scrapping. Nothing is removed automatically; a person decides, and the flag can be reversed.',
+                'group' => 'rules',
+                'settings' => [],
+            ],
+            [
+                'sign' => 'none',
+                'title' => 'Scrap payout',
+                'body' => 'The alternative to racking: the merchant buys back a share of the binned steel. This is why binning a bad remnant is a cheap way out, and why a remnant must beat it to be kept.',
+                'group' => 'context',
+                'settings' => ['scrap_recovery_rate'],
+            ],
+            [
+                'sign' => 'none',
+                'title' => 'Where it pays for its keep',
+                'body' => 'Try lengths upward from the scrap threshold. The line is the first length where its keeping value (steel value times the length utility factor) is worth more than the cost to keep it (marking, storing and retrieving it, times crowding). A nest bins any new leftover shorter than that. The table above shows where it lands for real sections and rack states.',
+                'group' => 'context',
+                'settings' => ['labour_rate_per_hour'],
+            ],
+        ];
+    }
+
+    /**
+     * Decision 2: where does the next cut come from? The terms the nest scores a plan with when it draws on a remnant, NestingCostModel::openOffcutCost().
+     *
+     * @return array<int, array{sign: string, group: string, title: string, body: string, settings: array<int, string>}>
+     */
+    private function useFactors(): array
+    {
+        return [
+            [
                 'sign' => 'cost',
+                'title' => 'Remnant value given up',
+                'body' => 'Drawing a piece off the rack spends what it was worth: its steel value times its length utility factor. Cutting 500mm off a 2,000mm stub gives up very little; the same 500mm off a 9,000mm length gives up a great deal. The amount is netted against what is left over.',
+                'group' => 'formula',
+                'settings' => ['offcut_retention_cap', 'scrap_threshold_mm', 'material_cost_per_tonne'],
+            ],
+            [
+                'sign' => 'credit',
                 'title' => 'Time on the rack',
-                'body' => 'A remnant loses half its value for each half-life it sits there, in whole 30-day blocks. A stub that has been marked, shifted and looked past for a year is not going to be used now.',
+                'body' => 'A remnant loses half its value for each half-life it sits there, in whole 30-day blocks, so an old stub gives up less when it is used. One that has been marked, shifted and looked past for a year is not going to be used now.',
+                'group' => 'formula',
                 'settings' => ['offcut_age_half_life_days'],
             ],
             [
                 'sign' => 'credit',
-                'title' => 'What the bin pays instead',
-                'body' => 'The alternative to racking: the merchant buys back a share of the binned steel. This is why binning a bad remnant is a cheap way out, and why a remnant must beat it to be kept.',
-                'settings' => ['scrap_recovery_rate'],
-            ],
-            [
-                'sign' => 'credit',
-                'title' => 'Where it pays for its keep',
-                'body' => 'The shortest length of a section at which retained value overtakes the labour of keeping it: past two metres for light angle, barely past the threshold for heavy beam. A nest bins any new leftover shorter than this.',
-                'settings' => ['labour_rate_per_hour'],
+                'title' => 'Value of what is left',
+                'body' => 'If the leftover is long enough to be racked, its value is credited to the plan. Leaving a long, useful length behind can beat binning it.',
+                'group' => 'formula',
+                'settings' => ['offcut_retention_cap'],
             ],
             [
                 'sign' => 'cost',
-                'title' => 'The business minimum',
-                'body' => 'Nothing shorter than the scrap threshold is ever racked, whatever the economics say. It can only raise the line a section is judged against, never lower it.',
-                'settings' => ['scrap_threshold_mm'],
-            ],
-            [
-                'sign' => 'credit',
-                'title' => 'Freight lowers the line',
-                'body' => 'Paying to have steel delivered makes every remnant of it worth more against an unchanged handling cost, so fewer pieces fall below the line.',
-                'settings' => ['delivery_cost_per_tonne'],
-            ],
-            [
-                'sign' => 'cost',
-                'title' => 'The nest must never buy steel to bank it',
-                'body' => 'The cap and the purchase weight are held apart on purpose: if a remnant\'s marginal value reached the cost of buying, the nest would order a long bar just to rack the end of it.',
-                'settings' => ['offcut_retention_cap', 'purchase_cost_weight'],
+                'title' => 'Racking what is left',
+                'body' => 'The marking, storing and eventual retrieval of a leftover that goes on the rack, less the same for the piece it was cut from. A leftover off a rack piece costs only the change; one off a new bar is one more piece to look after.',
+                'group' => 'formula',
+                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes', 'move_minutes_per_tonne'],
             ],
             [
                 'sign' => 'credit',
                 'title' => 'Retiring a stub',
-                'body' => 'Consuming a stub outright retires its mark, and the rack labour it would have cost on every future job is credited back. It is also why a leftover off a rack piece only costs the change in rack labour.',
-                'settings' => ['offcut_rack_base_minutes'],
+                'body' => 'Consuming a stub outright retires its mark, and the marking, storing and retrieval it would have cost is credited back. The fetch of the piece drawn was already paid for when it was racked, so drawing one adds no retrieval of its own. It is also why a leftover off a rack piece only costs the change in rack labour.',
+                'group' => 'formula',
+                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes'],
             ],
             [
-                'sign' => 'cost',
-                'title' => 'The shelf life',
-                'body' => 'A remnant that has sat for the shelf life and is also under its section\'s line is offered for scrapping. Nothing is removed automatically; a person decides, and the flag can be reversed.',
-                'settings' => [],
+                'sign' => 'credit',
+                'title' => 'Scrap payout',
+                'body' => 'If the leftover is binned, the merchant buys back a share of the steel, so binning costs a fraction of the steel and not all of it. The saw kerf gets nothing back.',
+                'group' => 'formula',
+                'settings' => ['scrap_recovery_rate'],
+            ],
+            [
+                'sign' => 'none',
+                'title' => 'What is left follows the line',
+                'body' => 'Whether a leftover is racked or binned is decided by the scrap or store line for its section and rack state, so changing that line changes which plans win here.',
+                'group' => 'rules',
+                'settings' => ['scrap_threshold_mm'],
+            ],
+            [
+                'sign' => 'none',
+                'title' => 'The nest must never buy steel to bank it',
+                'body' => 'The cap and the purchase weight are held apart on purpose: if a remnant\'s marginal value reached the cost of buying, the nest would order a long bar just to rack the end of it.',
+                'group' => 'rules',
+                'settings' => ['offcut_retention_cap', 'purchase_cost_weight'],
             ],
         ];
     }

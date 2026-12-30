@@ -184,7 +184,7 @@
                     </div>
                     <div>
                         <dt class="inline font-semibold text-gray-700">Steel</dt>
-                        <dd class="inline tabular-nums"> ${{ settings.materialCostPerTonne.toLocaleString() }}/t + ${{ settings.deliveryCostPerTonne.toLocaleString() }}/t freight</dd>
+                        <dd class="inline tabular-nums"> ${{ settings.materialCostPerTonne.toLocaleString() }}/t</dd>
                     </div>
                     <div>
                         <dt class="inline font-semibold text-gray-700">Labour</dt>

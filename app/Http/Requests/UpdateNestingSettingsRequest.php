@@ -44,7 +44,6 @@ class UpdateNestingSettingsRequest extends FormRequest
         'kerf_mm' => 50,
         'labour_rate_per_hour' => 1000,
         'material_cost_per_tonne' => 100000,
-        'delivery_cost_per_tonne' => 100000,
         'delivery_cost_per_order' => 100000,
         'scrap_recovery_rate' => 1,
         'default_kg_per_m' => 2000,

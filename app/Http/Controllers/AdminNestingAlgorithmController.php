@@ -18,7 +18,7 @@ class AdminNestingAlgorithmController extends Controller
      * The curve's shape depends on what the nest could have bought, which varies per product. 12,000mm is
      * the cap most businesses buy to, so it is what the page explains the curve with - the page says so.
      */
-    private const REFERENCE_LENGTH_MM = 12000;
+    public const REFERENCE_LENGTH_MM = 12000;
 
     /**
      * Sections the worked examples are costed on.
@@ -36,7 +36,7 @@ class AdminNestingAlgorithmController extends Controller
      * Chosen to span the range a fabricator actually buys: light angle where a remnant is worth almost
      * nothing against the labour of keeping it, through to a heavy beam where it is worth a great deal.
      */
-    private const SECTIONS = [
+    public const SECTIONS = [
         '65x65x6 EA' => 5.7,
         '150PFC' => 17.7,
         '200PFC' => 22.9,
@@ -80,7 +80,7 @@ class AdminNestingAlgorithmController extends Controller
             'settingsVersion' => \App\Http\Requests\UpdateNestingSettingsRequest::versionOf($business),
 
             /*
-             * The five dials a merchant may differ on, and what each merchant has been given.
+             * The four dials a merchant may differ on, and what each merchant has been given.
              *
              * Sits with the dials rather than in a section of its own, because the question it
              * answers is a correction to them: everything above is "what the yard charges", and
@@ -121,7 +121,7 @@ class AdminNestingAlgorithmController extends Controller
     }
 
     /**
-     * The five dials a merchant may carry its own figure for, worded off the full list above.
+     * The four dials a merchant may carry its own figure for, worded off the full list above.
      *
      * Read out of settings() rather than written again, so the label and the explanation of what
      * "freight" means are the same words in both places. The yard's own value rides along as the
@@ -242,14 +242,7 @@ class AdminNestingAlgorithmController extends Controller
                 'label' => 'Steel price',
                 'value' => (float) $business->material_cost_per_tonne,
                 'unit' => '$/tonne',
-                'blurb' => 'The merchant\'s price for the metal, BEFORE delivery. Freight is the setting below, and the two added together are what every millimetre of steel is priced at.',
-            ],
-            [
-                'key' => 'delivery_cost_per_tonne',
-                'label' => 'Freight',
-                'value' => (float) $business->delivery_cost_per_tonne,
-                'unit' => '$/tonne',
-                'blurb' => 'What it costs to get steel here, by weight. Added to the steel price, because steel already on your rack has had its freight paid - which is exactly why a remnant of it is worth keeping. Starts at zero: the steel price used to be described as a delivered figure, so anything else would charge freight twice.',
+                'blurb' => 'The merchant\'s price for the metal, Delivery is a flat fee per order, set below, and is not part of it. This is what every millimetre of steel is priced at.',
             ],
             [
                 'key' => 'delivery_cost_per_order',
@@ -263,7 +256,7 @@ class AdminNestingAlgorithmController extends Controller
                 'label' => 'Scrap recovery',
                 'value' => (float) $business->scrap_recovery_rate,
                 'unit' => 'of the steel price',
-                'blurb' => 'What the bin pays back on steel that is cut off and binned. A share of the bare steel price, not the delivered one - a merchant weighs in metal and pays for metal, and the freight you paid to get it here is not on the weighbridge. Applies to solid offcuts only: saw kerf leaves as swarf mixed with coolant and whatever else was cut that day, so kerf earns nothing.',
+                'blurb' => 'What the bin pays back on steel that is cut off and binned. A share of the steel price - a merchant weighs in metal and pays for metal. Applies to solid offcuts only: saw kerf leaves as swarf mixed with coolant and whatever else was cut that day, so kerf earns nothing.',
             ],
             [
                 'key' => 'default_kg_per_m',
@@ -334,6 +327,13 @@ class AdminNestingAlgorithmController extends Controller
                 'value' => (float) $business->move_minutes_per_tonne,
                 'unit' => 'min/tonne',
                 'blurb' => 'Added to every move, by the mass of the piece being moved. A 6m angle is carried by one person; a 12m 500UB at over a tonne is a crane, slings and a second pair of hands.',
+            ],
+            [
+                'key' => 'offcut_store_minutes_per_tonne',
+                'label' => 'Storing, per tonne',
+                'value' => (float) $business->offcut_store_minutes_per_tonne,
+                'unit' => 'min/tonne',
+                'blurb' => 'Added to putting a leftover on the rack, by its mass. Lower than a full move because a piece that is not stored is scrapped, and scrapping a heavy one still takes the crane: this is only the additional effort of storing it over scrapping it.',
             ],
             [
                 'key' => 'offcut_retention_cap',
@@ -409,7 +409,7 @@ class AdminNestingAlgorithmController extends Controller
      *
      * The nest used to buy steel for the price of the metal and nothing else, so drawing on the rack was
      * competing against an acquisition cost that stopped at the merchant's invoice line. This table is the
-     * rest of it: freight, the bar coming off the truck and onto the rack, and the order that had to be
+     * rest of it: the delivery, the bar coming off the truck and onto the rack, and the order that had to be
      * raised before any of it happened.
      *
      * It is also the answer to "why is the scrap floor where it is". A remnant is worth what it saves you
@@ -420,7 +420,6 @@ class AdminNestingAlgorithmController extends Controller
     private function acquisitionCosts(Business $business): array
     {
         $bare = (float) $business->material_cost_per_tonne;
-        $freight = (float) $business->delivery_cost_per_tonne;
 
         /*
          * For the figures that do not depend on the section at all - raising an order is the same paperwork
@@ -443,7 +442,6 @@ class AdminNestingAlgorithmController extends Controller
                 'kgPerM' => $kgPerM,
                 'barKg' => round($model->mmToKg(self::REFERENCE_LENGTH_MM)),
                 'steelCost' => round($steel, 2),
-                'freightCost' => round($landed - $steel, 2),
                 'receiveMinutes' => round($model->receiveMinutes(self::REFERENCE_LENGTH_MM), 1),
                 'receiveCost' => round($receive, 2),
                 //Everything bar the order overhead, which is charged per plan rather than per bar
@@ -453,19 +451,11 @@ class AdminNestingAlgorithmController extends Controller
 
         return [
             'bareCostPerTonne' => round($bare, 2),
-            'freightPerTonne' => round($freight, 2),
-            'landedCostPerTonne' => round($bare + $freight, 2),
-            /*
-             * How much dearer freight makes a millimetre of steel. Guarded against a zero steel price,
-             * which would otherwise divide by nothing on a business that has not set one.
-             */
-            'landedUpliftPct' => $bare > 0 ? round(($freight / $bare) * 100, 1) : null,
             'orderAdminMinutes' => round($anySection->orderAdminMinutes(), 1),
             'orderAdminCost' => round($anySection->minutesToCost($anySection->orderAdminMinutes()), 2),
             'deliveryFee' => round((float) $business->delivery_cost_per_order, 2),
             'orderOverheadCost' => round($anySection->orderOverheadCost(), 2),
-            'freightIsSet' => $freight > 0 || (float) $business->delivery_cost_per_order > 0,
-            'rows' => $rows,
+                        'rows' => $rows,
         ];
     }
 
@@ -788,9 +778,8 @@ class AdminNestingAlgorithmController extends Controller
      * it pays for itself, and the nest starts buying steel in order to bank it. Surfaced here because the
      * two settings are individually reasonable and only wrong together.
      *
-     * Freight is not a third party to this, which is worth saying because it looks as though it should be:
-     * retention is a SHARE, so both the value of a racked millimetre and the cost of a bought one are
-     * priced at the landed figure, and the delivery rate cancels. No freight rate can break this.
+     * The delivery fee is not a third party to this: it is charged once per order, not per millimetre, so it
+     * cannot change the marginal cost of one more millimetre of bar.
      *
      * @return array<string, mixed>
      */

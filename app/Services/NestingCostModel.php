@@ -41,13 +41,14 @@ use App\Models\Business;
  * be checked and racked, and somebody had to raise the order. Charging none of that made buying look
  * cheaper than it is and made a remnant look more disposable than it is.
  *
- * Freight is MATERIAL: landed cost is the bare steel price plus the per-tonne delivery rate, and that
- * total is what valuation, purchase and destruction are all priced through. Receiving and ordering are
+ * Freight is a flat fee per delivery (delivery_cost_per_order), charged once to a nest that buys anything.
+ * There is no per-tonne freight: a truck costs what it costs whatever is on it, so it cannot be spread
+ * over the steel, and a remnant is valued at the steel price alone. Receiving and ordering are
  * LABOUR, on the purchase side only - and pointedly not part of what an offcut is valued at. See the
  * invariant note on retention() for why that line has to be held.
  *
- * NOT EVERYTHING IS STEEL. The five coefficients in MERCHANT_COEFFICIENTS - the price per tonne, both
- * halves of freight, what the bin pays back and the fallback mass - are resolved per SUPPLIER GROUP
+ * NOT EVERYTHING IS STEEL. The four coefficients in MERCHANT_COEFFICIENTS - the price per tonne, the
+ * delivery fee, what the bin pays back and the fallback mass - are resolved per SUPPLIER GROUP
  * where a business has said what that merchant charges. It was the catalogue's LVL that proved the
  * need - timber, bought from a timber merchant, nested by the metre exactly like a section, and costed
  * at the steel rate with a scrap-merchant rebate on every drop that nobody ever paid. The timber went
@@ -89,7 +90,7 @@ class NestingCostModel
      *
      *  - labour_rate_per_hour at $50 is the cost of an hour on the floor, on-costs included. For most
      *    Australian shops the true figure is higher, and every handling charge here scales with it.
-     *  - offcut_rack_base_minutes at 6 is the WHOLE life of a racked piece - marking it, recording it,
+     *  - offcut_rack_base_minutes at 3 is the WHOLE life of a racked piece - marking it, recording it,
      *    and every time it is shifted before it is finally used. On a heavy section that is close to a
      *    single crane move, so a yard that handles its rack a lot is carrying more than this says.
      *
@@ -102,13 +103,6 @@ class NestingCostModel
     public const array DEFAULTS = [
         'labour_rate_per_hour' => 50.00,
         'material_cost_per_tonne' => 2000.00,
-        /*
-         * Zero, unlike every other default here, and not an oversight. material_cost_per_tonne used to be
-         * documented as the DELIVERED price, so a non-zero default would charge freight twice on every
-         * business already carrying a figure there and silently revalue every offcut in the system. The
-         * column now means bare steel; a business opts into freight by setting its own rate.
-         */
-        'delivery_cost_per_tonne' => 0.00,
         'delivery_cost_per_order' => 0.00,
         'scrap_recovery_rate' => 0.13,
         'default_kg_per_m' => 10.0,
@@ -118,22 +112,23 @@ class NestingCostModel
         'bar_handling_base_minutes' => 3.0,
         'receive_base_minutes' => 5.0,
         'order_admin_minutes' => 15.0,
-        'offcut_rack_base_minutes' => 6.0,
+        'offcut_rack_base_minutes' => 3.0,
         'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
+        'offcut_store_minutes_per_tonne' => 5.0,
         'offcut_retention_cap' => 0.6,
-        'offcut_age_half_life_days' => 365,
+        'offcut_age_half_life_days' => 180,
         'purchase_cost_weight' => 1.0,
     ];
 
     /**
      * The coefficients a merchant may differ on, which a nest resolves per supplier group.
      *
-     * Everything above is one figure for the yard. These five are not, and the catalogue's LVL
+     * Everything above is one figure for the yard. These four are not, and the catalogue's LVL
      * proved it: timber came from a timber merchant, was nested by the metre like a section, and was
      * priced at the steel rate because this class had no way to ask what it was pricing.
      *
-     * All five are properties of what is being bought or who it is bought from. Nothing about the
+     * All four are properties of what is being bought or who it is bought from. Nothing about the
      * yard is here - the labour rate and every handling duration are one crew with one wage, and a
      * bundle of plate is carried by the same people who carry a beam. See Services\SupplierGroupCosts,
      * which draws that line and says why cut_minutes_per_kg_per_m sits on the yard's side of it
@@ -143,7 +138,6 @@ class NestingCostModel
      */
     public const array MERCHANT_COEFFICIENTS = [
         'material_cost_per_tonne',
-        'delivery_cost_per_tonne',
         'delivery_cost_per_order',
         'scrap_recovery_rate',
         'default_kg_per_m',
@@ -278,15 +272,13 @@ class NestingCostModel
     }
 
     /**
-     * What a tonne of this steel costs to have in the yard: the merchant's price plus getting it here.
-     *
-     * Freight belongs in the price of the metal rather than in a line of its own, because every question
-     * the model asks about a millimetre of steel - what it is worth on the rack, what buying it costs,
-     * what destroying it loses - wants the LANDED figure. Steel you already own has had its freight paid.
+     * What a tonne of this steel costs to have in the yard: the merchant's price. Kept as its own method
+     * because valuation, purchase and destruction all price through it, and so a freight rate could be
+     * reintroduced here without touching them. Delivery is a flat fee per order - see orderOverheadCost().
      */
     public function landedCostPerTonne(): float
     {
-        return $this->setting('material_cost_per_tonne') + $this->setting('delivery_cost_per_tonne');
+        return $this->setting('material_cost_per_tonne');
     }
 
     /**
@@ -369,9 +361,9 @@ class NestingCostModel
      * The mass term is what makes a 12m 500UB a different proposition from a 6m angle: one is a crane
      * lift with slings and a second person, the other is picked up and carried.
      */
-    private function moveMinutes(float $baseMinutes, int $lengthMm): float
+    private function moveMinutes(float $baseMinutes, int $lengthMm, string $perTonneKey = 'move_minutes_per_tonne'): float
     {
-        return $baseMinutes + ($this->setting('move_minutes_per_tonne') * ($this->mmToKg($lengthMm) / 1000));
+        return $baseMinutes + ($this->setting($perTonneKey) * ($this->mmToKg($lengthMm) / 1000));
     }
 
     /**
@@ -463,12 +455,26 @@ class NestingCostModel
     }
 
     /**
-     * The labour one more piece on the rack will cost over its life: marking it, recording it, and moving
-     * it about before it is finally used or scrapped.
+     * The labour one more piece on the rack will cost over its life: marking it, recording it, lifting it
+     * onto the rack, and - because every piece comes off again, to be used or to be scrapped once it is
+     * old - getting it back down and to the saw.
+     *
+     * Retrieval belongs here and not only on the job that uses the piece. A remnant that is racked WILL be
+     * fetched at some point; the only question is whether that is a cut or a skip. So the fetch is a cost of
+     * keeping it, paid when it goes on the rack and credited back when it is used up (see cost()), and the
+     * line a leftover has to clear (worthRackingFromMm()) is judged against all of it.
      */
     public function offcutRackMinutes(int $dropLengthMm): float
     {
-        return $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm) * $this->crowding();
+        /*
+         * Storing it moves at its own, lower, per-tonne rate. A piece that is not stored is scrapped, and
+         * scrapping a heavy one still takes the crane - so the weight only costs the ADDITIONAL effort
+         * of putting it somewhere it can be found again. Fetching it back is a full move.
+         */
+        $handling = $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm, 'offcut_store_minutes_per_tonne')
+            + $this->moveMinutes($this->setting('offcut_draw_base_minutes'), $dropLengthMm);
+
+        return $handling * $this->crowding();
     }
 
     /**
@@ -611,17 +617,13 @@ class NestingCostModel
      * The shortest offcut of this section that is worth putting on the rack at all.
      *
      * The rule this model exists to apply: keeping a remnant is only worth it while the remnant is worth
-     * more than the labour of keeping it. On light angle that lands somewhere past two metres - a shorter
+     * more than the labour of keeping it. On light angle that lands somewhere past a metre and a half - a shorter
      * piece costs more in marking, recording and shifting than the steel will ever return. On a heavy beam
      * almost anything over the scrap threshold is worth having, because a metre of it is worth far more
      * than the quarter hour it takes to deal with.
      *
-     * FREIGHT LOWERS THIS FLOOR, which is the main reason delivery is modelled at all. The left side is
-     * steel, priced landed; the right side is a worker's time, which does not get dearer because the truck
-     * did. So paying to have steel delivered makes every remnant of it worth more against an unchanged
-     * handling cost, the two curves cross sooner, and fewer pieces fall below the line - a business paying
-     * real freight should be slower to write a remnant off than one collecting its own. A business that
-     * leaves the delivery rate at zero sees exactly the floors it saw before.
+     * Freight does not move this floor: it is a flat fee per order, charged on buying and not on keeping,
+     * so a remnant is valued at the steel price alone.
      *
      * Null when nothing up to a full stock length clears its own overhead, which means no offcut of this
      * section should ever be banked.
@@ -673,7 +675,6 @@ class NestingCostModel
         return $this->mmToCost($this->inventoryValueMm($offcutLengthMm) * $this->ageFactor($ageDays) - $this->bankedValueMm($drop))
             + $this->netScrapCost($scrapped)
             + $this->mmToCost($kerfMm)
-            + $this->minutesToCost($this->offcutDrawMinutes($offcutLengthMm))
             + $rackLabour;
     }
 
@@ -790,9 +791,13 @@ class NestingCostModel
         }
 
         /*
-         * 6) The labour of the job itself: fetching each offcut out of the rack, taking each bar off the
-         *    lift, and every cut on the saw. All three scale with the section - a 500UB takes a crane to
-         *    move and the better part of seven minutes to cut through.
+         * 6) The labour of the job itself: taking each bar off the lift, and every cut on the saw. Both scale
+         *    with the section - a 500UB takes a crane to move and the better part of seven minutes to cut
+         *    through.
+         *
+         *    Fetching an offcut out of the rack is NOT charged here. It is part of offcutRackMinutes(): paid
+         *    when the piece was racked and credited back at (5) when it is drawn, so for a piece that is
+         *    used the two cancel. Charging it again would count the same fetch twice.
          *
          *    A bought bar is charged TWICE over, and the two are different jobs: receiving it off the truck
          *    against the docket and onto the rack, and then fetching it to the saw like any other piece.
@@ -800,10 +805,6 @@ class NestingCostModel
          *    is per bar, so it is also what stops a nest reaching for a second short bar rather than one
          *    longer one.
          */
-        foreach ($offcutDraws as $draw) {
-            $cost += $this->minutesToCost($this->offcutDrawMinutes((int) $draw['source']));
-        }
-
         foreach ($barsOpened as $bar) {
             $cost += $this->minutesToCost($this->receiveMinutes((int) $bar['length']));
             $cost += $this->minutesToCost($this->barHandlingMinutes((int) $bar['length']));

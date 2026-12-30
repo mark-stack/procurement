@@ -58,7 +58,6 @@ class NestingProof
     private const COST_SETTINGS = [
         'labour_rate_per_hour' => 50.00,
         'material_cost_per_tonne' => 2000.00,
-        'delivery_cost_per_tonne' => 150.00,
         'delivery_cost_per_order' => 0.00,
     ];
 
@@ -118,7 +117,6 @@ class NestingProof
             'stockLengths' => self::STOCK_LENGTHS,
             'labourRatePerHour' => self::COST_SETTINGS['labour_rate_per_hour'],
             'materialCostPerTonne' => self::COST_SETTINGS['material_cost_per_tonne'],
-            'deliveryCostPerTonne' => self::COST_SETTINGS['delivery_cost_per_tonne'],
             'nestingIterations' => (int) config('env.nesting_iterations'),
         ];
     }
@@ -336,12 +334,12 @@ class NestingProof
                     ],
                     [
                         'name' => 'Struts from the rack',
-                        'note' => 'Four 400mm struts. Both remnants are on the rack and are drawn before anything is bought. One takes three struts and is left at 282mm, which is binned; the other takes one and keeps 1,088mm, which is marked again.',
-                        'lines' => [['project' => 2, 'length' => 400, 'qty' => 4]],
+                        'note' => 'One 300mm strut. Both remnants are on the rack and one is drawn before anything is bought. What is left of it, 1,188mm, is still over the line, so it is marked again as an offcut of an offcut.',
+                        'lines' => [['project' => 2, 'length' => 300, 'qty' => 1]],
                     ],
                     [
                         'name' => 'Short sleeves',
-                        'note' => 'Two 1,000mm sleeves. The second-generation remnant takes one and is left at 85mm; the other needs a new 6,000mm bar, whose long drop goes on the rack.',
+                        'note' => 'Two 1,000mm sleeves. Both remnants on the rack take one each, so nothing is bought. What is left of them, 488mm and 185mm, is far under the line and is binned, and the rack is empty again.',
                         'lines' => [['project' => 3, 'length' => 1000, 'qty' => 2]],
                     ],
                 ],

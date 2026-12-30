@@ -106,63 +106,20 @@ it('would be a disaster if saw kerf earned the same recycling credit as a solid 
 /**
  * Acquiring steel
  */
-it('would be a disaster if freight was priced as a line of its own rather than into the steel', function () {
+it('would be a disaster if delivery was priced per tonne as well as per order', function () {
     /**
-     * Every question the model asks about a millimetre of steel - what it is worth on the rack, what buying
-     * it costs, what destroying it loses - wants the LANDED figure, because steel already in the yard has had
-     * its freight paid. That is the entire reason a remnant is worth keeping.
-     *
-     * So freight is added to the steel price rather than charged separately, and the bare price survives for
-     * the one consumer that genuinely needs it: the scrap bin.
+     * A truck costs what it costs whatever is on it, so delivery is one flat fee per order and nothing
+     * scales with weight. Steel is priced at the merchant's figure alone, which is also what a remnant is
+     * valued at, and the fee is charged once to a nest that buys.
      */
-    $freighted = costModelBusiness();
-    $freighted->delivery_cost_per_tonne = 200.00;
+    $business = costModelBusiness();
+    $business->delivery_cost_per_order = 200.00;
 
-    $model = new NestingCostModel($freighted, 5.7, 12000);
+    $model = new NestingCostModel($business, 5.7, 12000);
 
-    expect($model->landedCostPerTonne())->toBe(2200.0)
-        //A 12m bar of 65x65x6 is 68.4kg: $136.80 of metal, $150.48 landed
-        ->and($model->mmToBareCost(12000))->toBeGreaterThan(136.0)->toBeLessThan(137.0)
-        ->and($model->mmToCost(12000))->toBeGreaterThan(150.0)->toBeLessThan(151.0);
-
-    //And a business that has not set a freight rate is priced exactly as it was before freight existed
-    $collected = new NestingCostModel(costModelBusiness(), 5.7, 12000);
-
-    expect($collected->landedCostPerTonne())->toBe(2000.0)
-        ->and($collected->mmToCost(12000))->toBe($collected->mmToBareCost(12000));
-});
-
-it('would be a disaster if the scrap bin paid back part of your own delivery bill', function () {
-    /**
-     * A merchant weighs in metal and pays for metal. The freight paid to get it here is not on the
-     * weighbridge, so recovery is a share of the BARE price.
-     *
-     * Taking a share of the landed price instead would have the bin refunding part of the delivery - and the
-     * more a business paid in freight, the more scrapping would appear to pay it back. It is the exact
-     * opposite: freight makes destroying steel worse, because the delivery was bought too and none of it
-     * comes back.
-     */
-    /*
-     * Two businesses rather than one mutated between the two models. The model reads its coefficients off
-     * the Business lazily, by design - see its DEFAULTS note - so raising the freight on a shared instance
-     * would raise it for the model built before the change as well, and the comparison would be against
-     * itself.
-     */
-    $bare = new NestingCostModel(costModelBusiness(), 22.9, 12000);
-
-    $freightedBusiness = costModelBusiness();
-    $freightedBusiness->delivery_cost_per_tonne = 300.00;
-    $freighted = new NestingCostModel($freightedBusiness, 22.9, 12000);
-
-    //The bin pays the same either way - it is the same weight of the same steel
-    expect($freighted->scrapIncome(1000))->toBe($bare->scrapIncome(1000));
-
-    //But binning it costs more, because the freight went in the skip with it
-    expect($freighted->netScrapCost(1000))->toBeGreaterThan($bare->netScrapCost(1000));
-
-    //Never a way to make money, at any freight rate
-    expect($freighted->netScrapCost(1000))->toBeLessThan($freighted->mmToCost(1000))
-        ->and($freighted->netScrapCost(1000))->toBeGreaterThan(0.0);
+    expect($model->landedCostPerTonne())->toBe(2000.0)
+        ->and($model->mmToCost(12000))->toBe($model->mmToBareCost(12000))
+        ->and($model->orderOverheadCost())->toBe($model->minutesToCost($model->orderAdminMinutes()) + 200.0);
 });
 
 it('would be a disaster if a bought bar was fetched to the saw without ever being received', function () {
@@ -242,33 +199,6 @@ it('would be a disaster if buying three hundred millimetres of steel cost nothin
         ->and($overhead(3) - $overhead(2))->toBeLessThan($perBarCost + 0.01);
 });
 
-it('would be a disaster if freight did not make the yard slower to write a remnant off', function () {
-    /**
-     * The point of pricing delivery at all. The scrap floor weighs steel against a worker's time, and a
-     * worker's time does not get dearer because the truck did - so paying real freight makes every remnant
-     * worth more against an unchanged handling cost, and the floor comes down.
-     *
-     * A business collecting its own steel should be quicker to bin a stub than one paying to have it
-     * delivered, and that difference is now in the model rather than in somebody's judgement.
-     */
-    //Separate instances: coefficients are read off the Business lazily, so one mutated in place would
-    //change the model built before the change as well
-    $collected = new NestingCostModel(costModelBusiness(), 5.7, 12000);
-
-    $deliveredBusiness = costModelBusiness();
-    $deliveredBusiness->delivery_cost_per_tonne = 300.00;
-    $delivered = new NestingCostModel($deliveredBusiness, 5.7, 12000);
-
-    expect($delivered->worthRackingFromMm())->toBeLessThan($collected->worthRackingFromMm());
-
-    //The labour of keeping it is untouched - that is the asymmetry doing the work
-    expect($delivered->minutesToCost($delivered->offcutRackMinutes(2000)))
-        ->toBe($collected->minutesToCost($collected->offcutRackMinutes(2000)));
-
-    //And a business on no freight sees the floors it always saw
-    expect($collected->worthRackingFromMm())->toBeGreaterThan(2000);
-});
-
 it('would be a disaster if the cost of acquiring steel inflated what an offcut was valued at', function () {
     /**
      * The tempting mistake. A remnant genuinely saves you the freight, the unloading and a share of the
@@ -285,7 +215,6 @@ it('would be a disaster if the cost of acquiring steel inflated what an offcut w
      * re-deriving the formula the model already uses.
      */
     $business = costModelBusiness();
-    $business->delivery_cost_per_tonne = 400.00;
     $business->delivery_cost_per_order = 120.00;
 
     foreach ([5.7, 22.9, 90.0] as $kgPerM) {
@@ -359,7 +288,7 @@ it('would be a disaster if labour was spent preserving a remnant worth less than
     $angleFloor = (new NestingCostModel($business, 5.7, 12000))->worthRackingFromMm();
     $beamFloor = (new NestingCostModel($business, 90.0, 12000))->worthRackingFromMm();
 
-    expect($angleFloor)->toBeGreaterThan(2000)
+    expect($angleFloor)->toBeGreaterThan(1500)
         ->and($beamFloor)->toBeLessThan(1100)
         ->and($beamFloor)->toBeLessThan($angleFloor);
 });
@@ -596,4 +525,23 @@ it('leaves the order overhead alone when only one product bought anything', func
     $batch->save();
 
     expect($batch->fresh()->nestCost())->toEqualWithDelta(520.0, 0.001);
+});
+
+it('charges storing a leftover only the additional effort over scrapping it, at its own per-tonne rate', function () {
+    $business = new Business();
+
+    $beam = new NestingCostModel($business, 90.0, 12000);
+
+    //The default is a third of a full move, and a full move is what fetching and receiving still pay
+    expect((float) $business->offcut_store_minutes_per_tonne)->toBe(5.0)
+        ->and((float) $business->move_minutes_per_tonne)->toBe(15.0);
+
+    $heavy = new Business();
+    $heavy->offcut_store_minutes_per_tonne = 15.0;
+    $dear = new NestingCostModel($heavy, 90.0, 12000);
+
+    //Raising only the storing rate makes keeping a heavy piece dearer; fetching it does not move at all
+    expect($dear->offcutRackMinutes(6000))->toBeGreaterThan($beam->offcutRackMinutes(6000))
+        ->and($dear->offcutDrawMinutes(6000))->toBe($beam->offcutDrawMinutes(6000))
+        ->and($dear->receiveMinutes(6000))->toBe($beam->receiveMinutes(6000));
 });
