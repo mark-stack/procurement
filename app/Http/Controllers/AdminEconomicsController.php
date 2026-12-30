@@ -62,6 +62,7 @@ class AdminEconomicsController extends Controller
             ],
             //What a minute costs, so a duration can be shown beside the money it turns into
             'labourRate' => (float) ($settings['labour_rate_per_hour']['value'] ?? 0),
+            'scale' => $this->scale($business, (int) ($settings['offcut_rack_comfortable_count']['value'] ?? 0)),
             'binLine' => $this->binLine($business, (int) ($settings['offcut_rack_comfortable_count']['value'] ?? 0)),
             'sections' => [
                 [
@@ -86,6 +87,55 @@ class AdminEconomicsController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * One section weighed length by length, for the scales on the scrap-or-store tab.
+     *
+     * Left pan is the keeping value (steel value at the steel price, times the share a remnant of that
+     * length keeps, less what the bin would pay), right pan the cost to keep (storing and
+     * retrieving, times crowding). Every figure comes off NestingCostModel, the same one the nest uses, so
+     * the scale cannot disagree with the line in the table below it. Lengths are in 100mm steps; the page's
+     * slider moves between them.
+     *
+     * @return array<string, mixed>
+     */
+    private function scale(Business $business, int $comfortable): array
+    {
+        $section = '150PFC';
+        $kgPerM = AdminNestingAlgorithmController::SECTIONS[$section];
+
+        $racks = [
+            ['label' => 'Empty rack', 'count' => 0],
+            ['label' => 'Comfortable ('.$comfortable.')', 'count' => $comfortable],
+            ['label' => 'Crowded ('.($comfortable * 3).')', 'count' => $comfortable * 3],
+        ];
+
+        foreach ($racks as &$rack) {
+            $model = new NestingCostModel($business, $kgPerM, AdminNestingAlgorithmController::REFERENCE_LENGTH_MM, null, $rack['count']);
+            $rack['line'] = $model->effectiveScrapThresholdMm();
+            $rack['points'] = [];
+
+            for ($length = 1000; $length <= 10000; $length += 100) {
+                $steel = $model->mmToCost($length);
+                $kept = $model->mmToCost($model->inventoryValueMm($length));
+                $parts = $model->offcutRackCostParts($length);
+
+                $rack['points'][] = [
+                    'length' => $length,
+                    'kg' => round($model->mmToKg($length), 1),
+                    'steel' => round($steel, 2),
+                    'share' => round($model->retention($length), 4),
+                    'kept' => round($kept, 2),
+                    'payout' => round($model->scrapIncome($length), 2),
+                    'storing' => round($parts['storing'], 2),
+                    'retrieving' => round($parts['retrieving'], 2),
+                ];
+            }
+        }
+        unset($rack);
+
+        return ['section' => $section, 'kgPerM' => $kgPerM, 'racks' => $racks];
     }
 
     /**
@@ -122,7 +172,7 @@ class AdminEconomicsController extends Controller
                     'economic' => $economic,
                     'line' => $model->effectiveScrapThresholdMm(),
                     'never' => $economic === null,
-                    'value' => $economic === null ? null : round($model->mmToCost($model->inventoryValueMm($economic)), 2),
+                    'value' => $economic === null ? null : round($model->mmToCost($model->inventoryValueMm($economic)) - $model->scrapIncome($economic), 2),
                     'cost' => $economic === null ? null : round($model->minutesToCost($model->offcutRackMinutes($economic)), 2),
                 ];
             }
@@ -190,14 +240,14 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Racking a new leftover',
-                'body' => 'Marking it, recording it, shifting it out of the way on every future job, and fetching it again when it is finally used or scrapped. Charged when a leftover goes on the rack; a leftover that is binned never incurs it.',
-                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes', 'move_minutes_per_tonne', 'offcut_rack_comfortable_count'],
+                'body' => 'Shifting it out of the way on every future job, and fetching it again when it is finally used or scrapped. Charged when a leftover goes on the rack; a leftover that is binned never incurs it.',
+                'settings' => ['offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes', 'move_minutes_per_tonne', 'offcut_rack_comfortable_count'],
             ],
             [
                 'sign' => 'credit',
                 'title' => 'Retiring a stub for good',
-                'body' => 'Using a piece up outright retires its mark, and the marking, storing and retrieval it would have cost is credited back. The fetch of the piece actually drawn was already paid for when it was racked, so drawing one adds no retrieval of its own.',
-                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'move_minutes_per_tonne'],
+                'body' => 'Using a piece up outright retires its mark, and the storing and retrieval it would have cost is credited back. The fetch of the piece actually drawn was already paid for when it was racked, so drawing one adds no retrieval of its own.',
+                'settings' => ['offcut_store_minutes_per_tonne', 'move_minutes_per_tonne'],
             ],
             [
                 'sign' => 'cost',
@@ -268,17 +318,24 @@ class AdminEconomicsController extends Controller
             ],
             [
                 'sign' => 'cost',
-                'title' => 'Marking it',
-                'body' => 'A flat time for every piece that goes on the rack, whatever it weighs: a mark, a record and a place on the shelf.',
+                'title' => 'Less the scrap payout',
+                'body' => 'Part of the keeping value, not the cost to keep: what the merchant would pay for the same steel if it were binned. It is taken off the steel value kept, so a remnant has to be worth more than the bin would pay for it. Crowding does not multiply it.',
                 'group' => 'formula',
-                'settings' => ['offcut_rack_base_minutes', 'labour_rate_per_hour'],
+                'settings' => ['scrap_recovery_rate'],
             ],
             [
                 'sign' => 'cost',
                 'title' => 'Storing it (additional to scrapping)',
                 'body' => 'Lifting it onto the rack and shifting it out of the way again as other pieces go in and out. Only the effort beyond scrapping it: scrapping a heavy piece still needs the crane, just with less care about where it lands, so this is a lower per-tonne rate than a full move. Negligible for a stub of angle, still real for beam.',
                 'group' => 'formula',
-                'settings' => ['offcut_store_minutes_per_tonne'],
+                'settings' => ['offcut_store_minutes_per_tonne', 'labour_rate_per_hour'],
+            ],
+            [
+                'sign' => 'cost',
+                'title' => 'Current rack state',
+                'body' => 'Every piece is harder to deal with the more there are: one more among 500 costs every future search. The labour of storing and retrieving a piece is multiplied by this, which is 1.0 on an empty rack and 2.0 at the comfortable count.',
+                'group' => 'formula',
+                'settings' => ['offcut_rack_comfortable_count'],
             ],
             [
                 'sign' => 'cost',
@@ -288,39 +345,11 @@ class AdminEconomicsController extends Controller
                 'settings' => ['offcut_draw_base_minutes', 'move_minutes_per_tonne'],
             ],
             [
-                'sign' => 'cost',
-                'title' => 'Current rack state',
-                'body' => 'Every piece is harder to deal with the more there are: one more among 500 costs every future search. The labour of marking, storing and retrieving a piece is multiplied by this, which is 1.0 on an empty rack and 2.0 at the comfortable count.',
-                'group' => 'formula',
-                'settings' => ['offcut_rack_comfortable_count'],
-            ],
-            [
                 'sign' => 'none',
                 'title' => 'The business minimum',
                 'body' => 'Nothing shorter than the scrap threshold is ever racked, whatever the economics say. It can only raise the line a section is judged against, never lower it.',
                 'group' => 'rules',
                 'settings' => ['scrap_threshold_mm'],
-            ],
-            [
-                'sign' => 'none',
-                'title' => 'The shelf life',
-                'body' => 'A remnant that has sat for the shelf life and is also under its section\'s line is offered for scrapping. Nothing is removed automatically; a person decides, and the flag can be reversed.',
-                'group' => 'rules',
-                'settings' => [],
-            ],
-            [
-                'sign' => 'none',
-                'title' => 'Scrap payout',
-                'body' => 'The alternative to racking: the merchant buys back a share of the binned steel. This is why binning a bad remnant is a cheap way out, and why a remnant must beat it to be kept.',
-                'group' => 'context',
-                'settings' => ['scrap_recovery_rate'],
-            ],
-            [
-                'sign' => 'none',
-                'title' => 'Where it pays for its keep',
-                'body' => 'Try lengths upward from the scrap threshold. The line is the first length where its keeping value (steel value times the length utility factor) is worth more than the cost to keep it (marking, storing and retrieving it, times crowding). A nest bins any new leftover shorter than that. The table above shows where it lands for real sections and rack states.',
-                'group' => 'context',
-                'settings' => ['labour_rate_per_hour'],
             ],
         ];
     }
@@ -357,16 +386,16 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Racking what is left',
-                'body' => 'The marking, storing and eventual retrieval of a leftover that goes on the rack, less the same for the piece it was cut from. A leftover off a rack piece costs only the change; one off a new bar is one more piece to look after.',
+                'body' => 'The storing and eventual retrieval of a leftover that goes on the rack, less the same for the piece it was cut from. A leftover off a rack piece costs only the change; one off a new bar is one more piece to look after.',
                 'group' => 'formula',
-                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes', 'move_minutes_per_tonne'],
+                'settings' => ['offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes', 'move_minutes_per_tonne'],
             ],
             [
                 'sign' => 'credit',
                 'title' => 'Retiring a stub',
-                'body' => 'Consuming a stub outright retires its mark, and the marking, storing and retrieval it would have cost is credited back. The fetch of the piece drawn was already paid for when it was racked, so drawing one adds no retrieval of its own. It is also why a leftover off a rack piece only costs the change in rack labour.',
+                'body' => 'Consuming a stub outright retires its mark, and the storing and retrieval it would have cost is credited back. The fetch of the piece drawn was already paid for when it was racked, so drawing one adds no retrieval of its own. It is also why a leftover off a rack piece only costs the change in rack labour.',
                 'group' => 'formula',
-                'settings' => ['offcut_rack_base_minutes', 'offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes'],
+                'settings' => ['offcut_store_minutes_per_tonne', 'offcut_draw_base_minutes'],
             ],
             [
                 'sign' => 'credit',

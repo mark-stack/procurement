@@ -13,6 +13,8 @@
         labourRate: Number,
         //{racks: [{label, count}], rows: [{section, kgPerM, cells: [{economic, line, never, value, cost}]}]}
         binLine: Object,
+        //{section, kgPerM, racks: [{label, count, line, points: [{length, kg, steel, share, kept, payout, storing, retrieving}]}]}
+        scale: Object,
         //[{key, title, intro, groupTitles, factors: [{sign: 'cost'|'credit', title, body, settings: [{key, label, value, unit}]}]}]
         sections: Array,
     });
@@ -24,6 +26,21 @@
     const initial = hash === 'remnants' ? 'scrap-or-store' : hash;
     const activeKey = ref(props.sections.some(section => section.key === initial) ? initial : props.sections[0].key);
     const activeSection = computed(() => props.sections.find(section => section.key === activeKey.value));
+
+    //The scales: one section weighed at the length on the slider, under the rack state picked
+    const scaleRack = ref(0);
+    const scaleLength = ref(2000);
+    const scalePoint = computed(() => props.scale.racks[scaleRack.value].points.find(point => point.length === Number(scaleLength.value)));
+    const scaleLine = computed(() => props.scale.racks[scaleRack.value].line);
+    const scaleKeeping = computed(() => scalePoint.value.kept - scalePoint.value.payout);
+    const scaleCost = computed(() => scalePoint.value.storing + scalePoint.value.retrieving);
+    const scaleKeeps = computed(() => scaleKeeping.value > scaleCost.value);
+    //Heavier pan sinks; tilt eases with how lopsided it is, and stops at 12 degrees. Left down is anticlockwise.
+    const scaleTilt = computed(() => {
+        const heavier = Math.max(scaleKeeping.value, scaleCost.value, 0.01);
+
+        return Math.max(-12, Math.min(12, -12 * (scaleKeeping.value - scaleCost.value) / heavier));
+    });
 
     //Methods
     //Remnant factors come in groups, titled by the section; the nesting list has none, so it shows no headings
@@ -123,12 +140,68 @@
 
                 <div v-if="activeSection.key === 'scrap-or-store'" class="mb-8">
                     <h2 class="text-lg font-semibold text-gray-900">How the line is worked out</h2>
-                    <ol class="mt-2 max-w-3xl space-y-1 text-sm leading-relaxed text-gray-700 list-decimal list-inside">
-                        <li>Take a section and a rack state, and try lengths upward from the scrap threshold in 10mm steps.</li>
-                        <li>At each length, compare its <strong>keeping value</strong> (steel value at the steel price, times the length utility factor, the share a remnant of that length keeps) with <strong>cost to keep</strong> (marking, storing and later retrieving it, multiplied by how crowded the rack is).</li>
-                        <li>The first length where keeping value is higher is the line. Anything shorter goes in the bin.</li>
-                        <li>The line a nest applies is that length, or the scrap threshold if the threshold is higher.</li>
-                    </ol>
+                    <p class="mt-2 max-w-3xl text-sm leading-relaxed text-gray-700">Compare its <strong>keeping value</strong> (steel value at the steel price, times the length utility factor, the share a remnant of that length keeps, less what the scrap bin would pay for it) with <strong>cost to keep</strong> (storing and later retrieving it, multiplied by how crowded the rack is).</p>
+                    <div class="max-w-3xl p-4 mt-4 mb-2 border border-gray-200 rounded-lg bg-gray-50">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h3 class="text-sm font-semibold text-gray-900">{{ scale.section }} ({{ scale.kgPerM }}kg/m), weighed at {{ mm(scaleLength) }}</h3>
+                            <div class="flex flex-wrap gap-2" role="group" aria-label="Rack state">
+                                <button
+                                    v-for="(rack, index) in scale.racks"
+                                    :key="rack.label"
+                                    type="button"
+                                    class="px-3 py-1 text-xs font-semibold border rounded-full"
+                                    :class="scaleRack === index ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'"
+                                    :aria-pressed="scaleRack === index"
+                                    @click="scaleRack = index"
+                                >{{ rack.label }}</button>
+                            </div>
+                        </div>
+
+                        <div class="relative mx-auto mt-4 h-72 max-w-xl" :style="{'--tilt': scaleTilt + 'deg', '--untilt': -scaleTilt + 'deg'}">
+                            <div class="absolute left-1/2 top-9 w-1.5 h-60 -translate-x-1/2 bg-gray-700"></div>
+                            <div class="absolute left-1/2 bottom-0 w-24 h-2.5 -translate-x-1/2 rounded bg-gray-700"></div>
+
+                            <div
+                                class="absolute left-1/2 top-0 z-10 px-4 py-0.5 text-sm font-bold text-white -translate-x-1/2 rounded-full whitespace-nowrap"
+                                :class="scaleKeeps ? 'bg-emerald-700' : 'bg-rose-600'"
+                                aria-live="polite"
+                            >{{ scaleKeeps ? 'Keep' : 'Bin' }}</div>
+
+                            <div class="absolute top-12 left-[20%] right-[20%] h-1.5 rounded bg-gray-700 transition-transform duration-300" style="transform: rotate(var(--tilt))">
+                                <!-- Left pan: keeping value -->
+                                <div class="absolute left-0 w-40 sm:w-48 transition-transform duration-300 top-0.5 -translate-x-1/2" style="transform-origin: top center; transform: translateX(-50%) rotate(var(--untilt))">
+                                    <div class="w-20 h-8 mx-auto border-x border-t border-gray-500 rounded-t-full"></div>
+                                    <div class="p-2.5 text-xs bg-white border-2 border-emerald-700 rounded-b-xl">
+                                        <div class="mb-1.5 font-bold tracking-wide text-center text-emerald-800 uppercase">Keeping value</div>
+                                        <div class="flex justify-between"><span>Steel value</span><span>{{ money(scalePoint.steel) }}</span></div>
+                                        <div class="flex justify-between"><span>× kept ({{ (scalePoint.share * 100).toFixed(1) }}%)</span><span>{{ money(scalePoint.kept) }}</span></div>
+                                        <div class="flex justify-between"><span>Less scrap payout</span><span>&minus;{{ money(scalePoint.payout) }}</span></div>
+                                        <div class="flex justify-between pt-1.5 mt-1.5 font-bold border-t border-gray-300 text-emerald-800"><span>Total</span><span>{{ money(scaleKeeping) }}</span></div>
+                                    </div>
+                                </div>
+                                <!-- Right pan: cost to keep -->
+                                <div class="absolute right-0 w-40 sm:w-48 transition-transform duration-300 top-0.5 translate-x-1/2" style="transform-origin: top center; transform: translateX(50%) rotate(var(--untilt))">
+                                    <div class="w-20 h-8 mx-auto border-x border-t border-gray-500 rounded-t-full"></div>
+                                    <div class="p-2.5 text-xs bg-white border-2 border-rose-600 rounded-b-xl">
+                                        <div class="mb-1.5 font-bold tracking-wide text-center text-rose-700 uppercase">Cost to keep</div>
+                                        <div class="flex justify-between"><span>Storing it</span><span>{{ money(scalePoint.storing) }}</span></div>
+                                        <div class="flex justify-between"><span>Retrieving it</span><span>{{ money(scalePoint.retrieving) }}</span></div>
+                                        <div class="flex justify-between pt-1.5 mt-1.5 font-bold border-t border-gray-300 text-rose-700"><span>Total</span><span>{{ money(scaleCost) }}</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <label class="block mt-3 text-sm text-gray-700">
+                            <span class="flex justify-between"><span>Length of leftover</span><strong>{{ mm(scaleLength) }}</strong></span>
+                            <input v-model="scaleLength" type="range" min="1000" max="10000" step="100" class="w-full mt-1 accent-gray-800" aria-label="Length of leftover in millimetres">
+                        </label>
+                        <p class="mt-2 text-xs text-gray-600">
+                            The line for this section at this rack state is {{ mm(scaleLine) }}: {{ scaleLength >= scaleLine ? 'a leftover this long goes on the rack.' : 'anything shorter goes in the bin.' }}
+                            Crowding is already in the cost to keep.
+                        </p>
+                    </div>
+
                     <p class="mt-2 max-w-3xl text-sm leading-relaxed text-gray-600">
                         Heavier steel is worth more per metre but takes longer to shift, and a fuller rack makes every piece dearer to keep, so the line rises with the rack. Each cell is the line a nest applies; the second row shows the two dollar figures at the point they cross.
                     </p>
@@ -159,21 +232,6 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
-
-                <div class="flex gap-6 pb-3 mb-1 text-sm font-semibold text-gray-700 border-b">
-                    <span class="flex items-center gap-2">
-                        <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white bg-rose-600 rounded-full" aria-hidden="true">&minus;</span>
-                        Counts against
-                    </span>
-                    <span class="flex items-center gap-2">
-                        <span class="flex items-center justify-center w-5 h-5 text-sm font-bold leading-none text-white bg-emerald-700 rounded-full" aria-hidden="true">+</span>
-                        Counts for
-                    </span>
-                    <span v-if="activeSection.groupTitles" class="flex items-center gap-2">
-                        <span class="w-5 h-5 bg-gray-300 rounded-full" aria-hidden="true"></span>
-                        Rule or context, not a term in the formula
-                    </span>
                 </div>
 
                 <ul class="divide-y">

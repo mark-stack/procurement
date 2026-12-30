@@ -308,13 +308,6 @@ class AdminNestingAlgorithmController extends Controller
                 'blurb' => 'Getting a price, placing the order, and checking the invoice against what turned up. The only labour here that does not scale with the section - the paperwork for a tonne of beam is the paperwork for a length of angle. Charged once to a plan that buys anything.',
             ],
             [
-                'key' => 'offcut_rack_base_minutes',
-                'label' => 'Keep an offcut, base',
-                'value' => (float) $business->offcut_rack_base_minutes,
-                'unit' => 'min',
-                'blurb' => 'The labour one more piece on the rack will cost over its life: writing the mark, recording it, and moving it about before it is finally used or scrapped. The only entry here that is not a single physical operation, and the one that stops the yard filling with stubs.',
-            ],
-            [
                 'key' => 'offcut_rack_comfortable_count',
                 'label' => 'Comfortable rack size',
                 'value' => (float) $business->offcut_rack_comfortable_count,

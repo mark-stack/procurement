@@ -59,6 +59,9 @@ class NestingProof
         'labour_rate_per_hour' => 50.00,
         'material_cost_per_tonne' => 2000.00,
         'delivery_cost_per_order' => 0.00,
+        //The bin pays nothing in this imaginary yard: the scenarios are about racking and drawing remnants, and
+        //a payout would raise the line past the lengths they are written around
+        'scrap_recovery_rate' => 0.0,
     ];
 
     /**

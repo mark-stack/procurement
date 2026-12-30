@@ -20,7 +20,7 @@ it('explains the algorithm with the settings of the business being viewed', func
 
     $business->scrap_threshold_mm = 1500;
     $business->labour_rate_per_hour = 72.50;
-    $business->offcut_rack_base_minutes = 9.5;
+    $business->offcut_draw_base_minutes = 9.5;
     $business->save();
 
     $response = $this->actingAs($admin)->get(route('admin.nesting.algorithm', $business->id));
@@ -36,7 +36,7 @@ it('explains the algorithm with the settings of the business being viewed', func
 
     expect($settings['scrap_threshold_mm']['value'])->toBe(1500)
         ->and((float) $settings['labour_rate_per_hour']['value'])->toBe(72.50)
-        ->and((float) $settings['offcut_rack_base_minutes']['value'])->toBe(9.5)
+        ->and((float) $settings['offcut_draw_base_minutes']['value'])->toBe(9.5)
         ->and((float) $settings['scrap_recovery_rate']['value'])->toBe(0.13);
 });
 
@@ -149,8 +149,8 @@ it('shows what labour costs on real sections and where a remnant stops paying fo
 
     //But its remnants pay for their keep much sooner
     expect($beam['worthRackingFromMm'])->toBeLessThan($angle['worthRackingFromMm'])
-        ->and($angle['worthRackingFromMm'])->toBeGreaterThan(1500)
-        ->and($beam['worthRackingFromMm'])->toBeLessThan(1100);
+        ->and($angle['worthRackingFromMm'])->toBeGreaterThan(2500)
+        ->and($beam['worthRackingFromMm'])->toBeLessThan(2000);
 });
 
 it('would be a disaster if the curve drawn was not the curve the nest is scored on', function () {
@@ -581,7 +581,7 @@ it('splits the remnant economics into the decision to scrap or store and the dec
     }
 
     expect(collect($sections[1]['factors'])->where('group', 'rules')->pluck('title')->sort()->values()->all())
-        ->toBe(['The business minimum', 'The shelf life']);
+        ->toBe(['The business minimum']);
 
     //Nothing signed in the nesting list is context: every line there moves a plan's total
     expect(collect($sections[0]['factors'])->pluck('sign')->all())->not->toContain('none');
