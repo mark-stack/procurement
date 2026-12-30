@@ -42,7 +42,7 @@ it('explains the algorithm with the settings of the business being viewed', func
 
 it('shows what acquiring new steel costs beyond the steel', function () {
     /**
-     * The page's whole claim is that nothing on it is written alongside the model. Freight, receiving and the
+     * The page's whole claim is that nothing on it is written alongside the model. Delivery, receiving and the
      * order overhead are the newest part of the model and the easiest to let drift, because they are the part
      * a reader is most likely to want spelled out in prose.
      */
@@ -50,7 +50,6 @@ it('shows what acquiring new steel costs beyond the steel', function () {
     $admin = createUser(1, $business, true, true);
 
     $business->material_cost_per_tonne = 1800.00;
-    $business->delivery_cost_per_tonne = 220.00;
     $business->delivery_cost_per_order = 90.00;
     $business->save();
 
@@ -59,12 +58,9 @@ it('shows what acquiring new steel costs beyond the steel', function () {
 
     $acquisition = $props['acquisition'];
 
-    //Freight is shown split out, and as the landed total everything is actually priced at
+    //Steel is priced at the merchant's figure alone: delivery is the flat fee below, not a rate per tonne
     expect($acquisition['bareCostPerTonne'])->toBe(1800.0)
-        ->and($acquisition['freightPerTonne'])->toBe(220.0)
-        ->and($acquisition['landedCostPerTonne'])->toBe(2020.0)
-        ->and($acquisition['landedUpliftPct'])->toBeGreaterThan(12.0)->toBeLessThan(12.3)
-        ->and($acquisition['freightIsSet'])->toBeTrue();
+        ->and($acquisition['deliveryFee'])->toBe(90.0);
 
     //The order overhead is the paperwork plus the drop fee, and does not depend on the section
     expect($acquisition['orderOverheadCost'])
@@ -75,35 +71,12 @@ it('shows what acquiring new steel costs beyond the steel', function () {
     $angle = collect($acquisition['rows'])->firstWhere('label', '65x65x6 EA');
 
     expect($angle['steelCost'])->toBe(round($model->mmToBareCost($props['referenceLengthMm']), 2))
-        ->and($angle['freightCost'])->toBeGreaterThan(0.0)
-        ->and(round($angle['steelCost'] + $angle['freightCost'], 2))
-            ->toBe(round($model->mmToCost($props['referenceLengthMm']), 2))
-        ->and($angle['landedAndRacked'])->toBeGreaterThan($angle['steelCost'] + $angle['freightCost']);
+        ->and($angle['steelCost'])->toBe(round($model->mmToCost($props['referenceLengthMm']), 2))
+        ->and($angle['landedAndRacked'])->toBeGreaterThan($angle['steelCost']);
 
     //Heavier steel costs more to take in, because it is a crane rather than a pair of hands
     $rows = collect($acquisition['rows'])->keyBy('label');
     expect($rows['500UB']['receiveCost'])->toBeGreaterThan($rows['65x65x6 EA']['receiveCost']);
-});
-
-it('tells a business on no freight that none of it is priced yet', function () {
-    /**
-     * Freight defaults to zero because material_cost_per_tonne used to be described as a delivered figure, so
-     * the page has to say so rather than quietly showing a $0 line. A reader who takes the zero at face value
-     * concludes delivery is free, which is the opposite of what the model now believes.
-     */
-    $business = createBusiness('Business A');
-    $admin = createUser(1, $business, true, true);
-
-    $response = $this->actingAs($admin)->get(route('admin.nesting.algorithm', $business->id));
-    $acquisition = $response->viewData('page')['props']['acquisition'];
-
-    expect($acquisition['freightIsSet'])->toBeFalse()
-        ->and($acquisition['freightPerTonne'])->toBe(0.0)
-        //Landed and bare agree, so the page is not claiming an uplift it does not have
-        ->and($acquisition['landedCostPerTonne'])->toBe($acquisition['bareCostPerTonne']);
-
-    //The order overhead is still real - that one does not default to nothing
-    expect($acquisition['orderOverheadCost'])->toBeGreaterThan(0.0);
 });
 
 it('shows what the scrap bin pays back', function () {
@@ -176,7 +149,7 @@ it('shows what labour costs on real sections and where a remnant stops paying fo
 
     //But its remnants pay for their keep much sooner
     expect($beam['worthRackingFromMm'])->toBeLessThan($angle['worthRackingFromMm'])
-        ->and($angle['worthRackingFromMm'])->toBeGreaterThan(2000)
+        ->and($angle['worthRackingFromMm'])->toBeGreaterThan(1500)
         ->and($beam['worthRackingFromMm'])->toBeLessThan(1100);
 });
 
@@ -345,13 +318,11 @@ function nestingSettingsPayload(Business $business, array $changes = []): array
     ];
 }
 
-it('saves a yard its own freight, which nothing could set before', function () {
+it('saves a yard its own steel price, which nothing could set before', function () {
     /*
      * The gap this closes. Every coefficient had a column, a documented default and an explainer
      * page, and no write path anywhere in the application - so every installation ran on the same
-     * figures, including no freight at all. The cost model's own documentation says freight is what
-     * makes a yard slower to write a remnant off and that "a business opts in by setting its own
-     * rate"; there was no opt-in to make.
+     * figures. A business opts in by setting its own, and there was no opt-in to make.
      */
     $business = createBusiness('Business A');
     $admin = createUser(1, $business, true, true);
@@ -369,20 +340,20 @@ it('saves a yard its own freight, which nothing could set before', function () {
 
     $this->actingAs($admin)
         ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
-            'delivery_cost_per_tonne' => 150.00,
+            'material_cost_per_tonne' => 2150.00,
             'kerf_mm' => 3,
         ]))
         ->assertRedirect();
 
     $business->refresh();
 
-    expect((float) $business->delivery_cost_per_tonne)->toBe(150.00)
+    expect((float) $business->material_cost_per_tonne)->toBe(2150.00)
         ->and((int) $business->kerf_mm)->toBe(3);
 
     /*
-     * And it reaches the thing it exists to move. Freight raises what a remnant is worth without
+     * And it reaches the thing it exists to move. Dearer steel raises what a remnant is worth without
      * raising the labour of keeping it, so the two curves cross sooner and fewer pieces fall under
-     * the floor - a yard paying for delivery should be slower to bin steel than one collecting it.
+     * the floor.
      */
     $after = new NestingCostModel($business, 5.68, 12000);
 

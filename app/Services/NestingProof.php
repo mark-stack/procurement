@@ -58,7 +58,6 @@ class NestingProof
     private const COST_SETTINGS = [
         'labour_rate_per_hour' => 50.00,
         'material_cost_per_tonne' => 2000.00,
-        'delivery_cost_per_tonne' => 150.00,
         'delivery_cost_per_order' => 0.00,
     ];
 
@@ -118,7 +117,6 @@ class NestingProof
             'stockLengths' => self::STOCK_LENGTHS,
             'labourRatePerHour' => self::COST_SETTINGS['labour_rate_per_hour'],
             'materialCostPerTonne' => self::COST_SETTINGS['material_cost_per_tonne'],
-            'deliveryCostPerTonne' => self::COST_SETTINGS['delivery_cost_per_tonne'],
             'nestingIterations' => (int) config('env.nesting_iterations'),
         ];
     }

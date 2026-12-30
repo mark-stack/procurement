@@ -36,7 +36,6 @@ function yardBuying(array $overrides = []): Business
 
     $business->update([
         'material_cost_per_tonne' => 2000.0,
-        'delivery_cost_per_tonne' => 0.0,
         'scrap_recovery_rate' => 0.13,
         'default_kg_per_m' => 10.0,
         'cost_overrides' => $overrides === [] ? null : $overrides,
@@ -176,7 +175,7 @@ it('drops an override that names something it cannot honour, and keeps a nought'
             //A yard coefficient, not a merchant's - see NestingCostModel::MERCHANT_COEFFICIENTS
             'labour_rate_per_hour' => 90,
             //How the form says "use the yard figure"
-            'delivery_cost_per_tonne' => '',
+            'delivery_cost_per_order' => '',
             //A real answer, and the one a naive truthiness check would throw away
             'scrap_recovery_rate' => 0,
         ],
@@ -457,7 +456,7 @@ it('saves what a merchant charges from the nesting settings form', function () {
                     'material_cost_per_tonne' => 4000,
                     'scrap_recovery_rate' => 0,
                     //Left blank, which is how a merchant says "whatever the yard charges"
-                    'delivery_cost_per_tonne' => '',
+                    'delivery_cost_per_order' => '',
                     'delivery_cost_per_order' => '',
                     'default_kg_per_m' => 3.4,
                 ],
@@ -465,7 +464,7 @@ it('saves what a merchant charges from the nesting settings form', function () {
                 'STEEL_MERCHANT' => [
                     'material_cost_per_tonne' => '',
                     'scrap_recovery_rate' => '',
-                    'delivery_cost_per_tonne' => '',
+                    'delivery_cost_per_order' => '',
                     'delivery_cost_per_order' => '',
                     'default_kg_per_m' => '',
                 ],
@@ -562,6 +561,6 @@ it('shows the admin what each merchant has been given', function () {
             ->where('merchants.3.value', 'PROFILE_CUTTING')
             ->where('merchants.3.overrides.material_cost_per_tonne', 4000)
             //Null, not zero: nobody has answered this one for the cutter
-            ->where('merchants.3.overrides.delivery_cost_per_tonne', null)
+            ->where('merchants.3.overrides.delivery_cost_per_order', null)
         );
 });

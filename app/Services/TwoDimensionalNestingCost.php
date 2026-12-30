@@ -65,7 +65,6 @@ class TwoDimensionalNestingCost
         //Shared with the 1D model, same meaning, same figure
         'labour_rate_per_hour' => 50.00,
         'material_cost_per_tonne' => 2000.00,
-        'delivery_cost_per_tonne' => 0.00,
         'delivery_cost_per_order' => 0.00,
         'scrap_recovery_rate' => 0.13,
         'order_admin_minutes' => 15.00,
@@ -131,14 +130,13 @@ class TwoDimensionalNestingCost
     }
 
     /**
-     * Bare steel plus the freight to get it here.
-     *
-     * Freight is MATERIAL, as it is in the 1D model: valuation, purchase and destruction are all priced
-     * through the landed figure, which is what keeps the retention cap safe - see retention().
+     * The steel price. Delivery is a flat fee per order, as it is in the 1D model, so it is not in here.
+     * Valuation, purchase and destruction are all priced through this figure, which is what keeps the
+     * retention cap safe - see retention().
      */
     public function landedCostPerTonne(): float
     {
-        return $this->setting('material_cost_per_tonne') + $this->setting('delivery_cost_per_tonne');
+        return $this->setting('material_cost_per_tonne');
     }
 
     public function mm2ToCost(float|int $mm2): float

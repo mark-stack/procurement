@@ -665,10 +665,10 @@ it("would be a disaster if a nest was built on another business's stock lengths"
 it('would be a disaster if a leftover that costs more to rack than it is worth was racked anyway', function () {
     /**
      * 10,500mm out of a 12,000mm bar leaves 1,500mm. On 50x50x3 angle (2.31kg/m) that is $6.93 of steel
-     * that would be worth $0.89 on the rack, for $5.04 of labour to mark, shift and find it: over the
+     * that would be worth $0.89 on the rack, for $2.52 of labour to mark, shift and find it: over the
      * business's 1,000mm threshold, and still not worth keeping. It goes in the bin.
      *
-     * The same 1,500mm of 530UB82 is worth $31.47 for $6.54 of labour, so it is racked. Same length,
+     * The same 1,500mm of 530UB82 is worth $31.47 for $3.27 of labour, so it is racked. Same length,
      * opposite verdicts - which is the whole reason the line is per section.
      */
     $business = nestingBusiness();
@@ -680,7 +680,7 @@ it('would be a disaster if a leftover that costs more to rack than it is worth w
 
     expect($angle['totals']['newStock']['scrap'])->toBe(1500)
         ->and($angle['totals']['newStock']['reusable'])->toBe(0)
-        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(3720)
+        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(2510)
         ->and($beam['totals']['newStock']['scrap'])->toBe(0)
         ->and($beam['totals']['newStock']['reusable'])->toBe(1500);
 });

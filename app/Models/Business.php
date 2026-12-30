@@ -136,7 +136,6 @@ class Business extends Model
          * any other default would charge freight twice for a business already carrying a figure there.
          * See the migration that added these.
          */
-        'delivery_cost_per_tonne' => 0.00,
         'delivery_cost_per_order' => 0.00,
         'scrap_recovery_rate' => 0.13,
         'default_kg_per_m' => 10.0,
@@ -146,11 +145,11 @@ class Business extends Model
         'bar_handling_base_minutes' => 3.0,
         'receive_base_minutes' => 5.0,
         'order_admin_minutes' => 15.0,
-        'offcut_rack_base_minutes' => 6.0,
+        'offcut_rack_base_minutes' => 3.0,
         'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
         'offcut_retention_cap' => 0.6,
-        'offcut_age_half_life_days' => 365,
+        'offcut_age_half_life_days' => 180,
         'purchase_cost_weight' => 1.0,
         //The two halves of the critical path - see the constants above
         'quoting_days' => self::DEFAULT_QUOTING_DAYS,

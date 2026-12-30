@@ -87,8 +87,8 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Steel cost',
-                'body' => 'Each bar bought, as kilograms through the section\'s mass per metre, then dollars at the steel price plus freight by weight. The only line the business pays money out on. Scaled by the purchase weight.',
-                'settings' => ['material_cost_per_tonne', 'delivery_cost_per_tonne', 'purchase_cost_weight', 'default_kg_per_m'],
+                'body' => 'Each bar bought, as kilograms through the section\'s mass per metre, then dollars at the steel price. The only line the business pays money out on. Scaled by the purchase weight.',
+                'settings' => ['material_cost_per_tonne', 'purchase_cost_weight', 'default_kg_per_m'],
             ],
             [
                 'sign' => 'cost',
@@ -99,14 +99,14 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Delivery fee',
-                'body' => 'The flat charge for the truck turning up with whatever is on it, whatever its weight. Charged once to a nest that buys anything, on top of freight by weight, which is part of the steel price above.',
+                'body' => 'The flat charge for the truck turning up with whatever is on it, whatever its weight. Charged once to a nest that buys anything. There is no per-tonne freight: a truck costs the same whatever is on it.',
                 'settings' => ['delivery_cost_per_order'],
             ],
             [
                 'sign' => 'cost',
                 'title' => 'Steel destroyed',
                 'body' => 'Any leftover that goes in the bin, wherever it came from. A millimetre in the skip costs the same whether it came off a new bar or a stub that sat on the rack for two years.',
-                'settings' => ['material_cost_per_tonne', 'delivery_cost_per_tonne'],
+                'settings' => ['material_cost_per_tonne'],
             ],
             [
                 'sign' => 'credit',
@@ -177,7 +177,7 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'cost',
                 'title' => 'Which merchant the section comes from',
-                'body' => 'Steel price, freight, scrap recovery and fallback mass can each be set per merchant, and a section is costed on its own merchant\'s figures. Timber is not priced as steel.',
+                'body' => 'Steel price, delivery fee, scrap recovery and fallback mass can each be set per merchant, and a section is costed on its own merchant\'s figures. Timber is not priced as steel.',
                 'settings' => [],
             ],
             [
@@ -204,8 +204,8 @@ class AdminEconomicsController extends Controller
             [
                 'sign' => 'credit',
                 'title' => 'The steel it is made of',
-                'body' => 'Retained value is priced at the landed steel price, so a heavy section\'s remnant is worth far more per metre than a light one\'s. Freight raises it without raising the cost of keeping it.',
-                'settings' => ['material_cost_per_tonne', 'delivery_cost_per_tonne', 'default_kg_per_m'],
+                'body' => 'Retained value is priced at the steel price, so a heavy section\'s remnant is worth far more per metre than a light one\'s.',
+                'settings' => ['material_cost_per_tonne', 'default_kg_per_m'],
             ],
             [
                 'sign' => 'cost',
@@ -215,9 +215,15 @@ class AdminEconomicsController extends Controller
             ],
             [
                 'sign' => 'cost',
-                'title' => 'Moving it',
-                'body' => 'Shifting it out of the way and back, on every future job, scales with its weight. Negligible for a stub of angle, a crane lift for beam.',
+                'title' => 'Storing it',
+                'body' => 'Lifting it onto the rack and shifting it out of the way again as other pieces go in and out. Scales with its weight: negligible for a stub of angle, a crane lift for beam.',
                 'settings' => ['move_minutes_per_tonne'],
+            ],
+            [
+                'sign' => 'cost',
+                'title' => 'Retrieving it',
+                'body' => 'Getting it back down and to the saw on every future job that looks at it. Scales with its weight, and with how crowded the rack is.',
+                'settings' => ['move_minutes_per_tonne', 'offcut_rack_comfortable_count'],
             ],
             [
                 'sign' => 'cost',
@@ -233,14 +239,14 @@ class AdminEconomicsController extends Controller
             ],
             [
                 'sign' => 'credit',
-                'title' => 'What the bin pays instead',
+                'title' => 'Scrap payout',
                 'body' => 'The alternative to racking: the merchant buys back a share of the binned steel. This is why binning a bad remnant is a cheap way out, and why a remnant must beat it to be kept.',
                 'settings' => ['scrap_recovery_rate'],
             ],
             [
                 'sign' => 'credit',
                 'title' => 'Where it pays for its keep',
-                'body' => 'The shortest length of a section at which retained value overtakes the labour of keeping it: past two metres for light angle, barely past the threshold for heavy beam. A nest bins any new leftover shorter than this.',
+                'body' => 'The shortest length of a section at which retained value overtakes the labour of keeping it: past a metre and a half for light angle, barely past the threshold for heavy beam. A nest bins any new leftover shorter than this.',
                 'settings' => ['labour_rate_per_hour'],
             ],
             [
@@ -248,12 +254,6 @@ class AdminEconomicsController extends Controller
                 'title' => 'The business minimum',
                 'body' => 'Nothing shorter than the scrap threshold is ever racked, whatever the economics say. It can only raise the line a section is judged against, never lower it.',
                 'settings' => ['scrap_threshold_mm'],
-            ],
-            [
-                'sign' => 'credit',
-                'title' => 'Freight lowers the line',
-                'body' => 'Paying to have steel delivered makes every remnant of it worth more against an unchanged handling cost, so fewer pieces fall below the line.',
-                'settings' => ['delivery_cost_per_tonne'],
             ],
             [
                 'sign' => 'cost',
