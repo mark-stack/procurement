@@ -137,7 +137,7 @@
         {
             sign: "-",
             title: "Fetching an offcut",
-            body: "Finding it in the rack, reading its mark and getting it to the saw. Scales with the weight of the piece being moved.",
+            body: "Finding it in the rack, reading its mark and getting it to the saw. Scales with the weight of the piece being moved. Counted when an offcut goes on the rack and credited back when it is drawn.",
         },
         {
             sign: "-",
@@ -147,12 +147,12 @@
         {
             sign: "-",
             title: "Keeping an offcut on the rack",
-            body: "Every offcut you keep has to be marked, recorded and shifted out of the way on every future job. Charged when an offcut goes on the rack.",
+            body: "Every offcut you keep has to be marked, recorded, shifted out of the way on every future job, and fetched again when it is finally used or scrapped. Charged when an offcut goes on the rack.",
         },
         {
             sign: "+",
             title: "Retiring a stub for good",
-            body: "Consuming a stub outright retires its mark, and the rack labour it would have cost on every future job is credited back.",
+            body: "Consuming a stub outright retires its mark, and the marking, storing and retrieval it would have cost is credited back.",
         },
     ];
 
@@ -163,8 +163,8 @@
      * offcutRackMinutes() - with kg/m from the catalogue, not typed from memory, so if a default or a
      * catalogue mass moves these have to be re-read:
      *
-     *   50x50x3 EA (2.31kg/m)  1,500mm  steel $6.93    banked $0.89   rack labour $5.04   floor 3,720mm
-     *   530UB82 (82kg/m)       1,500mm  steel $246.00  banked $31.47  rack labour $6.54   floor 1,040mm
+     *   50x50x3 EA (2.31kg/m)  1,500mm  steel $6.93    banked $0.89   rack labour $5.89   floor 4,090mm
+     *   530UB82 (82kg/m)       1,500mm  steel $246.00  banked $31.47  rack labour $7.88   floor 1,060mm
      *
      * The floor is worthRackingFromMm(): the shortest piece of that section worth racking. 1,500mm is under
      * the angle's and over the beam's, which is the whole point - same length, opposite verdicts.
@@ -176,13 +176,14 @@
             decision: "Scrap",
             tilt: -9,
             deductions: [
-                {label: "Marking it", amount: "$5.00"},
-                {label: "Handling (3.5kg)", amount: "$0.04"},
+                {label: "Marking it", amount: "$2.50"},
+                {label: "Storing it (3.5kg)", amount: "$0.01"},
+                {label: "Retrieving it (3.5kg)", amount: "$3.38"},
             ],
             credits: [{label: "Offcut value banked", detail: "$6.93 of steel × 12.8% kept", amount: "$0.89"}],
-            deductionTotal: "$5.04",
+            deductionTotal: "$5.89",
             creditTotal: "$0.89",
-            note: "1,500mm of 50x50x3 angle is 3.5kg, $6.93 of steel. Banked it is worth $0.89, which doesn't cover the $5.04 of labour to mark, shift and find it. Binned, $0.90 comes back and the rack stays clear.",
+            note: "1,500mm of 50x50x3 angle is 3.5kg, $6.93 of steel. Banked it is worth $0.89, which doesn't cover the $5.89 of labour to mark, store and later fetch it. Binned, $0.90 comes back and the rack stays clear.",
         },
         {
             key: "keep",
@@ -190,13 +191,14 @@
             decision: "Keep",
             tilt: 9,
             deductions: [
-                {label: "Marking it", amount: "$5.00"},
-                {label: "Handling (123kg)", amount: "$1.54"},
+                {label: "Marking it", amount: "$2.50"},
+                {label: "Storing it (123kg)", amount: "$0.51"},
+                {label: "Retrieving it (123kg)", amount: "$4.87"},
             ],
             credits: [{label: "Offcut value banked", detail: "$246.00 of steel × 12.8% kept", amount: "$31.47"}],
-            deductionTotal: "$6.54",
+            deductionTotal: "$7.88",
             creditTotal: "$31.47",
-            note: "1,500mm of 530UB82 is 123kg, $246.00 of steel. Banked, it is worth $31.47 on the rack for $6.54 of labour to look after it, so it stays. The same length of light angle goes in the bin.",
+            note: "1,500mm of 530UB82 is 123kg, $246.00 of steel. Banked, it is worth $31.47 on the rack for $7.88 of labour to look after it, so it stays. The same length of light angle goes in the bin.",
         },
     ];
 
