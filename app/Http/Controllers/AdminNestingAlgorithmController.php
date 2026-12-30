@@ -18,7 +18,7 @@ class AdminNestingAlgorithmController extends Controller
      * The curve's shape depends on what the nest could have bought, which varies per product. 12,000mm is
      * the cap most businesses buy to, so it is what the page explains the curve with - the page says so.
      */
-    private const REFERENCE_LENGTH_MM = 12000;
+    public const REFERENCE_LENGTH_MM = 12000;
 
     /**
      * Sections the worked examples are costed on.
@@ -36,7 +36,7 @@ class AdminNestingAlgorithmController extends Controller
      * Chosen to span the range a fabricator actually buys: light angle where a remnant is worth almost
      * nothing against the labour of keeping it, through to a heavy beam where it is worth a great deal.
      */
-    private const SECTIONS = [
+    public const SECTIONS = [
         '65x65x6 EA' => 5.7,
         '150PFC' => 17.7,
         '200PFC' => 22.9,
@@ -327,6 +327,13 @@ class AdminNestingAlgorithmController extends Controller
                 'value' => (float) $business->move_minutes_per_tonne,
                 'unit' => 'min/tonne',
                 'blurb' => 'Added to every move, by the mass of the piece being moved. A 6m angle is carried by one person; a 12m 500UB at over a tonne is a crane, slings and a second pair of hands.',
+            ],
+            [
+                'key' => 'offcut_store_minutes_per_tonne',
+                'label' => 'Storing, per tonne',
+                'value' => (float) $business->offcut_store_minutes_per_tonne,
+                'unit' => 'min/tonne',
+                'blurb' => 'Added to putting a leftover on the rack, by its mass. Lower than a full move because a piece that is not stored is scrapped, and scrapping a heavy one still takes the crane: this is only the additional effort of storing it over scrapping it.',
             ],
             [
                 'key' => 'offcut_retention_cap',

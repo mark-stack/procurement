@@ -536,6 +536,57 @@ it('would be a disaster if an old batch picked up a platform default added after
         ->and(App\Services\SupplierGroupCosts::effective($retained))->toBe([]);
 });
 
+it('works the shortest worthwhile leftover out per section and rack state on the economics page', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $response = $this->actingAs($admin)->get(route('admin.economics', $business->id));
+
+    $binLine = $response->viewData('page')['props']['binLine'];
+
+    expect($binLine['racks'])->toHaveCount(3)
+        ->and($binLine['rows'])->not->toBeEmpty();
+
+    foreach ($binLine['rows'] as $row) {
+        $lines = array_column($row['cells'], 'line');
+
+        //A fuller rack never lowers the line, and nothing is racked below the business minimum
+        expect($lines)->toBe(collect($lines)->sort()->values()->all())
+            ->and(min($lines))->toBeGreaterThanOrEqual($business->scrap_threshold_mm);
+
+        //At the economic line the keeping value has overtaken the cost of keeping it
+        foreach ($row['cells'] as $cell) {
+            expect($cell['value'])->toBeGreaterThanOrEqual($cell['cost']);
+        }
+    }
+});
+
+it('splits the remnant economics into the decision to scrap or store and the decision to use', function () {
+    $business = createBusiness('Business A');
+    $admin = createUser(1, $business, true, true);
+
+    $sections = $this->actingAs($admin)->get(route('admin.economics', $business->id))->viewData('page')['props']['sections'];
+
+    expect(collect($sections)->pluck('key')->all())->toBe(['nesting', 'scrap-or-store', 'use']);
+
+    foreach ([1, 2] as $index) {
+        $factors = collect($sections[$index]['factors']);
+
+        //Formula first, then rules, then everything else, each under a title; only the formula carries a sign
+        expect($factors->pluck('group')->unique()->values()->all())->toContain('formula', 'rules')
+            ->and($factors->first()['group'])->toBe('formula')
+            ->and($factors->where('group', 'formula')->pluck('sign')->all())->not->toContain('none')
+            ->and($factors->where('group', '!=', 'formula')->pluck('sign')->unique()->all())->toBe(['none'])
+            ->and($sections[$index]['groupTitles'])->toHaveKeys(['formula', 'rules', 'context']);
+    }
+
+    expect(collect($sections[1]['factors'])->where('group', 'rules')->pluck('title')->sort()->values()->all())
+        ->toBe(['The business minimum', 'The shelf life']);
+
+    //Nothing signed in the nesting list is context: every line there moves a plan's total
+    expect(collect($sections[0]['factors'])->pluck('sign')->all())->not->toContain('none');
+});
+
 it('lists every economic factor on the economics page, with the settings of the business being viewed', function () {
     $business = createBusiness('Business A');
     $admin = createUser(1, $business, true, true);
@@ -548,9 +599,10 @@ it('lists every economic factor on the economics page, with the settings of the 
     $response->assertInertia(fn ($page) => $page
         ->component('AdminEconomics')
         ->where('business.name', 'Business A')
-        ->has('sections', 2)
+        ->has('sections', 3)
         ->where('sections.0.title', 'Nesting economics')
-        ->where('sections.1.title', 'Remnant storage economics')
+        ->where('sections.1.title', 'Decision to scrap or store')
+        ->where('sections.2.title', 'Decision to use')
     );
 
     $sections = $response->viewData('page')['props']['sections'];
@@ -559,7 +611,7 @@ it('lists every economic factor on the economics page, with the settings of the 
         expect($section['factors'])->not->toBeEmpty();
 
         foreach ($section['factors'] as $factor) {
-            expect($factor['sign'])->toBeIn(['cost', 'credit'])
+            expect($factor['sign'])->toBeIn(['cost', 'credit', 'none'])
                 ->and($factor['title'])->not->toBeEmpty()
                 ->and($factor['body'])->not->toBeEmpty();
         }

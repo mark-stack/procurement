@@ -440,7 +440,7 @@
                         <div class="text-sm leading-relaxed text-gray-700">
                             <p class="font-semibold text-gray-900">The labour a racked offcut will cost over its life</p>
                             <p>
-                                Marking it, recording it, and shifting it about before it is finally used or
+                                Marking it, recording it, shifting it about, and fetching it again when it is finally used or
                                 scrapped &mdash; charged on the net change to the rack. Banking an offcut cut from an offcut
                                 is close to free, since one piece replaced another. Consuming a stub outright is a
                                 <strong class="font-semibold text-gray-900">credit</strong>: a mark retired for good.
@@ -516,7 +516,7 @@
 
                     <p class="mb-4 max-w-3xl rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm leading-relaxed text-gray-700">
                         <strong class="font-semibold text-gray-900">Where the two lines cross is the answer.</strong>
-                        Left of it, a remnant of {{ section.label }} costs more in marking, recording and shifting
+                        Left of it, a remnant of {{ section.label }} costs more in marking, shifting and retrieving
                         than it will ever give back, and a nest bins it rather than racking it. Right of it, it pays for its keep
                         and is racked.
                         <template v-if="section.worthRackingFromMm !== null">
@@ -794,8 +794,8 @@
                 <div class="px-4 py-4">
                     <p class="mb-3 max-w-3xl text-sm leading-relaxed text-gray-700">
                         This is the rule stated plainly: a remnant is worth keeping only while it is worth more than
-                        the labour of keeping it. On light angle that floor sits past two metres &mdash; anything
-                        shorter costs more in marking, recording and shifting than the steel will ever give back. On
+                        the labour of keeping it. On light angle that floor sits well past two metres &mdash; anything
+                        shorter costs more in marking, shifting and retrieving than the steel will ever give back. On
                         a heavy beam almost anything over the scrap threshold is worth having, because a metre of it
                         is worth far more than the quarter hour it takes to move.
                         A nest applies this line to every leftover it makes: the scrap threshold is the minimum, and

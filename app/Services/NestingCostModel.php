@@ -115,6 +115,7 @@ class NestingCostModel
         'offcut_rack_base_minutes' => 3.0,
         'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
+        'offcut_store_minutes_per_tonne' => 5.0,
         'offcut_retention_cap' => 0.6,
         'offcut_age_half_life_days' => 180,
         'purchase_cost_weight' => 1.0,
@@ -360,9 +361,9 @@ class NestingCostModel
      * The mass term is what makes a 12m 500UB a different proposition from a 6m angle: one is a crane
      * lift with slings and a second person, the other is picked up and carried.
      */
-    private function moveMinutes(float $baseMinutes, int $lengthMm): float
+    private function moveMinutes(float $baseMinutes, int $lengthMm, string $perTonneKey = 'move_minutes_per_tonne'): float
     {
-        return $baseMinutes + ($this->setting('move_minutes_per_tonne') * ($this->mmToKg($lengthMm) / 1000));
+        return $baseMinutes + ($this->setting($perTonneKey) * ($this->mmToKg($lengthMm) / 1000));
     }
 
     /**
@@ -454,12 +455,26 @@ class NestingCostModel
     }
 
     /**
-     * The labour one more piece on the rack will cost over its life: marking it, recording it, and moving
-     * it about before it is finally used or scrapped.
+     * The labour one more piece on the rack will cost over its life: marking it, recording it, lifting it
+     * onto the rack, and - because every piece comes off again, to be used or to be scrapped once it is
+     * old - getting it back down and to the saw.
+     *
+     * Retrieval belongs here and not only on the job that uses the piece. A remnant that is racked WILL be
+     * fetched at some point; the only question is whether that is a cut or a skip. So the fetch is a cost of
+     * keeping it, paid when it goes on the rack and credited back when it is used up (see cost()), and the
+     * line a leftover has to clear (worthRackingFromMm()) is judged against all of it.
      */
     public function offcutRackMinutes(int $dropLengthMm): float
     {
-        return $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm) * $this->crowding();
+        /*
+         * Storing it moves at its own, lower, per-tonne rate. A piece that is not stored is scrapped, and
+         * scrapping a heavy one still takes the crane - so the weight only costs the ADDITIONAL effort
+         * of putting it somewhere it can be found again. Fetching it back is a full move.
+         */
+        $handling = $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm, 'offcut_store_minutes_per_tonne')
+            + $this->moveMinutes($this->setting('offcut_draw_base_minutes'), $dropLengthMm);
+
+        return $handling * $this->crowding();
     }
 
     /**
@@ -660,7 +675,6 @@ class NestingCostModel
         return $this->mmToCost($this->inventoryValueMm($offcutLengthMm) * $this->ageFactor($ageDays) - $this->bankedValueMm($drop))
             + $this->netScrapCost($scrapped)
             + $this->mmToCost($kerfMm)
-            + $this->minutesToCost($this->offcutDrawMinutes($offcutLengthMm))
             + $rackLabour;
     }
 
@@ -777,9 +791,13 @@ class NestingCostModel
         }
 
         /*
-         * 6) The labour of the job itself: fetching each offcut out of the rack, taking each bar off the
-         *    lift, and every cut on the saw. All three scale with the section - a 500UB takes a crane to
-         *    move and the better part of seven minutes to cut through.
+         * 6) The labour of the job itself: taking each bar off the lift, and every cut on the saw. Both scale
+         *    with the section - a 500UB takes a crane to move and the better part of seven minutes to cut
+         *    through.
+         *
+         *    Fetching an offcut out of the rack is NOT charged here. It is part of offcutRackMinutes(): paid
+         *    when the piece was racked and credited back at (5) when it is drawn, so for a piece that is
+         *    used the two cancel. Charging it again would count the same fetch twice.
          *
          *    A bought bar is charged TWICE over, and the two are different jobs: receiving it off the truck
          *    against the docket and onto the rack, and then fetching it to the saw like any other piece.
@@ -787,10 +805,6 @@ class NestingCostModel
          *    is per bar, so it is also what stops a nest reaching for a second short bar rather than one
          *    longer one.
          */
-        foreach ($offcutDraws as $draw) {
-            $cost += $this->minutesToCost($this->offcutDrawMinutes((int) $draw['source']));
-        }
-
         foreach ($barsOpened as $bar) {
             $cost += $this->minutesToCost($this->receiveMinutes((int) $bar['length']));
             $cost += $this->minutesToCost($this->barHandlingMinutes((int) $bar['length']));

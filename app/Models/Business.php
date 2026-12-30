@@ -148,6 +148,7 @@ class Business extends Model
         'offcut_rack_base_minutes' => 3.0,
         'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
+        'offcut_store_minutes_per_tonne' => 5.0,
         'offcut_retention_cap' => 0.6,
         'offcut_age_half_life_days' => 180,
         'purchase_cost_weight' => 1.0,

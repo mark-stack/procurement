@@ -315,12 +315,15 @@ it('would be a disaster if two useless stubs were banked to avoid scrapping anyt
     /**
      * 4,300 + 4,300 and 3,700 + 3,700 into two 9,000mm bars leaves 400mm (scrap) and 1,600mm.
      * Pairing 4,300 + 3,700 twice buys exactly the same two bars and destroys nothing at all - but it
-     * leaves two 1,000mm offcuts, which is the scrap threshold exactly, so both go on the rack.
+     * leaves two 1,000mm offcuts, which is the scrap threshold exactly.
      *
      * Destroying nothing is the worse plan. A 1,000mm offcut sits right at the bottom of the retention
-     * curve and is worth nothing as inventory, so that plan pays two rack slots for two pieces nobody
-     * will reach for, to avoid 400mm in the skip. One 1,600mm offcut is worth having; two 1,000mm stubs
-     * are the yield figure flattering itself.
+     * curve and is worth nothing as inventory, so racking it pays marking, storing and a later fetch for
+     * a piece nobody will reach for, to avoid 400mm in the skip. One 1,600mm offcut is worth having; two
+     * 1,000mm stubs are the yield figure flattering itself.
+     *
+     * Costed on 530UB82: a leftover has to be worth its eventual retrieval as well as its marking, which
+     * puts the line for a lighter section above 1,600mm.
      *
      * There is one purchasable length here on purpose. Random runs used to vary only which stock length
      * opened a new bar, so with nothing to vary every iteration packed the cuts the same way and the
@@ -334,6 +337,7 @@ it('would be a disaster if two useless stubs were banked to avoid scrapping anyt
         [],
         [1 => 'A'],
         $business,
+        nestingSection(82.0),
     );
 
     $newStock = $result['totals']['newStock'];
@@ -665,10 +669,10 @@ it("would be a disaster if a nest was built on another business's stock lengths"
 it('would be a disaster if a leftover that costs more to rack than it is worth was racked anyway', function () {
     /**
      * 10,500mm out of a 12,000mm bar leaves 1,500mm. On 50x50x3 angle (2.31kg/m) that is $6.93 of steel
-     * that would be worth $0.89 on the rack, for $2.52 of labour to mark, shift and find it: over the
+     * that would be worth $0.89 on the rack, for $5.89 of labour to mark, shift and later fetch it: over the
      * business's 1,000mm threshold, and still not worth keeping. It goes in the bin.
      *
-     * The same 1,500mm of 530UB82 is worth $31.47 for $3.27 of labour, so it is racked. Same length,
+     * The same 1,500mm of 530UB82 is worth $31.47 for $7.88 of labour, so it is racked. Same length,
      * opposite verdicts - which is the whole reason the line is per section.
      */
     $business = nestingBusiness();
@@ -680,7 +684,7 @@ it('would be a disaster if a leftover that costs more to rack than it is worth w
 
     expect($angle['totals']['newStock']['scrap'])->toBe(1500)
         ->and($angle['totals']['newStock']['reusable'])->toBe(0)
-        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(2510)
+        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(4090)
         ->and($beam['totals']['newStock']['scrap'])->toBe(0)
         ->and($beam['totals']['newStock']['reusable'])->toBe(1500);
 });

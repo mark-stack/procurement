@@ -526,3 +526,22 @@ it('leaves the order overhead alone when only one product bought anything', func
 
     expect($batch->fresh()->nestCost())->toEqualWithDelta(520.0, 0.001);
 });
+
+it('charges storing a leftover only the additional effort over scrapping it, at its own per-tonne rate', function () {
+    $business = new Business();
+
+    $beam = new NestingCostModel($business, 90.0, 12000);
+
+    //The default is a third of a full move, and a full move is what fetching and receiving still pay
+    expect((float) $business->offcut_store_minutes_per_tonne)->toBe(5.0)
+        ->and((float) $business->move_minutes_per_tonne)->toBe(15.0);
+
+    $heavy = new Business();
+    $heavy->offcut_store_minutes_per_tonne = 15.0;
+    $dear = new NestingCostModel($heavy, 90.0, 12000);
+
+    //Raising only the storing rate makes keeping a heavy piece dearer; fetching it does not move at all
+    expect($dear->offcutRackMinutes(6000))->toBeGreaterThan($beam->offcutRackMinutes(6000))
+        ->and($dear->offcutDrawMinutes(6000))->toBe($beam->offcutDrawMinutes(6000))
+        ->and($dear->receiveMinutes(6000))->toBe($beam->receiveMinutes(6000));
+});
