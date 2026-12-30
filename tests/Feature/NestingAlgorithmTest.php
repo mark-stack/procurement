@@ -11,11 +11,11 @@ uses(RefreshDatabase::class);
  */
 it('would be a disaster if a stub was left on the rack to nibble a full length instead', function () {
     /**
-     * A 700mm cut on light steel, with a 1,500mm stub and a 12,000mm offcut on the shelf.
+     * A 700mm cut on light steel, with a 1,100mm stub and a 12,000mm offcut on the shelf.
      *
      * Taking the 12,000mm destroys nothing and gives 11,300mm straight back, which is a perfect yield
      * figure and the wrong answer: the rack still holds two pieces, one of them a stub no closer to ever
-     * being used, and a full length has been cut into. Taking the stub bins 800mm - 4.6kg on a light
+     * being used, and a full length has been cut into. Taking the stub bins 400mm - 2.3kg on a light
      * section - and retires it for good, leaving the 12,000mm whole.
      *
      * This is the trade the cost model exists to make, and it is why the rack carries a price. See
@@ -26,7 +26,7 @@ it('would be a disaster if a stub was left on the rack to nibble a full length i
     $result = (new NestingFormatter())->meterageAlgorithm(
         nestingCuts([[700, 1]]),
         [6000],
-        [nestingOffcut(1, 1500), nestingOffcut(2, 12000)],
+        [nestingOffcut(1, 1100), nestingOffcut(2, 12000)],
         [1 => 'A'],
         $business,
         nestingSection(5.7),
@@ -35,9 +35,9 @@ it('would be a disaster if a stub was left on the rack to nibble a full length i
     $oldStock = $result['totals']['oldStock'];
 
     //The stub went, and nothing was bought to avoid it
-    expect($oldStock['total'])->toBe(1500)
+    expect($oldStock['total'])->toBe(1100)
         ->and($oldStock['used'])->toBe(700)
-        ->and($oldStock['scrap'])->toBe(800)
+        ->and($oldStock['scrap'])->toBe(400)
         ->and($oldStock['reusable'])->toBe(0)
         ->and($result['totals']['newStock']['total'])->toBe(0);
 });
@@ -669,10 +669,10 @@ it("would be a disaster if a nest was built on another business's stock lengths"
 it('would be a disaster if a leftover that costs more to rack than it is worth was racked anyway', function () {
     /**
      * 10,500mm out of a 12,000mm bar leaves 1,500mm. On 50x50x3 angle (2.31kg/m) that is $6.93 of steel
-     * that would be worth $0.89 on the rack, for $5.89 of labour to mark, shift and later fetch it: over the
+     * that would be worth $0.89 on the rack, for $3.39 of labour to store and later fetch it: over the
      * business's 1,000mm threshold, and still not worth keeping. It goes in the bin.
      *
-     * The same 1,500mm of 530UB82 is worth $31.47 for $7.88 of labour, so it is racked. Same length,
+     * The same 1,500mm of 530UB82 is worth $31.47 for $5.38 of labour, so it is racked. Same length,
      * opposite verdicts - which is the whole reason the line is per section.
      */
     $business = nestingBusiness();
@@ -684,7 +684,7 @@ it('would be a disaster if a leftover that costs more to rack than it is worth w
 
     expect($angle['totals']['newStock']['scrap'])->toBe(1500)
         ->and($angle['totals']['newStock']['reusable'])->toBe(0)
-        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(4090)
+        ->and($angle['utilisedBars'][0]['result']['scrap_threshold_mm'])->toBe(2960)
         ->and($beam['totals']['newStock']['scrap'])->toBe(0)
         ->and($beam['totals']['newStock']['reusable'])->toBe(1500);
 });

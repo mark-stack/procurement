@@ -16,6 +16,18 @@ function costModelBusiness(): Business
 }
 
 /**
+ * A business whose bin pays nothing, for tests of racking mechanics rather than of the payout, which raises the line.
+ */
+function noPayoutBusiness(): Business
+{
+    $business = createBusiness('biz'.uniqid(), true);
+    $business->scrap_recovery_rate = 0;
+    $business->save();
+
+    return $business;
+}
+
+/**
  * A nest that buys one 9,000mm bar per offcut listed, makes one cut in each, and is left with that offcut.
  *
  * @param  array<int, int>  $drops
@@ -288,8 +300,8 @@ it('would be a disaster if labour was spent preserving a remnant worth less than
     $angleFloor = (new NestingCostModel($business, 5.7, 12000))->worthRackingFromMm();
     $beamFloor = (new NestingCostModel($business, 90.0, 12000))->worthRackingFromMm();
 
-    expect($angleFloor)->toBeGreaterThan(1500)
-        ->and($beamFloor)->toBeLessThan(1100)
+    expect($angleFloor)->toBeGreaterThan(2500)
+        ->and($beamFloor)->toBeLessThan(2000)
         ->and($beamFloor)->toBeLessThan($angleFloor);
 });
 
@@ -370,7 +382,7 @@ it('would be a disaster if two short offcuts were worth as much as one long one'
      * out of the retention curve being concave, which makes retained value rise faster than length - and
      * out of two pieces on the rack costing two pieces' worth of handling.
      */
-    $model = new NestingCostModel(costModelBusiness(), 10.0, 12000);
+    $model = new NestingCostModel(noPayoutBusiness(), 10.0, 12000);
 
     expect($model->inventoryValueMm(2500))
         ->toBeGreaterThan($model->inventoryValueMm(1000) + $model->inventoryValueMm(1500));
@@ -468,7 +480,7 @@ it('would be a disaster if a business missing the cost settings nested with no o
         ->and($model->retention(11000))->toBeGreaterThan(0.0)
         ->and($model->mmToCost(1000))->toBeGreaterThan(0.0)
         ->and($model->minutesToCost(60))->toBeGreaterThan(0.0)
-        ->and(costOfDrops($model, [2500, 0]))->not->toBe(costOfDrops($model, [1000, 1500]));
+        ->and(costOfDrops($model, [5000, 0]))->not->toBe(costOfDrops($model, [2000, 3000]));
 });
 
 it('would be a disaster if a batch paid for one order per product rather than one per merchant', function () {
@@ -544,4 +556,33 @@ it('charges storing a leftover only the additional effort over scrapping it, at 
     expect($dear->offcutRackMinutes(6000))->toBeGreaterThan($beam->offcutRackMinutes(6000))
         ->and($dear->offcutDrawMinutes(6000))->toBe($beam->offcutDrawMinutes(6000))
         ->and($dear->receiveMinutes(6000))->toBe($beam->receiveMinutes(6000));
+});
+
+it('would be a disaster if the bin paid for a remnant and the line did not notice', function () {
+    /**
+     * Binning is the alternative to racking, and the merchant pays for the steel. A remnant has to be worth
+     * more than that payout as well as more than it costs to keep, so a dearer payout raises the line and a
+     * bin that pays nothing leaves it where the labour alone puts it.
+     */
+    $free = new NestingCostModel(noPayoutBusiness(), 90.0, 12000);
+    $paid = new NestingCostModel(costModelBusiness(), 90.0, 12000);
+
+    expect($paid->worthRackingFromMm())->toBeGreaterThan($free->worthRackingFromMm());
+
+    $business = costModelBusiness();
+    $business->scrap_recovery_rate = 0.30;
+
+    expect((new NestingCostModel($business, 90.0, 12000))->worthRackingFromMm())
+        ->toBeGreaterThan($paid->worthRackingFromMm());
+});
+
+it('would be a disaster if the cost to keep, shown in parts, was not the cost the line is judged against', function () {
+    foreach ([0, 40, 120] as $rack) {
+        $model = new NestingCostModel(costModelBusiness(), 17.7, 12000, null, $rack);
+
+        foreach ([1000, 2500, 7300] as $length) {
+            expect(array_sum($model->offcutRackCostParts($length)))
+                ->toEqualWithDelta($model->minutesToCost($model->offcutRackMinutes($length)), 1e-9);
+        }
+    }
 });

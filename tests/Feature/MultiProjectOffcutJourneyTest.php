@@ -145,6 +145,8 @@ it('would be a disaster if a batch spanning several projects cut the wrong steel
      * the other with 4,000mm left over.
      */
     $business = createBusiness('biz');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business->update(['scrap_recovery_rate' => 0]);
     $user = createUser(3, $business, false, true);
     $this->actingAs($user);
 

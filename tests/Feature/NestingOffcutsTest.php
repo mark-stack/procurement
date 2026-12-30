@@ -29,6 +29,8 @@ it('would be a disaster if meterage nesting with an offcut was not working corre
      * Business/User #1
      */
     $business = createBusiness('biz');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business->update(['scrap_recovery_rate' => 0]);
     $user = createUser(1, $business, false, true);
     $this->actingAs($user);
     $project = createProject($user, true);
@@ -112,6 +114,8 @@ it('would be a disaster if using offcuts that are allocated to another batch', f
      * Business/User #1
      */
     $business1 = createBusiness('biz1');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business1->update(['scrap_recovery_rate' => 0]);
     $user1 = createUser(1, $business1, false, true);
     $this->actingAs($user1);
     $project1 = createProject($user1, true);
@@ -127,6 +131,8 @@ it('would be a disaster if using offcuts that are allocated to another batch', f
      * Business/User #2
      */
     $business2 = createBusiness('biz2');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business2->update(['scrap_recovery_rate' => 0]);
     $user2 = createUser(2, $business2, false, true);
     $this->actingAs($user2);
     $project2 = createProject($user2, true);
@@ -159,6 +165,8 @@ it("would be a disaster if offcut of an offcut didn't work", function () {
 
     //Create admin
     $business = createBusiness('admin');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business->update(['scrap_recovery_rate' => 0]);
     $user = createUser(1, $business, false, true);
 
     //Create project
@@ -304,6 +312,8 @@ it('would be a disaster if using offcuts that belong to another company', functi
      * Business #1 has a delivered batch with a 9,000mm offcut sitting in its inventory
      */
     $business1 = createBusiness('biz1');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business1->update(['scrap_recovery_rate' => 0]);
     $user1 = createUser(2, $business1, false, true);
     $this->actingAs($user1);
 
@@ -336,6 +346,8 @@ it('would be a disaster if using offcuts that belong to another company', functi
      * Business #2 nests pieces that would fit that offcut perfectly
      */
     $business2 = createBusiness('biz2');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business2->update(['scrap_recovery_rate' => 0]);
     $user2 = createUser(3, $business2, false, true);
     $this->actingAs($user2);
     $project2 = createProject($user2);
@@ -369,6 +381,8 @@ it('would be a disaster if using an offcut twice in the same project', function 
 
     //Business with a delivered batch and three offcuts available
     $business = createBusiness('biz');
+    //The bin pays nothing here: this is about offcuts moving between jobs, not the payout, which raises the line
+    $business->update(['scrap_recovery_rate' => 0]);
     $user = createUser(2, $business, false, true);
     $this->actingAs($user);
 

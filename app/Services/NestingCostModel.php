@@ -90,9 +90,8 @@ class NestingCostModel
      *
      *  - labour_rate_per_hour at $50 is the cost of an hour on the floor, on-costs included. For most
      *    Australian shops the true figure is higher, and every handling charge here scales with it.
-     *  - offcut_rack_base_minutes at 3 is the WHOLE life of a racked piece - marking it, recording it,
-     *    and every time it is shifted before it is finally used. On a heavy section that is close to a
-     *    single crane move, so a yard that handles its rack a lot is carrying more than this says.
+     *  - offcut_store_minutes_per_tonne and offcut_draw_base_minutes are the whole life of a racked piece.
+     *    A yard that handles its rack a lot is carrying more than they say.
      *
 
      * Public because this is also the list of what a nest has to retain to be re-costed afterwards -
@@ -112,7 +111,6 @@ class NestingCostModel
         'bar_handling_base_minutes' => 3.0,
         'receive_base_minutes' => 5.0,
         'order_admin_minutes' => 15.0,
-        'offcut_rack_base_minutes' => 3.0,
         'offcut_rack_comfortable_count' => 40,
         'move_minutes_per_tonne' => 15.0,
         'offcut_store_minutes_per_tonne' => 5.0,
@@ -455,7 +453,7 @@ class NestingCostModel
     }
 
     /**
-     * The labour one more piece on the rack will cost over its life: marking it, recording it, lifting it
+     * The labour one more piece on the rack will cost over its life: lifting it
      * onto the rack, and - because every piece comes off again, to be used or to be scrapped once it is
      * old - getting it back down and to the saw.
      *
@@ -471,10 +469,29 @@ class NestingCostModel
          * scrapping a heavy one still takes the crane - so the weight only costs the ADDITIONAL effort
          * of putting it somewhere it can be found again. Fetching it back is a full move.
          */
-        $handling = $this->moveMinutes($this->setting('offcut_rack_base_minutes'), $dropLengthMm, 'offcut_store_minutes_per_tonne')
+        $handling = $this->moveMinutes(0.0, $dropLengthMm, 'offcut_store_minutes_per_tonne')
             + $this->moveMinutes($this->setting('offcut_draw_base_minutes'), $dropLengthMm);
 
         return $handling * $this->crowding();
+    }
+
+    /**
+     * offcutRackMinutes() as three dollar amounts, crowding included, so the cost to keep can be shown in parts.
+     *
+     * The parts add up to minutesToCost(offcutRackMinutes()) - the test holds them to that, so a change to
+     * one cannot drift from the other.
+     *
+     * @return array{storing: float, retrieving: float}
+     */
+    public function offcutRackCostParts(int $dropLengthMm): array
+    {
+        $crowding = $this->crowding();
+        $tonnes = $this->mmToKg($dropLengthMm) / 1000;
+
+        return [
+            'storing' => $this->minutesToCost($this->setting('offcut_store_minutes_per_tonne') * $tonnes) * $crowding,
+            'retrieving' => $this->minutesToCost($this->moveMinutes($this->setting('offcut_draw_base_minutes'), $dropLengthMm)) * $crowding,
+        ];
     }
 
     /**
@@ -556,8 +573,8 @@ class NestingCostModel
      *
      * The larger of two lines. The business's own scrap_threshold_mm is the minimum: nothing shorter is
      * ever racked, whatever the economics say. Above it, worthRackingFromMm() is the length at which a
-     * remnant of this section stops costing more to keep than it will ever be worth - marking it,
-     * recording it and shifting it past on every future job, against the share of its steel value it
+     * remnant of this section stops costing more to keep than it will ever be worth - storing it
+     * and shifting it past on every future job, against the share of its steel value it
      * retains. Racking something this model has already priced as a loss is a labour cost for nothing, and
      * one more piece for the boilermaker to search through (see crowding()).
      *
@@ -617,8 +634,8 @@ class NestingCostModel
      * The shortest offcut of this section that is worth putting on the rack at all.
      *
      * The rule this model exists to apply: keeping a remnant is only worth it while the remnant is worth
-     * more than the labour of keeping it. On light angle that lands somewhere past a metre and a half - a shorter
-     * piece costs more in marking, recording and shifting than the steel will ever return. On a heavy beam
+     * more than the labour of keeping it, once what the bin would have paid for the same steel is set against it. On light angle that lands somewhere past a metre and a half - a shorter
+     * piece costs more in storing and fetching than the steel will ever return. On a heavy beam
      * almost anything over the scrap threshold is worth having, because a metre of it is worth far more
      * than the quarter hour it takes to deal with.
      *
@@ -631,7 +648,10 @@ class NestingCostModel
     public function worthRackingFromMm(): ?int
     {
         for ($length = $this->scrapThresholdMm; $length <= $this->referenceLengthMm; $length += 10) {
-            if ($this->mmToCost($this->inventoryValueMm($length)) > $this->minutesToCost($this->offcutRackMinutes($length))) {
+            //Binning it is the alternative, and the merchant pays for the steel: keeping has to beat that too
+            $keepingValue = $this->mmToCost($this->inventoryValueMm($length)) - $this->scrapIncome($length);
+
+            if ($keepingValue > $this->minutesToCost($this->offcutRackMinutes($length))) {
                 return $length;
             }
         }

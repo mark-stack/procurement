@@ -158,6 +158,9 @@ function nestingBusiness(int $scrapThreshold = 1000, int $kerf = 0, array $costs
     $business->scrap_threshold_mm = $scrapThreshold;
     $business->kerf_mm = $kerf;
 
+    //The bin pays nothing here, so these fixtures test racking mechanics and not the payout, which raises the line
+    $business->scrap_recovery_rate = 0;
+
     foreach ($costs as $setting => $value) {
         $business->setAttribute($setting, $value);
     }

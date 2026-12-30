@@ -147,27 +147,28 @@
         {
             sign: "-",
             title: "Keeping an offcut on the rack",
-            body: "Every offcut you keep has to be marked, recorded, shifted out of the way on every future job, and fetched again when it is finally used or scrapped. Charged when an offcut goes on the rack.",
+            body: "Every offcut you keep has to be shifted out of the way on every future job, and fetched again when it is finally used or scrapped. Charged when an offcut goes on the rack.",
         },
         {
             sign: "+",
             title: "Retiring a stub for good",
-            body: "Consuming a stub outright retires its mark, and the marking, storing and retrieval it would have cost is credited back.",
+            body: "Consuming a stub outright retires its mark, and the storing and retrieval it would have cost is credited back.",
         },
     ];
 
     /*
-     * The balance: the same 1,500mm length of a light angle and of a heavy beam, at the platform defaults
+     * The balance: a light angle at 1,500mm and a heavy beam at 2,500mm, at the platform defaults
      * ($2,000/t steel, $50/h labour, 13% scrap recovery, 1,000mm scrap threshold, an empty rack). Every
      * dollar figure is read off Services\NestingCostModel - mmToCost(), inventoryValueMm() and
      * offcutRackMinutes() - with kg/m from the catalogue, not typed from memory, so if a default or a
      * catalogue mass moves these have to be re-read:
      *
-     *   50x50x3 EA (2.31kg/m)  1,500mm  steel $6.93    banked $0.89   rack labour $5.89   floor 4,090mm
-     *   530UB82 (82kg/m)       1,500mm  steel $246.00  banked $31.47  rack labour $7.88   floor 1,060mm
+     *   50x50x3 EA (2.31kg/m)  1,500mm  steel $6.93    banked $0.89    rack labour $3.39  bin pays $0.90   floor 4,060mm
+     *   530UB82 (82kg/m)       2,500mm  steel $410.00  banked $90.84   rack labour $6.75  bin pays $53.30  floor 1,700mm
      *
-     * The floor is worthRackingFromMm(): the shortest piece of that section worth racking. 1,500mm is under
-     * the angle's and over the beam's, which is the whole point - same length, opposite verdicts.
+     * The floor is worthRackingFromMm(): the shortest piece of that section worth racking, once what the bin
+     * would pay for the same steel is set against the banked value as well as the labour. The angle's piece is
+     * under its floor and the beam's is over its own, which is the whole point - opposite verdicts.
      */
     const scaleCases = [
         {
@@ -176,29 +177,29 @@
             decision: "Scrap",
             tilt: -9,
             deductions: [
-                {label: "Marking it", amount: "$2.50"},
                 {label: "Storing it (3.5kg)", amount: "$0.01"},
                 {label: "Retrieving it (3.5kg)", amount: "$3.38"},
+                {label: "Bin payout given up", amount: "$0.90"},
             ],
             credits: [{label: "Offcut value banked", detail: "$6.93 of steel × 12.8% kept", amount: "$0.89"}],
-            deductionTotal: "$5.89",
+            deductionTotal: "$4.29",
             creditTotal: "$0.89",
-            note: "1,500mm of 50x50x3 angle is 3.5kg, $6.93 of steel. Banked it is worth $0.89, which doesn't cover the $5.89 of labour to mark, store and later fetch it. Binned, $0.90 comes back and the rack stays clear.",
+            note: "1,500mm of 50x50x3 angle is 3.5kg, $6.93 of steel. Banked it is worth $0.89, which doesn't cover the $3.39 of labour to store and later fetch it, let alone the $0.90 the bin would pay. Binned, the rack stays clear.",
         },
         {
             key: "keep",
-            label: "1,500mm of 530UB82",
+            label: "2,500mm of 530UB82",
             decision: "Keep",
             tilt: 9,
             deductions: [
-                {label: "Marking it", amount: "$2.50"},
-                {label: "Storing it (123kg)", amount: "$0.51"},
-                {label: "Retrieving it (123kg)", amount: "$4.87"},
+                {label: "Storing it (205kg)", amount: "$0.85"},
+                {label: "Retrieving it (205kg)", amount: "$5.90"},
+                {label: "Bin payout given up", amount: "$53.30"},
             ],
-            credits: [{label: "Offcut value banked", detail: "$246.00 of steel × 12.8% kept", amount: "$31.47"}],
-            deductionTotal: "$7.88",
-            creditTotal: "$31.47",
-            note: "1,500mm of 530UB82 is 123kg, $246.00 of steel. Banked, it is worth $31.47 on the rack for $7.88 of labour to look after it, so it stays. The same length of light angle goes in the bin.",
+            credits: [{label: "Offcut value banked", detail: "$410.00 of steel × 22.2% kept", amount: "$90.84"}],
+            deductionTotal: "$60.05",
+            creditTotal: "$90.84",
+            note: "2,500mm of 530UB82 is 205kg, $410.00 of steel. Banked, it is worth $90.84 on the rack, against $6.75 of labour to look after it and the $53.30 the bin would pay, so it stays. A piece of light angle goes in the bin at far longer than that.",
         },
     ];
 
@@ -221,7 +222,7 @@
         },
         {
             title: "Keep a remnant only while it beats the labour of keeping it",
-            body: "On light angle that lands somewhere past two metres — anything shorter costs more to mark, record and shift than the steel will ever return. On a heavy beam almost anything over the threshold is worth having.",
+            body: "On light angle that lands somewhere past two metres — anything shorter costs more to store and fetch than the steel will ever return. On a heavy beam almost anything over the threshold is worth having.",
         },
     ];
 

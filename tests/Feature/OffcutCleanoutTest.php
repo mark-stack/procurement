@@ -54,7 +54,7 @@ it('proposes an offcut that is both past its shelf life and too short to pay for
     $user = offcutsIndexUser();
     $batch = batchWithDeliveredOrder($user);
 
-    //Light angle at 5.7kg/m pays for its keep from about 2,070mm against a 9m bar
+    //Light angle at 5.7kg/m pays for its keep from about 3,070mm against a 9m bar
     catalogue200PFC(5.7);
 
     $deadStock = agedOffcut(1200, 400, $batch->id);
@@ -91,7 +91,7 @@ it('leaves an old offcut alone when it is long enough to pay for its keep', func
 
     catalogue200PFC(5.7);
 
-    //Well past the ~2,070mm floor for this section, however long it has sat
+    //Well past the ~3,070mm floor for this section, however long it has sat
     agedOffcut(4000, 800, $batch->id);
 
     expect((new OffcutCleanout)->candidates($user->business))->toHaveCount(0);
@@ -100,14 +100,14 @@ it('leaves an old offcut alone when it is long enough to pay for its keep', func
 it('would be a disaster if the same length were dead stock on a beam as on light angle', function () {
     /*
      * The whole reason this is not a single millimetre threshold. At the default coefficients a
-     * remnant pays for its keep from about 2,070mm of 5.7kg/m angle and from about 1,030mm of
+     * remnant pays for its keep from about 3,500mm of 5.7kg/m angle and from about 1,760mm of
      * 90kg/m beam, because a metre of beam is worth far more than the quarter hour it takes to deal
      * with. A flat rule scraps beam that was worth hundreds, or hoards angle worth nine dollars.
      */
     $lightUser = offcutsIndexUser();
     $lightBatch = batchWithDeliveredOrder($lightUser);
     catalogue200PFC(5.7);
-    agedOffcut(1500, 400, $lightBatch->id);
+    agedOffcut(2000, 400, $lightBatch->id);
 
     expect((new OffcutCleanout)->candidates($lightUser->business))->toHaveCount(1);
 
@@ -116,7 +116,7 @@ it('would be a disaster if the same length were dead stock on a beam as on light
     $heavyUser = secondYardUser();
     $heavyBatch = batchWithDeliveredOrder($heavyUser);
     catalogue200PFC(90.0);
-    agedOffcut(1500, 400, $heavyBatch->id);
+    agedOffcut(2000, 400, $heavyBatch->id);
 
     expect((new OffcutCleanout)->candidates($heavyUser->business))->toHaveCount(0);
 });
