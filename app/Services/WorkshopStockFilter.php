@@ -45,7 +45,7 @@ class WorkshopStockFilter
         $workshop = [];
 
         foreach ($orderList as $line) {
-            if ($this->holds($section, (int) round((float) ($line['result'] ?? 0)))) {
+            if ($this->holds($section, (int) round((float) $line['result']))) {
                 $workshop[] = $line;
             } else {
                 $buy[] = $line;
@@ -90,7 +90,7 @@ class WorkshopStockFilter
         return array_map(function (array $lengths): array {
             sort($lengths);
 
-            return array_values($lengths);
+            return $lengths;
         }, $options);
     }
 
