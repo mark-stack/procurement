@@ -12,15 +12,26 @@ use Illuminate\Http\RedirectResponse;
 /**
  * Write one business's nesting figures.
  *
- * The other half of AdminNestingAlgorithmController, which explains what each of these buys and
- * until now was the only thing that could read them. See UpdateNestingSettingsRequest for why
- * writing them is safe at any time, and for the one constraint between two of them that is
- * refused rather than reported.
+ * Saved from /profile, where the form moved from the admin nesting-algorithm page - which still
+ * explains what each of these buys, and now only reads them. Any member of the business may save
+ * them, as with BusinessPreferencesController. See UpdateNestingSettingsRequest for why writing
+ * them is safe at any time, and for the one constraint between two of them that is refused rather
+ * than reported.
  */
-class AdminNestingSettingsController extends Controller
+class NestingSettingsController extends Controller
 {
-    public function __invoke(UpdateNestingSettingsRequest $request, Business $business): RedirectResponse
+    public function __invoke(UpdateNestingSettingsRequest $request): RedirectResponse
     {
+        /*
+         * The signed-in user's own business, and no id from the request anywhere - so there is no
+         * other business's figures this route can be pointed at.
+         */
+        $own = $request->user()->business;
+
+        abort_if(! $own instanceof Business, 403);
+
+        $business = $own;
+
         /*
          * Under a row lock, so the version check and the write are one step: two saves arriving
          * together cannot both pass the check and the second one overwrite the first.

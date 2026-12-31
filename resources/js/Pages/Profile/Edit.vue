@@ -8,6 +8,7 @@
     import UpdatePasswordForm from './Partials/UpdatePasswordForm.vue';
     import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm.vue';
     import UpdateBusinessPreferencesForm from './Partials/UpdateBusinessPreferencesForm.vue';
+    import UpdateNestingSettingsForm from './Partials/UpdateNestingSettingsForm.vue';
 
     //Props
     defineProps({
@@ -25,6 +26,10 @@
             type: Boolean,
         },
         holidayCountries: {
+            type: Object,
+        },
+        //The nest's cost figures - see UpdateNestingSettingsForm
+        nesting: {
             type: Object,
         },
     });
@@ -85,6 +90,17 @@
                         class="max-w-xl"
                     />
                 </div>
+
+<!--
+                    The figures the nest is costed on. Its own card: the form is a card already, and it is long.
+                -->
+                <UpdateNestingSettingsForm
+                    :settings="nesting.settings"
+                    :settings-version="nesting.settingsVersion"
+                    :merchant-coefficients="nesting.merchantCoefficients"
+                    :merchants="nesting.merchants"
+                    :can-edit="canEditBusinessPreferences"
+                />
 
 <!--                <div-->
 <!--                    class="bg-white p-4 shadow sm:rounded-lg sm:p-8"-->

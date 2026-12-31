@@ -19,6 +19,7 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BillingInvoiceController;
 use App\Http\Controllers\BillingPortalController;
 use App\Http\Controllers\BusinessPreferencesController;
+use App\Http\Controllers\NestingSettingsController;
 use App\Http\Controllers\DownloadBatchBomController;
 use App\Http\Controllers\DownloadBomController;
 use App\Http\Controllers\UploadImportStatusController;
@@ -125,6 +126,10 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
          */
         Route::patch('business-preferences', [BusinessPreferencesController::class, 'update'])
             ->name('business.preferences.update');
+
+        //The figures the nest is costed on - the dials section of /profile. Same gate, same reason as above
+        Route::patch('business-nesting-settings', NestingSettingsController::class)
+            ->name('business.nesting.update');
 
         /*
          * Current Projects

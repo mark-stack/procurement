@@ -67,7 +67,6 @@ class AdminNestingAlgorithmController extends Controller
             $business = $ownBusiness instanceof Business ? $ownBusiness : new Business();
         }
 
-        //Built once and handed to both the dials and the merchant boxes that read them
         $settings = $this->settings($business);
 
         return Inertia::render('AdminNestingAlgorithm', [
@@ -77,18 +76,6 @@ class AdminNestingAlgorithmController extends Controller
                 'isUnsaved' => ! $business->exists,
             ],
             'settings' => $settings,
-            'settingsVersion' => \App\Http\Requests\UpdateNestingSettingsRequest::versionOf($business),
-
-            /*
-             * The four dials a merchant may differ on, and what each merchant has been given.
-             *
-             * Sits with the dials rather than in a section of its own, because the question it
-             * answers is a correction to them: everything above is "what the yard charges", and
-             * these say where that is not the whole story. A yard that buys only steel never opens
-             * it and loses nothing by its being there.
-             */
-            'merchantCoefficients' => $this->merchantCoefficients($settings),
-            'merchants' => $this->merchants($business),
 
             'referenceLengthMm' => self::REFERENCE_LENGTH_MM,
             /*
@@ -131,7 +118,7 @@ class AdminNestingAlgorithmController extends Controller
      * @param  array<int, array<string, mixed>>  $settings
      * @return array<int, array<string, mixed>>
      */
-    private function merchantCoefficients(array $settings): array
+    public function merchantCoefficients(array $settings): array
     {
         $byKey = [];
 
@@ -170,7 +157,7 @@ class AdminNestingAlgorithmController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function merchants(Business $business): array
+    public function merchants(Business $business): array
     {
         return array_map(function (array $group) use ($business): array {
             $own = $business->merchantCoefficients($group['value']);
