@@ -128,7 +128,10 @@ class BatchMeasurements
             return $measurement;
         }
 
-        $saving = (new BatchingSaving)->forPieces($batch->pieces()->with('project')->orderBy('id')->get(), $business);
+        /** @var \Illuminate\Support\Collection<int, \App\Models\Piece> $pieces */
+        $pieces = $batch->pieces()->with('project')->orderBy('id')->get();
+
+        $saving = (new BatchingSaving)->forPieces($pieces, $business);
 
         if ($saving === null) {
             return $measurement;
