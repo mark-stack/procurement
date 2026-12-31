@@ -151,20 +151,20 @@ export default function useSavings(inputs, plan){
     });
 
     /**
-     * The saving as a monthly figure, e.g. "$3,250". The ROI still compares the full savings period
-     * against the full cost over that period; only the headline is quoted per month.
+     * The saving as a weekly figure, e.g. "$750". The ROI still compares the full savings period
+     * against the full cost over that period; only the headline is quoted per week.
      */
-    const savingsPerMonth = computed(() => savings.value/(plan.years*monthsPerYear));
+    const savingsPerWeek = computed(() => savings.value/(plan.years*weeksPerYear));
 
     const savingsDisplay = computed(() => {
         //Nearest $10, so the figure does not claim precision the inputs do not have
-        return (Math.round(savingsPerMonth.value/10)*10).toLocaleString("en-US");
+        return (Math.round(savingsPerWeek.value/10)*10).toLocaleString("en-US");
     });
 
     /**
      * Every figure shown carries its period.
      */
-    const termDisplay = computed(() => "per month");
+    const termDisplay = computed(() => "per week");
 
     /**
      * First year cost per month, for comparing against competitors who all quote monthly.
@@ -251,7 +251,7 @@ export default function useSavings(inputs, plan){
         nestedYieldPct,
         materialRecoveredPct,
         savings,
-        savingsPerMonth,
+        savingsPerWeek,
         savingsDisplay,
         termDisplay,
         priceOverSavingsPeriod,
