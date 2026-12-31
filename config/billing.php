@@ -52,7 +52,7 @@ return [
     |
     */
 
-    'trial_days' => (int) env('BILLING_TRIAL_DAYS', 30),
+    'trial_days' => (int) env('BILLING_TRIAL_DAYS', 60),
 
     'reminder_days' => [7, 1],
 
