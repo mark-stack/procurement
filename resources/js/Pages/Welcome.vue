@@ -32,7 +32,7 @@
      * into a claim the app will not honour.
      */
     const trialLabel = computed(() => {
-        const days = props.trialDays ?? 30;
+        const days = props.trialDays ?? 60;
 
         if (days % 30 === 0) {
             const months = days / 30;
@@ -56,7 +56,7 @@
     const fullPriceMonthly = 200;
     const fullPriceWeekly = 39;
     const firstYearDiscount = 0;
-    const whichPlan = "WEEKLY"; //"MONTHLY","ANNUAL", "WEEKLY", "MULTI_YEAR"
+    const whichPlan = "MONTHLY"; //"MONTHLY","ANNUAL", "WEEKLY", "MULTI_YEAR"
 
     //Both calculators on the page share these, so the hero figure and the one further down agree
     const calculatorInputs = reactive({
@@ -243,7 +243,7 @@
             <div class="flex flex-col items-center justify-between gap-10 lg:flex-row lg:gap-16">
                 <div class="lg:max-w-2xl">
                     <h1 class="mb-5 text-4xl leading-tight tracking-tight text-[#0e3b4a] sm:text-5xl sm:leading-tight lg:text-[3.25rem] lg:leading-[1.15]">
-                        Increase nesting efficiency to save <span class="inline-block text-[#e8541e]">${{savingsDisplay}}/wk</span>
+                        Multi-project nesting can save you <span class="inline-block text-[#e8541e]">${{savingsDisplay}}/mo</span>
                     </h1>
                     <div class="w-32 h-1 mb-5 bg-[#e8541e]" aria-hidden="true"></div>
                     <ul class="grid grid-cols-1 mb-7 text-base font-semibold text-gray-700 gap-y-2">
@@ -833,7 +833,7 @@
     <div class="px-4 py-16 mx-auto sm:max-w-7xl md:max-w-full lg:max-w-screen-xl md:px-24 lg:px-8 lg:py-20">
         <div class="max-w-7xl mb-10 md:mx-auto sm:text-center lg:max-w-7xl md:mb-12">
             <h2 id="pricing" class="max-w-7xl mb-6 font-sans text-2xl leading-tight tracking-tight text-[#0e3b4a] sm:text-3xl md:mx-auto">
-                Start reducing annual spend on steel...
+                Start reducing monthly spend on steel...
             </h2>
         </div>
         <div class="grid max-w-md gap-10 row-gap-5 sm:row-gap-10 lg:max-w-screen-md lg:grid-cols-2 sm:mx-auto">
