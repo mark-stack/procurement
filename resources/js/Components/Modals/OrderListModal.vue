@@ -60,11 +60,12 @@
                 ...group,
                 lines,
                 warnings: shared.orderListWarnings(group.batchGroup),
+                fromWorkshop: shared.orderListFromWorkshop(group.batchGroup),
                 tooLongRowIds: tooLongRowIds(group.batchGroup),
                 tabs: tabsFor(group),
             };
         })
-        .filter(group => group.lines.length > 0 || group.warnings.length > 0));
+        .filter(group => group.lines.length > 0 || group.warnings.length > 0 || group.fromWorkshop.length > 0));
 
     /*
      * The material rows behind this block's too-long cuts. Only the open batch offers to remove them:
@@ -755,6 +756,10 @@
                                 :class="isOpenBatch ? 'min-h-[5.5rem] sm:min-h-[6.5rem]' : null"
                                 class="p-3 pr-24 overflow-auto max-h-[45vh] text-sm text-gray-800 bg-gray-50"
                             >{{ listText(group) }}</pre>
+
+                            <p v-if="group.fromWorkshop.length > 0" class="mt-2 text-sm text-gray-600">
+                                From your workshop stock, not on this order: {{ group.fromWorkshop.join(', ') }}
+                            </p>
 
                             <ul v-if="group.warnings.length > 0" class="p-3 mt-2 text-sm text-amber-900 border-2 border-amber-400 bg-amber-50">
                                 <li v-for="warning in group.warnings" :key="warning">{{ warning }}</li>

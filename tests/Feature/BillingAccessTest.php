@@ -290,6 +290,10 @@ it('would be a disaster if a new write route were added outside the billing gate
     $allowed = [
         //Subscribing is the one write a read-only account has to be able to make
         'billing.checkout',
+        //The workshop-stock question blocks every page until answered, so a lapsed account must be able to answer it
+        'workshop.stock.store',
+        'workshop.stock.destroy',
+        'workshop.stock.complete',
         //Your own account is yours whatever you have paid: name, password, deleting it
         'profile.update',
         'profile.destroy',

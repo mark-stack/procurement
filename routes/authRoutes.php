@@ -19,6 +19,9 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BillingInvoiceController;
 use App\Http\Controllers\BillingPortalController;
 use App\Http\Controllers\BusinessPreferencesController;
+use App\Http\Controllers\WorkshopStockController;
+use App\Http\Middleware\EnsureWorkshopStockAnswered;
+use App\Http\Controllers\WorkshopStockSetupController;
 use App\Http\Controllers\NestingSettingsController;
 use App\Http\Controllers\DownloadBatchBomController;
 use App\Http\Controllers\DownloadBomController;
@@ -63,6 +66,19 @@ use Illuminate\Support\Facades\Route;
  * Auth & verified
  */
 Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(function () {
+
+    /*
+     * Workshop stock setup. Every business is asked once what it holds on its own shelves, because
+     * the material order leaves those lengths out and would otherwise quote steel already on hand.
+     * Outside the billing gate: a lapsed account still has to be able to answer to get past it.
+     */
+    Route::get('workshop-stock/setup', [WorkshopStockSetupController::class, 'show'])->name('workshop.stock.setup');
+    Route::post('workshop-stock/setup', [WorkshopStockSetupController::class, 'complete'])->name('workshop.stock.complete');
+    Route::post('workshop-stock', [WorkshopStockController::class, 'store'])->name('workshop.stock.store');
+    Route::delete('workshop-stock/{workshopStock}', [WorkshopStockController::class, 'destroy'])->name('workshop.stock.destroy');
+
+    //Everything below waits on that answer
+    Route::middleware([EnsureWorkshopStockAnswered::class])->group(function () {
 
     //Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -388,4 +404,6 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
     Route::resource('batches', BatchController::class)
         ->only(['store', 'destroy'])
         ->middleware([BillingWriteAccessMiddleware::class]);
+    //End of the routes held until the workshop-stock question is answered
+    });
 });

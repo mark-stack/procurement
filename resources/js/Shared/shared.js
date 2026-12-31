@@ -54,6 +54,21 @@ export default {
         return lines;
     },
     /**
+     * The stock lengths the business holds on its own shelves, which the nest needs but the order leaves out.
+     * Said beside the list so a section that is cut from the shelf does not read as one nobody remembered.
+     */
+    orderListFromWorkshop(batchGroup) {
+        const lines = [];
+
+        Object.values(batchGroup ?? {}).forEach(item => {
+            (item.nested?.fromWorkshop ?? []).forEach(bar => {
+                lines.push(item.product_derived_label + ": " + bar.count + "x " + formatMm(bar.result));
+            });
+        });
+
+        return lines;
+    },
+    /**
      * What this group's list is missing, so a list that reads complete is not mistaken for one.
      *
      * A cut longer than any stock length is in no bar; sheet material has no nest yet; and a bundle

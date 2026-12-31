@@ -8,6 +8,7 @@
     import UpdatePasswordForm from './Partials/UpdatePasswordForm.vue';
     import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm.vue';
     import UpdateBusinessPreferencesForm from './Partials/UpdateBusinessPreferencesForm.vue';
+    import WorkshopStockForm from './Partials/WorkshopStockForm.vue';
     import UpdateNestingSettingsForm from './Partials/UpdateNestingSettingsForm.vue';
 
     //Props
@@ -20,6 +21,10 @@
         },
         //The business's own settings, which are not this user's - see UpdateBusinessPreferencesForm
         businessPreferences: {
+            type: Object,
+        },
+        //Sections and lengths held in the workshop, and the ones that could be - see WorkshopStockForm
+        workshopStock: {
             type: Object,
         },
         canEditBusinessPreferences: {
@@ -87,6 +92,15 @@
                         :business-preferences="businessPreferences"
                         :can-edit-business-preferences="canEditBusinessPreferences"
                         :holiday-countries="holidayCountries"
+                        class="max-w-xl"
+                    />
+                </div>
+
+                <div class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
+                    <WorkshopStockForm
+                        :held="workshopStock.held"
+                        :options="workshopStock.options"
+                        :can-edit="canEditBusinessPreferences"
                         class="max-w-xl"
                     />
                 </div>
