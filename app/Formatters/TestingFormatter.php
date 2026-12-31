@@ -52,6 +52,8 @@ class TestingFormatter
             'name' => $name,
             'domain' => $domain,
             'domain_approved_at' => now(),
+            //Fixtures have answered the workshop-stock question - the tests about it clear this
+            'workshop_stock_answered_at' => now(),
             /*
              * Weekends only, not the column's Australian default. These businesses are dated off
              * today, and a deadline counted back across Christmas or Easter would land somewhere

@@ -6,6 +6,7 @@ use App\Formatters\NestingFormatter;
 use App\Models\Batch;
 use App\Models\MaterialCertificate;
 use App\Models\Order;
+use App\Services\WorkshopStockFilter;
 use App\PrerequisiteConditions\PrerequisiteConditions;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
@@ -130,6 +131,7 @@ class BatchOrderListController extends Controller
             : $batch->certificates()->get();
 
         $groups = [];
+        $workshop = new WorkshopStockFilter($business);
 
         foreach ($grouped['assigned'] as $supplierGroup => $pieces) {
             $orders = $ordersByGroup[$supplierGroup] ?? new EloquentCollection;
@@ -265,7 +267,7 @@ class BatchOrderListController extends Controller
                  * in. Null for a group nobody has ordered from yet, which the block already says.
                  */
                 'goodsReceipt' => $this->goodsReceipt($order),
-                'batchGroup' => $this->batchGroup($pieces),
+                'batchGroup' => $this->batchGroup($pieces, $workshop),
             ];
         }
 
@@ -430,21 +432,34 @@ class BatchOrderListController extends Controller
      * @param  array<int, array<string, mixed>>  $pieces
      * @return array<int, array<string, mixed>>
      */
-    private function batchGroup(array $pieces): array
+    private function batchGroup(array $pieces, WorkshopStockFilter $workshop): array
     {
         return collect($pieces)
-            ->map(fn (array $piece) => [
+            ->map(function (array $piece) use ($workshop) {
+                /*
+                 * Lengths the workshop holds come off the order and are named beside it. Only the
+                 * list is trimmed: the nest behind it is untouched, so cost and the batching saving
+                 * still count that steel as cut.
+                 */
+                $split = ($piece['algo'] ?? null) === 'METERAGE'
+                    ? $workshop->split((string) ($piece['product_derived_label'] ?? ''), $piece['nested']['orderList'] ?? [])
+                    : ['buy' => $piece['nested']['orderList'] ?? [], 'workshop' => []];
+
+                return [
                 'algo' => $piece['algo'] ?? null,
                 'product_derived_label' => $piece['product_derived_label'] ?? null,
                 'nested' => [
-                    'orderList' => $piece['nested']['orderList'] ?? [],
+                    'orderList' => $split['buy'],
+                    //Stock lengths the workshop holds itself: said on the list, not bought
+                    'fromWorkshop' => $split['workshop'],
                     //Cuts no stock length can hold: in no bar, so in no order line - said, not dropped
                     'tooLong' => $piece['nested']['tooLong'] ?? [],
                     //Bundle materials come as packs rather than lengths
                     'boxes' => $piece['nested']['boxes'] ?? [],
                     'totalBought' => $piece['nested']['totalBought'] ?? null,
                 ],
-            ])
+                ];
+            })
             ->values()
             ->all();
     }

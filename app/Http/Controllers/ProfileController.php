@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Http\Requests\UpdateNestingSettingsRequest;
+use App\Services\WorkshopStockFilter;
 use App\Models\Business;
 use App\Models\Project;
 use App\Support\WorkingCalendar;
@@ -59,6 +60,10 @@ class ProfileController extends Controller
             'holidayCountries' => WorkingCalendar::countries(),
             //Whether there is a business to save them against at all - the form says so if there is not
             'canEditBusinessPreferences' => $business !== null,
+            'workshopStock' => [
+                'held' => $business === null ? [] : $business->workshopStock()->orderBy('section')->orderBy('length_mm')->get(['id', 'section', 'length_mm']),
+                'options' => $business === null ? (object) [] : (object) WorkshopStockFilter::options($business),
+            ],
             'nesting' => [
                 'settings' => $nestingSettings,
                 'settingsVersion' => UpdateNestingSettingsRequest::versionOf($nestingBusiness),

@@ -167,6 +167,7 @@ class Business extends Model
     protected function casts(): array
     {
         return [
+            'workshop_stock_answered_at' => 'datetime',
             'cap_12m_stock' => 'boolean',
             'meterage_only' => 'boolean',
             'allow_custom_products' => 'boolean',
@@ -266,6 +267,25 @@ class Business extends Model
     }
 
     //Relationships
+    /**
+     * Whether somebody has said what the workshop holds - either by listing it, or by saying it holds
+     * nothing. Until then the material order cannot be trusted to leave out steel already on the shelf.
+     */
+    public function hasAnsweredWorkshopStock(): bool
+    {
+        return $this->workshop_stock_answered_at !== null;
+    }
+
+    /**
+     * Sections and lengths held on the workshop's own shelves - left off the material order.
+     *
+     * @return HasMany<WorkshopStock, $this>
+     */
+    public function workshopStock(): HasMany
+    {
+        return $this->hasMany(WorkshopStock::class);
+    }
+
     /**
      * @return HasMany<User, $this>
      */

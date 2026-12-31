@@ -85,6 +85,10 @@ it('would be a disaster if a brand new company still had to wait for us', functi
     $user->markEmailAsVerified();
     $user = $user->fresh();
 
+    //One question first - what the workshop stocks - which a lean business answers in a press
+    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('workshop.stock.setup'));
+    $this->actingAs($user)->post(route('workshop.stock.complete'), ['none' => true]);
+
     $this->actingAs($user)
         ->get(route('dashboard'))
         ->assertStatus(200)
