@@ -403,6 +403,25 @@ class CreateBarsAndOffcuts
          * Nesting page draws from nested_state are one reading. See Services\BatchMeasurements.
          */
         (new BatchMeasurements)->recordNest($batch);
+
+        /*
+         * And what batching its projects together saved. After the response is sent: it nests every
+         * project on its own, which is as many nests again as the batch has projects, and nobody
+         * pressing "Start quoting" should wait on a figure for a banner. A failure here costs a line
+         * of arithmetic, never the nest - the page fills the gap the next time it draws the card.
+         */
+        $batchId = $batch->id;
+        dispatch(function () use ($batchId) {
+            try {
+                $batch = Batch::find($batchId);
+
+                if ($batch !== null) {
+                    (new BatchMeasurements)->recordBatchingSaving($batch, $batch->user->business);
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        })->afterResponse();
     }
 
     /**

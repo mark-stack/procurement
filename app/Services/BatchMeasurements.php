@@ -110,6 +110,45 @@ class BatchMeasurements
     }
 
     /**
+     * Write down what batching this batch's projects together saved - see Services\BatchingSaving.
+     *
+     * Once only, at the Steel price of the day, so the year's total is a sum of what was true when each
+     * batch was nested. A batch with fewer than two projects has nothing to compare and is left
+     * unmeasured. Needs the measurement row recordNest() writes, and leaves a batch without one alone.
+     */
+    public function recordBatchingSaving(Batch $batch, Business $business): ?BatchMeasurement
+    {
+        $measurement = $batch->measurement()->first();
+
+        if ($measurement === null || $measurement->nested_at === null) {
+            return null;
+        }
+
+        if ($measurement->batching_measured_at !== null) {
+            return $measurement;
+        }
+
+        $saving = (new BatchingSaving)->forPieces($batch->pieces()->with('project')->orderBy('id')->get(), $business);
+
+        if ($saving === null) {
+            return $measurement;
+        }
+
+        $measurement->fill([
+            'batching_measured_at' => now(),
+            'batching_projects' => $saving['projects'],
+            'batching_separate_yield' => $saving['separate_yield'],
+            //Never negative: a batch that did worse than apart saved nothing, it did not lose steel it never had
+            'batching_saved_mm' => max(0, $saving['steel_saved_mm']),
+            'batching_saved_kg' => max(0, $saving['steel_saved_kg']),
+            'batching_saved_cost' => max(0, $saving['cost_saved']),
+            'batching_price_per_tonne' => $saving['price_per_tonne'],
+        ])->save();
+
+        return $measurement;
+    }
+
+    /**
      * Write down that this batch's steel arrived, and whether it arrived in time.
      *
      * Called by every press that can complete a delivery - the card's "All delivered", the order

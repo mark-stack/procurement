@@ -65,6 +65,10 @@ class BatchMeasurement extends Model
             'cost_from_retained_settings' => 'boolean',
             'unmade_cuts' => 'integer',
             'days_late' => 'integer',
+            'batching_measured_at' => 'datetime',
+            'batching_saved_mm' => 'integer',
+            'batching_saved_kg' => 'integer',
+            'batching_saved_cost' => 'float',
         ];
     }
 
