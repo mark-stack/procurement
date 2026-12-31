@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Http\Requests\UpdateNestingSettingsRequest;
 use App\Models\Business;
 use App\Models\Project;
 use App\Support\WorkingCalendar;
@@ -25,6 +26,15 @@ class ProfileController extends Controller
     public function edit(Request $request): Response
     {
         $business = $request->user()->business;
+
+        /*
+         * The nesting figures, drawn by the same code the admin explainer uses so the label and blurb
+         * for each dial are one set of words. An account with no business gets the documented
+         * defaults of an unsaved one, shown read-only.
+         */
+        $nesting = app(AdminNestingAlgorithmController::class);
+        $nestingBusiness = $business instanceof Business ? $business : new Business();
+        $nestingSettings = $nesting->settings($nestingBusiness);
 
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
@@ -49,6 +59,12 @@ class ProfileController extends Controller
             'holidayCountries' => WorkingCalendar::countries(),
             //Whether there is a business to save them against at all - the form says so if there is not
             'canEditBusinessPreferences' => $business !== null,
+            'nesting' => [
+                'settings' => $nestingSettings,
+                'settingsVersion' => UpdateNestingSettingsRequest::versionOf($nestingBusiness),
+                'merchantCoefficients' => $nesting->merchantCoefficients($nestingSettings),
+                'merchants' => $nesting->merchants($nestingBusiness),
+            ],
         ]);
     }
 

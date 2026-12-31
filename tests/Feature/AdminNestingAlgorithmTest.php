@@ -339,7 +339,7 @@ it('saves a yard its own steel price, which nothing could set before', function 
     expect($landedBefore)->toBe(2000.0);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
             'material_cost_per_tonne' => 2150.00,
             'kerf_mm' => 3,
         ]))
@@ -377,7 +377,7 @@ it('would be a disaster if the dials could be set to buy steel in order to rack 
     $admin = createUser(1, $business, true, true);
 
     $response = $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
             'offcut_retention_cap' => 0.98,
             'purchase_cost_weight' => 1.0,
         ]));
@@ -397,7 +397,7 @@ it('refuses a scrap threshold of nothing, which would bank every chip off the sa
     $admin = createUser(1, $business, true, true);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
             'scrap_threshold_mm' => 0,
         ]))
         ->assertSessionHasErrors('scrap_threshold_mm');
@@ -405,17 +405,33 @@ it('refuses a scrap threshold of nothing, which would bank every chip off the sa
     expect((int) $business->fresh()->scrap_threshold_mm)->toBe(1000);
 });
 
-it('would be a disaster if a non-admin could change what a yard nests on', function () {
+it('lets any member of a business set its own figures, and only its own', function () {
+    $business = createBusiness('Business A');
+    $other = createBusiness('Business B');
+    $user = createUser(1, $business, false, true);
+
+    $this->actingAs($user)
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
+            'material_cost_per_tonne' => 2100.00,
+        ]))
+        ->assertSessionHasNoErrors();
+
+    //No id is read from the request, so there is no other business this can be pointed at
+    expect((float) $business->fresh()->material_cost_per_tonne)->toBe(2100.00)
+        ->and((float) $other->fresh()->material_cost_per_tonne)->toBe(2000.00);
+});
+
+it('shows the dials on the profile page, for the signed-in business', function () {
     $business = createBusiness('Business A');
     $user = createUser(1, $business, false, true);
 
     $this->actingAs($user)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
-            'material_cost_per_tonne' => 1.00,
-        ]))
-        ->assertRedirect('/');
-
-    expect((float) $business->fresh()->material_cost_per_tonne)->toBe(2000.00);
+        ->get(route('profile.edit'))
+        ->assertInertia(fn ($page) => $page
+            ->component('Profile/Edit')
+            ->where('nesting.settingsVersion', App\Http\Requests\UpdateNestingSettingsRequest::versionOf($business))
+            ->where('nesting.settings.0.key', 'scrap_threshold_mm')
+        );
 });
 
 it('leaves a batch already nested on the figures it was nested on', function () {
@@ -434,7 +450,7 @@ it('leaves a batch already nested on the figures it was nested on', function () 
     expect((float) $batch->nesting_settings['material_cost_per_tonne'])->toBe(2000.0);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
             'material_cost_per_tonne' => 3500.00,
         ]))
         ->assertRedirect();
@@ -453,11 +469,11 @@ it('refuses a save made against figures somebody else has since changed', functi
     $stale = nestingSettingsPayload($business);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['kerf_mm' => 3]))
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, ['kerf_mm' => 3]))
         ->assertSessionHasNoErrors();
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), [...$stale, 'labour_rate_per_hour' => 75])
+        ->patch(route('business.nesting.update'), [...$stale, 'labour_rate_per_hour' => 75])
         ->assertSessionHasErrors('settings_version');
 
     expect((int) $business->fresh()->kerf_mm)->toBe(3)
@@ -469,7 +485,7 @@ it('records who changed which nesting figure', function () {
     $admin = createUser(1, $business, true, true);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['kerf_mm' => 3]));
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, ['kerf_mm' => 3]));
 
     $row = App\Models\RecordChange::query()->where('record_id', $business->id)->where('record_type', 'business')->latest('id')->first();
 
@@ -484,7 +500,7 @@ it('refuses a scrap threshold as long as the reference stock length', function (
     $admin = createUser(1, $business, true, true);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, ['scrap_threshold_mm' => 12000]))
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, ['scrap_threshold_mm' => 12000]))
         ->assertSessionHasErrors('scrap_threshold_mm');
 });
 
@@ -494,7 +510,7 @@ it('would be a disaster if a high scrap threshold let a retention cap through th
     $admin = createUser(1, $business, true, true);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
             'scrap_threshold_mm' => 6000,
             'offcut_retention_cap' => 0.6,
             'purchase_cost_weight' => 1.0,
@@ -514,7 +530,7 @@ it('would be a disaster if steel could be priced at nothing per tonne', function
     $admin = createUser(1, $business, true, true);
 
     $this->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business->id), nestingSettingsPayload($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsPayload($business, [
             'material_cost_per_tonne' => 0,
         ]))
         ->assertSessionHasErrors('material_cost_per_tonne');

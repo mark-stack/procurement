@@ -447,10 +447,10 @@ it('leaves a scrap row alone when its valuation was already right', function () 
 
 it('saves what a merchant charges from the nesting settings form', function () {
     $business = yardBuying();
-    $admin = createUser(1, createBusiness('admin'), true, true);
+    $admin = createUser(1, $business, false, true);
 
     test()->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business), nestingSettingsBody($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsBody($business, [
             'cost_overrides' => [
                 'PROFILE_CUTTING' => [
                     'material_cost_per_tonne' => 4000,
@@ -489,9 +489,9 @@ it('saves what a merchant charges from the nesting settings form', function () {
 
 it('clears a merchant rate when its boxes are emptied', function () {
     $business = yardBuying(profileCutter());
-    $admin = createUser(1, createBusiness('admin'), true, true);
+    $admin = createUser(1, $business, false, true);
 
-    test()->actingAs($admin)->patch(route('admin.nesting.settings.update', $business), nestingSettingsBody($business, [
+    test()->actingAs($admin)->patch(route('business.nesting.update'), nestingSettingsBody($business, [
         'cost_overrides' => ['PROFILE_CUTTING' => array_fill_keys(NestingCostModel::MERCHANT_COEFFICIENTS, '')],
     ]));
 
@@ -504,10 +504,10 @@ it('clears a merchant rate when its boxes are emptied', function () {
 
 it('refuses to let a merchant decide what the yard pays its own people', function () {
     $business = yardBuying();
-    $admin = createUser(1, createBusiness('admin'), true, true);
+    $admin = createUser(1, $business, false, true);
 
     test()->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business), nestingSettingsBody($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsBody($business, [
             'cost_overrides' => ['PROFILE_CUTTING' => ['labour_rate_per_hour' => 90]],
         ]))
         /*
@@ -521,10 +521,10 @@ it('refuses to let a merchant decide what the yard pays its own people', functio
 
 it('refuses an override against a merchant the application does not buy from', function () {
     $business = yardBuying();
-    $admin = createUser(1, createBusiness('admin'), true, true);
+    $admin = createUser(1, $business, false, true);
 
     test()->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business), nestingSettingsBody($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsBody($business, [
             'cost_overrides' => ['THE_SHED_OUT_THE_BACK' => ['material_cost_per_tonne' => 10]],
         ]))
         ->assertSessionHasErrors('cost_overrides');
@@ -532,35 +532,35 @@ it('refuses an override against a merchant the application does not buy from', f
 
 it('still refuses a merchant price that is certainly a typo', function () {
     $business = yardBuying();
-    $admin = createUser(1, createBusiness('admin'), true, true);
+    $admin = createUser(1, $business, false, true);
 
     //The same ceiling the yard's own price carries - a timber price is still a price per tonne
     test()->actingAs($admin)
-        ->patch(route('admin.nesting.settings.update', $business), nestingSettingsBody($business, [
+        ->patch(route('business.nesting.update'), nestingSettingsBody($business, [
             'cost_overrides' => ['PROFILE_CUTTING' => ['material_cost_per_tonne' => 999999]],
         ]))
         ->assertSessionHasErrors('cost_overrides.PROFILE_CUTTING.material_cost_per_tonne');
 });
 
-it('shows the admin what each merchant has been given', function () {
+it('shows the profile page what each merchant has been given', function () {
     $business = yardBuying(profileCutter());
-    $admin = createUser(1, createBusiness('admin'), true, true);
+    $user = createUser(1, $business, false, true);
 
-    test()->actingAs($admin)
-        ->get(route('admin.nesting.algorithm', $business))
+    test()->actingAs($user)
+        ->get(route('profile.edit'))
         ->assertInertia(fn (Assert $page) => $page
-            ->component('AdminNestingAlgorithm')
+            ->component('Profile/Edit')
             //The five a merchant may differ on, worded off the full dial list so the two agree
-            ->has('merchantCoefficients', count(NestingCostModel::MERCHANT_COEFFICIENTS))
-            ->where('merchantCoefficients.0.key', 'material_cost_per_tonne')
+            ->has('nesting.merchantCoefficients', count(NestingCostModel::MERCHANT_COEFFICIENTS))
+            ->where('nesting.merchantCoefficients.0.key', 'material_cost_per_tonne')
             //The yard's own figure rides along as the placeholder - an empty box only means
             //something if you can see what it falls back to. Int, not float: see json_encode above
-            ->where('merchantCoefficients.0.yardValue', 2000)
+            ->where('nesting.merchantCoefficients.0.yardValue', 2000)
             //Every merchant, including the ones this business has said nothing about
-            ->has('merchants', count(SupplierGroupCosts::all()))
-            ->where('merchants.3.value', 'PROFILE_CUTTING')
-            ->where('merchants.3.overrides.material_cost_per_tonne', 4000)
+            ->has('nesting.merchants', count(SupplierGroupCosts::all()))
+            ->where('nesting.merchants.3.value', 'PROFILE_CUTTING')
+            ->where('nesting.merchants.3.overrides.material_cost_per_tonne', 4000)
             //Null, not zero: nobody has answered this one for the cutter
-            ->where('merchants.3.overrides.delivery_cost_per_order', null)
+            ->where('nesting.merchants.3.overrides.delivery_cost_per_order', null)
         );
 });

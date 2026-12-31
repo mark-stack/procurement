@@ -93,7 +93,7 @@ class UpdateNestingSettingsRequest extends FormRequest
 
     public function authorize(): bool
     {
-        //The route is behind AdminMiddleware; nothing further is asked of the request itself
+        //Any member of the business, on its own figures - the controller refuses an account with none
         return true;
     }
 

@@ -19,12 +19,14 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BillingInvoiceController;
 use App\Http\Controllers\BillingPortalController;
 use App\Http\Controllers\BusinessPreferencesController;
+use App\Http\Controllers\NestingSettingsController;
 use App\Http\Controllers\DownloadBatchBomController;
 use App\Http\Controllers\DownloadBomController;
 use App\Http\Controllers\UploadImportStatusController;
 use App\Http\Controllers\DownloadMaterialCertificateController;
 use App\Http\Controllers\DownloadMaterialListFileController;
 use App\Http\Controllers\DownloadNesting;
+use App\Http\Controllers\BatchingSavingController;
 use App\Http\Controllers\DownloadUsageController;
 use App\Http\Controllers\MarkAsPastBatchController;
 use App\Http\Controllers\MarkNotificationStatusController;
@@ -125,6 +127,10 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
          */
         Route::patch('business-preferences', [BusinessPreferencesController::class, 'update'])
             ->name('business.preferences.update');
+
+        //The figures the nest is costed on - the dials section of /profile. Same gate, same reason as above
+        Route::patch('business-nesting-settings', NestingSettingsController::class)
+            ->name('business.nesting.update');
 
         /*
          * Current Projects
@@ -343,6 +349,9 @@ Route::middleware(['auth', 'verified', EnsureMembershipApproved::class])->group(
 
         //How well each batch nested, fetched by that page once it has drawn - see the controller
         Route::get('nesting-efficiency', NestingEfficiencyController::class)->name('nesting.efficiency');
+
+        //What batching a card's projects together saved against nesting them alone - see the controller
+        Route::get('batching-saving', BatchingSavingController::class)->name('batching.saving');
 
         /*
          * Suggested Nesting

@@ -588,9 +588,29 @@ class NestingIndexController extends Controller
              * after, and the banner simply is not there until it does.
              */
             'awaitingClarification' => Inertia::defer(fn () => $this->awaitingClarification($user, $business)),
+            /*
+             * What batching has saved this calendar year, from the measurements written when each batch
+             * was nested. Deferred with the other sums: one more query the first draw is not allowed.
+             */
+            'ytdSavings' => Inertia::defer(fn () => $this->ytdSavings($business)),
             //The business's clients, for the modal's "Client" suggestions - asked for with the list above
             'clientNames' => Inertia::optional(fn () => $user->business->clients()->orderBy('name')->pluck('name')->all()),
         ]);
+    }
+
+    /**
+     * @return array{cost: float, kg: int, batches: int}
+     */
+    private function ytdSavings(Business $business): array
+    {
+        $row = \App\Models\BatchMeasurement::query()
+            ->ofBusiness($business)
+            ->whereNotNull('batching_measured_at')
+            ->where('nested_at', '>=', now()->startOfYear())
+            ->selectRaw('coalesce(sum(batching_saved_cost), 0) as cost, coalesce(sum(batching_saved_kg), 0) as kg, count(*) as batches')
+            ->first();
+
+        return ['cost' => (float) $row->cost, 'kg' => (int) $row->kg, 'batches' => (int) $row->batches];
     }
 
     /**

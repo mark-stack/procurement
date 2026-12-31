@@ -31,6 +31,11 @@
     //Props
     const props = defineProps({
         batches: Array,
+        //What batching has saved this calendar year. Deferred, so null until it arrives
+        ytdSavings: {
+            type: Object,
+            default: null,
+        },
         //The colleagues a new project can be created for, for the modal below
         colleagues: {
             type: Array,
@@ -99,6 +104,8 @@
      */
     const batchEfficiency = ref(null);
     const pendingUsage = ref(null);
+    //What batching saved over nesting each project alone, keyed by cardKey(). Absent until it arrives
+    const batchingSavings = ref({});
     //A failed request has to read as failed, not as an endless "calculating..."
     const efficiencyFailed = ref(false);
 
@@ -941,6 +948,61 @@
         if (openBatch.value !== null && !isEmptyOpenBatch(openBatch.value)) {
             downloadPendingUsage();
         }
+
+        downloadBatchingSavings();
+    }
+
+    /**
+     * What batching saved, a card at a time.
+     *
+     * One after another rather than together: each answer runs the nesting algorithm once per project
+     * on the card, and the cards are worth reading before the figures under them land. Only cards
+     * carrying two or more projects - one project has nothing to be batched against.
+     */
+    async function downloadBatchingSavings() {
+        batchingSavings.value = {};
+
+        for (const batch of props.batches) {
+            if (batch.projects.length < 2 || isEmptyOpenBatch(batch)) {
+                continue;
+            }
+
+            try {
+                const response = await axios.get(route('batching.saving'), {
+                    params: batch.id === null ? {} : { batch: batch.id },
+                });
+
+                if (response.data.saving) {
+                    batchingSavings.value = { ...batchingSavings.value, [cardKey(batch)]: response.data.saving };
+                }
+            } catch (error) {
+                console.error('Error fetching batching saving:', error);
+            }
+        }
+    }
+
+    /*
+     * The line under "N projects": the yield gained by nesting them together, and what that steel is
+     * worth at the Steel price on the profile page. Null - and so no line - while it is coming, and
+     * where batching gained nothing.
+     */
+    function batchingLine(batch) {
+        const saving = batchingSavings.value[cardKey(batch)];
+
+        if (!saving || saving.steel_saved_mm <= 0) {
+            return null;
+        }
+
+        const dollars = Math.round(saving.cost_saved).toLocaleString('en-US');
+        const kg = saving.steel_saved_kg.toLocaleString('en-US');
+
+        return {
+            text: kg + ' kg less steel, save approx $' + dollars,
+            title: 'Nested as ' + saving.projects + ' separate projects, this steel would yield '
+                + saving.separate_yield + '%; together it yields ' + saving.batched_yield
+                + '%. Valued at your Steel price on the profile page ($'
+                + Math.round(saving.price_per_tonne).toLocaleString('en-US') + '/tonne). Stock already on the rack is left out of both, so the comparison is only about batching.',
+        };
     }
 
     async function downloadEfficiency() {
@@ -1147,6 +1209,16 @@
         <PageLoadingOverlay v-if="pageLoading" />
 
         <section class="container max-w-4xl px-4 mx-auto py-6">
+            <!-- What batching has saved this year, recorded as each batch was nested. Absent until there is something to say -->
+            <p
+                v-if="ytdSavings && ytdSavings.cost > 0"
+                class="mb-4 text-sm font-semibold text-right text-emerald-800"
+                title="Steel not bought because projects were nested together rather than one at a time, valued at the Steel price when each batch was nested"
+            >
+                <i class="mr-1 fa-solid fa-layer-group"></i>
+                YTD savings approx ${{ Math.round(ytdSavings.cost).toLocaleString('en-US') }}
+            </p>
+
             <!--
                 What the bell's green action could not do, where it could not do it.
 
@@ -1423,6 +1495,20 @@
                                         </span>
                                     </span>
                                 </span>
+
+                                <!--
+                                    What putting these projects together bought: the yield against nesting
+                                    each on its own, and that steel at the profile's Steel price. Arrives
+                                    after the page does, and is simply absent until it has.
+                                -->
+                                <p
+                                    v-if="batchingLine(batch)"
+                                    class="mt-1 text-xs text-emerald-800"
+                                    :title="batchingLine(batch).title"
+                                >
+                                    <i class="mr-1 fa-solid fa-layer-group"></i>
+                                    {{ batchingLine(batch).text }}
+                                </p>
 
                                 <!--
                                     Where this batch has got to, and whether it is going to make its

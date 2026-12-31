@@ -23,6 +23,23 @@ use Random\Randomizer;
 class NestingFormatter
 {
     /**
+     * Whether a nest run on this instance pretends the rack is empty.
+     *
+     * Off for every nest the application acts on. On only for Services\BatchingSaving, which has to
+     * compare "these projects together" with "each project alone" and cannot do that fairly against
+     * today's rack: the offcuts it would draw on are whatever happens to be on the shelf now, and the
+     * saved batch has already taken its own.
+     */
+    private bool $ignoreOffcuts = false;
+
+    public function withoutOffcuts(): static
+    {
+        $this->ignoreOffcuts = true;
+
+        return $this;
+    }
+
+    /**
      * Arrays
      */
     public function getCertificateProductLabels(): array
@@ -3123,10 +3140,12 @@ class NestingFormatter
         /*
          * Offcut inventory lengths
          */
-        $offcutInventory = $business->availableOffcuts()
-            ->matchProduct($newPieceSpec)
-            ->get()
-            ->toArray();
+        $offcutInventory = $this->ignoreOffcuts
+            ? []
+            : $business->availableOffcuts()
+                ->matchProduct($newPieceSpec)
+                ->get()
+                ->toArray();
 
         $newPieceSpec->offcutInventoryLengths = $offcutInventory;
 
