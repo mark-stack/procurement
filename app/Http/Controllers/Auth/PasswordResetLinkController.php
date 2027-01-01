@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
+use function Illuminate\Support\defer;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,6 +43,11 @@ class PasswordResetLinkController extends Controller
          * to the mailer takes longer than doing nothing, so a known address answered measurably
          * slower than an unknown one; now both return having done the same work. A failure in the
          * send is reported, not shown, for the same reason.
+         *
+         * defer() is imported from Illuminate\Support, not left to resolve as the global helper. The
+         * production server has ext-swoole loaded, which registers its own global defer() that only
+         * works inside a coroutine; Laravel's helper is guarded by function_exists, so Swoole's won.
+         * Under FPM it threw "API must be called in the coroutine" and killed the worker (a 502).
          */
         $credentials = $request->only('email');
 
